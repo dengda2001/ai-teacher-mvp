@@ -19,3 +19,8 @@ If you're using Codex or another agent-capable tool, additional project-scoped h
 Managed by Trellis. Edits outside this block are preserved; edits inside may be overwritten by a future `trellis update`.
 
 <!-- TRELLIS:END -->
+
+## Personal context
+
+- dd's personal wiki index: `/Users/dd/wiki/INDEX.md`. Read it on demand when a task needs career, learning, or personal constraints.
+- The wiki is private. Do not copy family, finance, performance, health, or other sensitive details into this repository, commits, external services, or generated docs; keep this pointer only.
