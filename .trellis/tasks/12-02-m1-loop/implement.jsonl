@@ -1,0 +1,2 @@
+{"file": ".trellis/tasks/12-02-m1-loop/design.md", "reason": "本任务架构、HTTP/action/visuals 契约与权衡；实现必须遵循，尤其 loop.py 保持纯粹、前端逻辑只在 web.py"}
+{"file": "README.md", "reason": "数据三层、9 节点大纲、已知缺陷与 M1 判定标准；实现地面真相"}

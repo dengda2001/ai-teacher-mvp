@@ -1,0 +1,387 @@
+[
+  {
+    "kp_id": "ch23-heating-effect-of-an-electric-current#heat",
+    "anchor": "heat",
+    "ordinal": 1,
+    "title": "Heat and electrical power",
+    "in_outline": true,
+    "has_questions": true,
+    "lesson_blocks": [
+      {
+        "kind": "teaching",
+        "text": "An electric field moves free electrons through a metal. Collisions transfer energy to the metal lattice.The lattice vibrates more as its temperature increases. Heaters, cookers, hairdryers, and kettles use this heating effect.Unwanted heating wastes energy in cables and motor coils. Better designs reduce these losses.Resistance measures the opposition to current. At a given operating point, R = V/I. Its unit is the ohm (Ω).Power is the rate of energy transfer. One watt equals one joule per second.For a resistor, P = VI = I²R = V²/R. At constant power, the electrical work done is W = Pt = I²Rt.Use amperes, ohms, and seconds to calculate energy in joules. Use the resistance at the operating temperature.P = VI = I²RW = Pt = I²RtSymbols and unitsQuantitySymbolUnitCurrentIampere (A)VoltageVvolt (V)ResistanceRohm (Ω)PowerPwatt (W)Electrical energy transferredWjoule (J)Timetsecond (s)Derivation: substitute V = IR into P = VI. Then multiply the power by the time.",
+        "tex": "[]"
+      }
+    ],
+    "equations": [],
+    "examples": [
+      {
+        "question": "A 20 Ω heating element carries a steady current of 2.0 A for 3.0 minutes. Calculate its voltage, power, and energy transfer.",
+        "answer": "Time:t = 3.0 × 60 = 180 s.Voltage:V = IR = 2.0 × 20 = 40 V.Power:P = I²R = 2.0² × 20 = 80 W.Energy:W = Pt = 80 × 180 = 14 400 J = 14.4 kJ.The element transfers 80 J of energy each second.",
+        "steps": "[]"
+      }
+    ],
+    "questions": [
+      {
+        "q_id": "ch23-heating-effect-of-an-electric-current:heat:1",
+        "question": "A 12 V supply sends 3.0 A through a heater for 4.0 minutes. Calculate the resistance, power, and energy transfer.",
+        "answer": "R = V/I = 12/3.0 = 4.0 Ω.P = VI = 12 × 3.0 = 36 W.t = 4.0 × 60 = 240 s.W = Pt = 36 × 240 = 8640 J = 8.64 kJ.",
+        "kind": "numeric",
+        "gradeable": "1",
+        "sub_parts": 1
+      },
+      {
+        "q_id": "ch23-heating-effect-of-an-electric-current:heat:2",
+        "question": "Explain what is meant by resistance.",
+        "answer": "Resistance measures the opposition of a component to electric current.R = V/I, where V is the voltage across the component and I is its current.The unit is the ohm (Ω). A component has a resistance of 1 Ω when 1 V produces 1 A.",
+        "kind": "text",
+        "gradeable": "0",
+        "sub_parts": 1
+      }
+    ],
+    "visuals": []
+  },
+  {
+    "kp_id": "ch23-heating-effect-of-an-electric-current#filament",
+    "anchor": "filament",
+    "ordinal": 2,
+    "title": "Current, voltage, and a hot filament",
+    "in_outline": true,
+    "has_questions": true,
+    "lesson_blocks": [
+      {
+        "kind": "teaching",
+        "text": "An ohmic conductor obeys Ohm’s law at constant temperature. Its resistance R stays constant, so V = IR means that doubling the voltage across it doubles the current through it.A non-ohmic conductor has a different resistance at different points on its current–voltage curve. In a filament bulb, increasing the current heats the wire. The metal ions vibrate more strongly, so moving electrons collide with them more often and the filament’s resistance rises.The graphs show current I in amperes on the vertical axis and voltage V in volts on the horizontal axis. An ohmic conductor gives a straight line through the origin with a gradient of 1/R. To find the resistance on a curved graph, read the voltage and current at the same point, where the current is non-zero, and calculate R = V/I.Ohmic resistor current–voltage graphA red straight line rises from the origin with constant gradient.IV0Figure 23.1 · Ohmic resistor Equal voltage steps give equal increases in current.Filament bulb current–voltage graphThe red curve rises from the origin and gradually becomes less steep.IV0Figure 23.2 · Filament bulb As the filament heats up, equal voltage steps give progressively smaller increases in current.NTC thermistor current–voltage graphThe red curve rises from the origin and becomes steeper as voltage increases.IV0Figure 23.3 · NTC thermistor A negative temperature coefficient (NTC) thermistor has a lower resistance as it warms. Self-heating makes the curve steeper.Experiment: measure the bulb’s current and voltageSafety: Use a low-voltage supply and stay within the bulb rating. Let the bulb cool before you touch it.Measuring the current through a filament bulb and the voltage across itA fixed low-voltage DC supply, switch, rheostat, ammeter and bulb form a series loop. The rheostat between the switch and the ammeter is shown as a rectangle with a diagonal arrow through it. A voltmeter is connected across the bulb.SwitchRheostatFixed DCsupplyAmmeterFilament bulbVoltmeterAV+-With the switch open, connect the fixed low-voltage DC supply, switch, rheostat (variable resistor), ammeter and filament bulb in series. Use one end terminal and the sliding contact of the rheostat. Connect the voltmeter in parallel across the bulb.Set the rheostat to maximum resistance by moving its slider to the end farthest from the connected terminal. Close the switch and record the first pair of readings once they settle.Keep the supply voltage fixed. Move the slider towards the connected end in small steps. Reducing the rheostat’s resistance increases the series current and raises the voltage across the bulb.At each setting, let the filament temperature and the meter readings settle. Record the bulb voltage and current together. Collect at least six pairs of readings within the bulb’s rating.Plot current against voltage. Draw a smooth curve through the trend of the points.Repeat readings to check the results. Compare the curve with a resistor kept at constant temperature.",
+        "tex": "[]"
+      }
+    ],
+    "equations": [],
+    "examples": [
+      {
+        "question": "A bulb takes 0.020 A at 1.0 V and 0.040 A at 4.0 V. Calculate its resistance at each point. Explain the change.",
+        "answer": "At 1.0 V:R = 1.0/0.020 = 50 Ω.At 4.0 V:R = 4.0/0.040 = 100 Ω.The resistance doubles as the filament gets hotter. Stronger lattice vibrations increase electron collisions.The voltage increases by a factor of four. The current increases by a factor of two. The bulb has a curved I–V graph.",
+        "steps": "[]"
+      }
+    ],
+    "questions": [
+      {
+        "q_id": "ch23-heating-effect-of-an-electric-current:filament:5",
+        "question": "A student measures the current through a filament bulb and the voltage across it. Draw a circuit diagram to show how the student could have recorded the different measurements of current and voltage.",
+        "answer": "Use the circuit diagram above. Show a fixed low-voltage supply, a switch, a rheostat, an ammeter and a filament bulb in one series loop. Connect one end of the rheostat and its sliding contact.Connect the voltmeter across the two bulb terminals. Label both meters.Move the rheostat slider to vary the voltage across the bulb. Record the ammeter and voltmeter readings together at each setting.",
+        "kind": "mixed",
+        "gradeable": "partial",
+        "sub_parts": 2
+      },
+      {
+        "q_id": "ch23-heating-effect-of-an-electric-current:filament:6",
+        "question": "A bulb takes 0.030 A at 1.5 V and 0.045 A at 3.0 V. Calculate both resistances. Explain the graph shape.",
+        "answer": "At 1.5 V, R = 1.5/0.030 = 50 Ω.At 3.0 V, R = 3.0/0.045 = 66.7 Ω.The hot filament has a larger resistance. Electrons experience more collisions as lattice vibrations increase.The current rises more slowly than the voltage. The I–V curve becomes less steep.",
+        "kind": "numeric",
+        "gradeable": "1",
+        "sub_parts": 2
+      }
+    ],
+    "visuals": [
+      {
+        "kind": "svg",
+        "path": "assets/ch23-heating-effect-of-an-electric-current_1_svg.svg"
+      },
+      {
+        "kind": "svg",
+        "path": "assets/ch23-heating-effect-of-an-electric-current_2_svg.svg"
+      },
+      {
+        "kind": "svg",
+        "path": "assets/ch23-heating-effect-of-an-electric-current_3_svg.svg"
+      },
+      {
+        "kind": "svg",
+        "path": "assets/ch23-heating-effect-of-an-electric-current_4_svg.html"
+      }
+    ]
+  },
+  {
+    "kp_id": "ch23-heating-effect-of-an-electric-current#grid",
+    "anchor": "grid",
+    "ordinal": 3,
+    "title": "High voltage reduces cable heating",
+    "in_outline": true,
+    "has_questions": true,
+    "lesson_blocks": [
+      {
+        "kind": "teaching",
+        "text": "For a given transmitted power PT, the current in the cables is I = PT/V, where V is the transmission voltage. Doubling the voltage allows the cables to carry the same power at half the current.The cables’ resistance turns some electrical energy into heat. The power lost as heat is Ploss = I²R. With the same cables, halving the current reduces this loss to (½)² = ¼ of its original value.A step-up transformer raises the AC voltage before long-distance transmission to reduce this heating loss. Near users, step-down transformers lower the voltage for local distribution and use. Lesson 27: Electromagnetic Induction explains how the transformers work.In the worked example, R is the total resistance of the outgoing and return cables together.",
+        "tex": "[]"
+      }
+    ],
+    "equations": [],
+    "examples": [
+      {
+        "question": "A system transmits 100 kW. The total cable resistance is 2.0 Ω. Compare the cable loss at 5.0 kV and 10.0 kV.",
+        "answer": "At 5.0 kV:I = 100 000/5000 = 20 A.Ploss = 20² × 2.0 = 800 W.At 10.0 kV:I = 100 000/10 000 = 10 A.Ploss = 10² × 2.0 = 200 W.The higher voltage reduces cable loss by 600 W, or 75%.",
+        "steps": "[]"
+      }
+    ],
+    "questions": [],
+    "visuals": []
+  },
+  {
+    "kp_id": "ch23-heating-effect-of-an-electric-current#home",
+    "anchor": "home",
+    "ordinal": 4,
+    "title": "Domestic supply and circuit layout",
+    "in_outline": true,
+    "has_questions": true,
+    "lesson_blocks": [
+      {
+        "kind": "teaching",
+        "text": "The nominal domestic supply is 230 V ac at 50 Hz. The live voltage changes between about +325 V and -325 V.The 230 V value is the root mean square (rms) voltage. Across a resistor, it gives the same average heating power as 230 V dc.Use rms voltage and current in P = VI for these resistive ac loads.Live carries the supply voltage. Neutral provides the return path and is normally close to earth potential.A main fuse protects the incoming supply. The meter records energy use. A main switch isolates the installation.The distribution box supplies separate protected circuits.Lights and appliances connect in parallel. Each has the supply voltage, and one open branch leaves the other branches operating.A single-pole switch belongs in the live conductor. An open switch then disconnects the appliance from live.Conductor colorsConductorColorFunctionLiveBrownSupplies energy to the appliance.NeutralBlueProvides the normal current return path.EarthGreen and yellowProvides a protective path for fault current.Study mains circuits through diagrams and calculations. A qualified electrician must do work on a domestic installation.Optional application: circuit layoutsSockets may use a ring circuit with two cable routes or a radial circuit. High-power cookers, immersion heaters and showers usually have dedicated circuits and suitable protection.",
+        "tex": "[]"
+      }
+    ],
+    "equations": [],
+    "examples": [
+      {
+        "question": "A 2.30 kW kettle and a 1.15 kW heater connect in parallel across 230 V. Calculate each current and the total current. Explain what happens when the kettle switch opens.",
+        "answer": "Kettle:I = P/V = 2300/230 = 10.0 A.Heater:I = 1150/230 = 5.0 A.Total:IT = 10.0 + 5.0 = 15.0 A.When the kettle branch opens, the heater still has 230 V across it. The total current becomes 5.0 A.",
+        "steps": "[]"
+      }
+    ],
+    "questions": [
+      {
+        "q_id": "ch23-heating-effect-of-an-electric-current:home:11",
+        "question": "Six 46 W lamps connect in parallel across 230 V. Calculate the current in each lamp and the total current. One lamp fails with an open circuit. State the new total current.",
+        "answer": "Each lamp takes I = 46/230 = 0.20 A.The initial total current is 6 × 0.20 = 1.20 A.Five branches remain complete after the failure. The new total current is 5 × 0.20 = 1.00 A.The remaining lamps each have 230 V across them.",
+        "kind": "numeric",
+        "gradeable": "1",
+        "sub_parts": 2
+      },
+      {
+        "q_id": "ch23-heating-effect-of-an-electric-current:home:12",
+        "question": "State the functions of the meter and distribution box. Give the colors of live, neutral, and earth. Explain the position of a single-pole appliance switch.",
+        "answer": "The meter measures electrical energy use, usually in kilowatt-hours.The distribution box divides the supply into protected branch circuits.Live: brown. Neutral: blue. Earth: green and yellow.The switch goes in the live conductor. Opening the switch disconnects the appliance from live.A high-power appliance can need a dedicated circuit with a suitable protective device.",
+        "kind": "text",
+        "gradeable": "0",
+        "sub_parts": 3
+      }
+    ],
+    "visuals": []
+  },
+  {
+    "kp_id": "ch23-heating-effect-of-an-electric-current#earth",
+    "anchor": "earth",
+    "ordinal": 5,
+    "title": "Earthing and electric shock",
+    "in_outline": true,
+    "has_questions": true,
+    "lesson_blocks": [
+      {
+        "kind": "teaching",
+        "text": "The body conducts electricity. Contact between live and neutral, or between live and earth, can send current through the body.The danger depends on current, duration, and path. Current through the chest can affect the heart. Every electric shock requires serious attention.A live wire can touch a metal case during a fault. The case can then carry a dangerous voltage.For an appliance designed with protective earthing, the earth conductor connects its accessible metal case to the protective earth system.This path has low resistance. Fault current helps a suitable protective device disconnect the supply quickly.Earth bonding connects relevant metal services, such as water pipes, to reduce dangerous voltage differences.Double-insulated appliances use two protective insulation layers or equivalent reinforced insulation. Their design provides protection without an earth connection.Correct insulation and protective equipment reduce risk. Fault protection, isolation, and competent electrical work remain necessary.A fault can raise the case voltage until protection disconnects the supply. Treat a faulty appliance as dangerous.",
+        "tex": "[]"
+      }
+    ],
+    "equations": [],
+    "examples": [
+      {
+        "question": "A live wire touches an earthed metal case. In a simple model, the 230 V fault-loop resistance is 2.0 Ω. Calculate the fault current. Explain the purpose of the low-resistance earth path.",
+        "answer": "Ifault = V/Rloop = 230/2.0 = 115 A.The large fault current makes a suitable fuse or circuit breaker operate.The device opens the circuit and disconnects live. The earth path helps this happen quickly.The actual disconnection time depends on the fault loop and the protective device.",
+        "steps": "[]"
+      }
+    ],
+    "questions": [
+      {
+        "q_id": "ch23-heating-effect-of-an-electric-current:earth:13",
+        "question": "A 230 V supply has a fault-loop resistance of 4.6 Ω. Calculate the fault current. State the function of earth bonding.",
+        "answer": "Ifault = 230/4.6 = 50 A.Earth bonding connects relevant metal services to the protective earth system. It reduces dangerous voltage differences between accessible metal parts.A suitable protective device must disconnect the faulty circuit.",
+        "kind": "numeric",
+        "gradeable": "1",
+        "sub_parts": 2
+      },
+      {
+        "q_id": "ch23-heating-effect-of-an-electric-current:earth:14",
+        "question": "Explain the danger when a live wire touches a metal kettle case with a broken earth connection. Describe how an intact protective earth helps.",
+        "answer": "The case can reach the live voltage. A person touching it can complete a current path to earth.Current through the body can cause serious injury or death.An intact protective earth provides a low-resistance fault path. This helps a suitable protective device disconnect the supply quickly.Stop use of the faulty kettle. A competent person must repair and check it.",
+        "kind": "text",
+        "gradeable": "0",
+        "sub_parts": 2
+      }
+    ],
+    "visuals": []
+  },
+  {
+    "kp_id": "ch23-heating-effect-of-an-electric-current#fuse",
+    "anchor": "fuse",
+    "ordinal": 6,
+    "title": "Fuses and miniature circuit breakers",
+    "in_outline": true,
+    "has_questions": true,
+    "lesson_blocks": [
+      {
+        "kind": "teaching",
+        "text": "A fuse contains a wire that melts when excessive current heats it sufficiently. The melted wire opens the circuit.A fuse connects in series in the live conductor. In a fused plug, the brown conductor connects to the fused live terminal.Fuse operation depends on the current and its duration. Greater current produces more heating power through P = I²R.An exam model can use a stated current threshold. Real fuse selection must match the cable, appliance, and manufacturer instructions.A miniature circuit breaker (MCB) also opens a circuit during overcurrent. It has thermal and magnetic release mechanisms.During a sustained overload, heating bends a bimetallic strip. The two metals expand by different amounts and release the trip mechanism.During a large short-circuit current, an electromagnet produces a strong force. It releases the trip mechanism quickly.An MCB can be reset after the fault is corrected. A melted fuse needs a replacement of the correct type and rating.Both devices protect against cable heating and fire. Their operating time depends on the device and the fault current.Overload means excessive current in a circuit. A short circuit provides an unintended path with very low resistance.",
+        "tex": "[]"
+      }
+    ],
+    "equations": [],
+    "examples": [
+      {
+        "question": "A resistive appliance takes 2.30 kW at 230 V. An exam model offers 3 A, 5 A, and 13 A fuses. Its cable permits 13 A. Choose the smallest suitable rating above the normal current.",
+        "answer": "I = P/V = 2300/230 = 10.0 A.The smallest offered rating above 10.0 A is 13 A.The fuse connects in series in live. Excessive current heats and melts its element, opening the circuit.For a real appliance, use the type and rating specified by the manufacturer.",
+        "steps": "[]"
+      }
+    ],
+    "questions": [
+      {
+        "q_id": "ch23-heating-effect-of-an-electric-current:fuse:15",
+        "question": "An appliance takes 460 W at 230 V. The exam model offers 3 A, 5 A, and 13 A fuses. Its cable permits 3 A. Calculate the normal current and select the smallest suitable offered rating.",
+        "answer": "I = 460/230 = 2.0 A.Select the 3 A fuse in this model. It is above the normal current and within the stated cable limit.Connect the fuse in series in live. Heating melts its element if excessive current persists.",
+        "kind": "numeric",
+        "gradeable": "1",
+        "sub_parts": 1
+      },
+      {
+        "q_id": "ch23-heating-effect-of-an-electric-current:fuse:16",
+        "question": "An MCB opens during a small sustained overload. It also opens during a large short circuit. Explain the mechanism for each case. State one practical advantage over a fuse.",
+        "answer": "Sustained overload: Current heats the bimetallic strip. Unequal expansion bends it and releases the trip mechanism.Large short circuit: The large current creates a strong magnetic field in the electromagnet. Magnetic force releases the trip mechanism quickly.The contacts open and stop the current.Advantage: A person can reset the MCB after a competent person corrects the fault. A melted fuse needs replacement.",
+        "kind": "mixed",
+        "gradeable": "partial",
+        "sub_parts": 2
+      }
+    ],
+    "visuals": []
+  },
+  {
+    "kp_id": "ch23-heating-effect-of-an-electric-current#rcd",
+    "anchor": "rcd",
+    "ordinal": 7,
+    "title": "Residual current devices",
+    "in_outline": true,
+    "has_questions": false,
+    "lesson_blocks": [
+      {
+        "kind": "teaching",
+        "text": "A residual current device (RCD) compares the live current with the neutral current.During normal operation, these currents have equal magnitudes. Current that leaks to earth creates a difference.The residual current is ΔI = |IL - IN|.An RCD for additional personal protection commonly has a rated residual current of 30 mA. It disconnects the supply when it operates.A real device has specified trip-current and trip-time limits.An RCD reduces risk from earth leakage. Fuses and MCBs provide overcurrent protection. These devices have different functions.Live–neutral contact can send dangerous current through the body while live and neutral currents remain balanced. The RCD can then remain closed.",
+        "tex": "[]"
+      }
+    ],
+    "equations": [],
+    "examples": [],
+    "questions": [],
+    "visuals": []
+  },
+  {
+    "kp_id": "ch23-heating-effect-of-an-electric-current#energy",
+    "anchor": "energy",
+    "ordinal": 8,
+    "title": "Kilowatt-hours and electricity cost",
+    "in_outline": true,
+    "has_questions": true,
+    "lesson_blocks": [
+      {
+        "kind": "teaching",
+        "text": "One kilowatt-hour (kWh) is the energy transferred by a 1 kW appliance operating for one hour.Energy in kilowatt-hours equals power in kilowatts multiplied by time in hours.One kilowatt-hour equals 1000 × 3600 = 3.6 × 10⁶ J.One electricity billing unit usually means 1 kWh. Energy cost equals the number of units multiplied by the price per unit.Use the tariff stated in the question. Add other charges only when the question supplies them.W (kWh) = P (kW) × t (h)1 kWh = 3.6 MJ",
+        "tex": "[]"
+      }
+    ],
+    "equations": [],
+    "examples": [
+      {
+        "question": "A 2.0 kW heater operates for 45 minutes each day for five days. Electricity costs €0.30 per kWh. Calculate the energy and cost. Ignore other charges.",
+        "answer": "Total time:t = (45/60) × 5 = 3.75 h.Energy:W = 2.0 × 3.75 = 7.50 kWh.Cost: 7.50 × €0.30 = €2.25.Energy in joules: 7.50 × 3.6 × 10⁶ = 2.70 × 10⁷ J.",
+        "steps": "[]"
+      }
+    ],
+    "questions": [
+      {
+        "q_id": "ch23-heating-effect-of-an-electric-current:energy:19",
+        "question": "Convert 4.3 kilowatt–hours to joules.",
+        "answer": "1 kWh = 1000 W × 3600 s = 3.6 × 10⁶ J.W = 4.3 × 3.6 × 10⁶ = 15 480 000 J.This is 15.48 MJ, or 1.5 × 10⁷ J to two significant figures.",
+        "kind": "numeric",
+        "gradeable": "1",
+        "sub_parts": 1
+      },
+      {
+        "q_id": "ch23-heating-effect-of-an-electric-current:energy:20",
+        "question": "A 9.0 kW shower operates for 8.0 minutes per day for seven days. The tariff is €0.32 per kWh. Calculate its energy use and cost. Ignore other charges.",
+        "answer": "Total time = (8.0/60) × 7 = 0.9333 h.W = 9.0 × 0.9333 = 8.40 kWh.Cost = 8.40 × €0.32 = €2.688 = €2.69 to the nearest cent.",
+        "kind": "numeric",
+        "gradeable": "1",
+        "sub_parts": 1
+      }
+    ],
+    "visuals": []
+  },
+  {
+    "kp_id": "ch23-heating-effect-of-an-electric-current#water",
+    "anchor": "water",
+    "ordinal": 9,
+    "title": "Heating water and efficiency",
+    "in_outline": true,
+    "has_questions": true,
+    "lesson_blocks": [
+      {
+        "kind": "teaching",
+        "text": "The energy needed for a temperature rise is Ewater = mcΔT. The water stays in the same physical state.Here, m is mass in kilograms. Specific heat capacity, c, is the energy needed per kilogram per kelvin.For water in these questions, use c = 4180 J kg-1 K-1. A temperature rise of 1 °C equals a rise of 1 K.Efficiency equals useful energy output divided by total energy input. Multiply by 100 to give a percentage.For an ideal heater, all electrical energy heats the water. A real heater also heats its container and surroundings.Use t = Winput/P to calculate heating time at constant input power.Ewater = mcΔTEfficiency = (Euseful/Winput) × 100%",
+        "tex": "[]"
+      }
+    ],
+    "equations": [],
+    "examples": [
+      {
+        "question": "A 2.0 kW kettle heats 0.50 kg of water from 20 °C to 80 °C. Its efficiency is 80%. Calculate the useful energy, electrical input energy, and heating time.",
+        "answer": "ΔT = 80 - 20 = 60 K.Ewater = 0.50 × 4180 × 60 = 125 400 J.Winput = 125 400/0.80 = 156 750 J.t = 156 750/2000 = 78.4 s.The remaining energy, 31 350 J, heats the container and surroundings.",
+        "steps": "[]"
+      }
+    ],
+    "questions": [
+      {
+        "q_id": "ch23-heating-effect-of-an-electric-current:water:21",
+        "question": "Solar panels supply 4.3 kWh of electrical energy to a water heater. Calculate the maximum water mass that this energy can heat from 10 °C to 65 °C. Use c = 4180 J kg⁻¹ K⁻¹. Give two reasons for a lower actual mass.",
+        "answer": "W = 4.3 × 3.6 × 10⁶ = 15 480 000 J.ΔT = 65 - 10 = 55 K.m = W/(cΔT) = 15 480 000/(4180 × 55) = 67.3 kg.This maximum assumes that all electrical energy heats the water.Two reasons for a lower mass: Some energy heats the tank and heater. Some energy transfers to the surroundings.",
+        "kind": "numeric",
+        "gradeable": "1",
+        "sub_parts": 2
+      },
+      {
+        "q_id": "ch23-heating-effect-of-an-electric-current:water:22",
+        "question": "A 1.5 kW heater operates for 120 s. It heats 0.50 kg of water from 20 °C to 90 °C. Calculate the electrical input, useful heat, and efficiency.",
+        "answer": "Winput = Pt = 1500 × 120 = 180 000 J.ΔT = 90 - 20 = 70 K.Ewater = 0.50 × 4180 × 70 = 146 300 J.Efficiency = (146 300/180 000) × 100 = 81.3%.",
+        "kind": "numeric",
+        "gradeable": "1",
+        "sub_parts": 1
+      }
+    ],
+    "visuals": []
+  },
+  {
+    "kp_id": "ch23-heating-effect-of-an-electric-current#formula-sheet",
+    "anchor": "formula-sheet",
+    "ordinal": 10,
+    "title": "Formula summary",
+    "in_outline": false,
+    "has_questions": false,
+    "lesson_blocks": [],
+    "equations": [
+      {
+        "text": "Resistance and powerR = V/IP = VI = I²R = V²/R",
+        "tex": "[]"
+      },
+      {
+        "text": "Heat energyW = Pt = I²RtEwater = mcΔT",
+        "tex": "[]"
+      },
+      {
+        "text": "Transmission and protectionI = PT/VPloss = I²RΔI = |IL - IN|",
+        "tex": "[]"
+      },
+      {
+        "text": "Energy useW (kWh) = P (kW) × t (h)1 kWh = 3.6 × 10⁶ JEfficiency = (Euseful/Winput) × 100%",
+        "tex": "[]"
+      }
+    ],
+    "examples": [],
+    "questions": [],
+    "visuals": []
+  }
+]

@@ -1,0 +1,96 @@
+{
+  "course_id": "physics_ch23",
+  "chapter": "Heating Effect of an Electric Current",
+  "strategy": "linear",
+  "note": "DAG 暂不做；顺序 = 教材 ordinal；formula-sheet 已移出为工具",
+  "nodes": [
+    {
+      "seq": 1,
+      "kp_id": "ch23-heating-effect-of-an-electric-current#heat",
+      "anchor": "heat",
+      "title": "Heat and electrical power",
+      "threshold": 0.8,
+      "has_questions": true,
+      "status": "pending"
+    },
+    {
+      "seq": 2,
+      "kp_id": "ch23-heating-effect-of-an-electric-current#filament",
+      "anchor": "filament",
+      "title": "Current, voltage, and a hot filament",
+      "threshold": 0.8,
+      "has_questions": true,
+      "status": "pending"
+    },
+    {
+      "seq": 3,
+      "kp_id": "ch23-heating-effect-of-an-electric-current#grid",
+      "anchor": "grid",
+      "title": "High voltage reduces cable heating",
+      "threshold": 1.0,
+      "has_questions": true,
+      "status": "pending"
+    },
+    {
+      "seq": 4,
+      "kp_id": "ch23-heating-effect-of-an-electric-current#home",
+      "anchor": "home",
+      "title": "Domestic supply and circuit layout",
+      "threshold": 0.8,
+      "has_questions": true,
+      "status": "pending"
+    },
+    {
+      "seq": 5,
+      "kp_id": "ch23-heating-effect-of-an-electric-current#earth",
+      "anchor": "earth",
+      "title": "Earthing and electric shock",
+      "threshold": 0.8,
+      "has_questions": true,
+      "status": "pending"
+    },
+    {
+      "seq": 6,
+      "kp_id": "ch23-heating-effect-of-an-electric-current#fuse",
+      "anchor": "fuse",
+      "title": "Fuses and miniature circuit breakers",
+      "threshold": 0.8,
+      "has_questions": true,
+      "status": "pending"
+    },
+    {
+      "seq": 7,
+      "kp_id": "ch23-heating-effect-of-an-electric-current#rcd",
+      "anchor": "rcd",
+      "title": "Residual current devices",
+      "threshold": 1.0,
+      "has_questions": false,
+      "status": "pending"
+    },
+    {
+      "seq": 8,
+      "kp_id": "ch23-heating-effect-of-an-electric-current#energy",
+      "anchor": "energy",
+      "title": "Kilowatt-hours and electricity cost",
+      "threshold": 0.8,
+      "has_questions": true,
+      "status": "pending"
+    },
+    {
+      "seq": 9,
+      "kp_id": "ch23-heating-effect-of-an-electric-current#water",
+      "anchor": "water",
+      "title": "Heating water and efficiency",
+      "threshold": 0.8,
+      "has_questions": true,
+      "status": "pending"
+    }
+  ],
+  "tools": [
+    {
+      "name": "lookup_formula",
+      "backed_by": "formula-sheet 的 4 条 equation",
+      "note": "讲课卡住时查公式"
+    }
+  ]
+}

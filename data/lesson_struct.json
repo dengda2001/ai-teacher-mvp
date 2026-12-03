@@ -1,0 +1,397 @@
+{
+  "heat": [
+    {
+      "type": "eyebrow",
+      "text": "Part 01"
+    },
+    {
+      "type": "heading",
+      "text": "Heat and electrical power"
+    },
+    {
+      "type": "p",
+      "text": "Current transfers energy to a conductor."
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        "An electric field moves free electrons through a metal. Collisions transfer energy to the metal lattice.",
+        "The lattice vibrates more as its temperature increases. Heaters, cookers, hairdryers, and kettles use this heating effect.",
+        "Unwanted heating wastes energy in cables and motor coils. Better designs reduce these losses.",
+        "Resistance measures the opposition to current. At a given operating point, R = V/I. Its unit is the ohm (Ω).",
+        "Power is the rate of energy transfer. One watt equals one joule per second.",
+        "For a resistor, P = VI = I²R = V²/R. At constant power, the electrical work done is W = Pt = I²Rt.",
+        "Use amperes, ohms, and seconds to calculate energy in joules. Use the resistance at the operating temperature."
+      ]
+    },
+    {
+      "type": "equation",
+      "items": [
+        "P = VI = I²R",
+        "W = Pt = I²Rt"
+      ]
+    },
+    {
+      "type": "table",
+      "caption": "Symbols and units",
+      "headers": [
+        "Quantity",
+        "Symbol",
+        "Unit"
+      ],
+      "rows": [
+        [
+          "Current",
+          "I",
+          "ampere (A)"
+        ],
+        [
+          "Voltage",
+          "V",
+          "volt (V)"
+        ],
+        [
+          "Resistance",
+          "R",
+          "ohm (Ω)"
+        ],
+        [
+          "Power",
+          "P",
+          "watt (W)"
+        ],
+        [
+          "Electrical energy transferred",
+          "W",
+          "joule (J)"
+        ],
+        [
+          "Time",
+          "t",
+          "second (s)"
+        ]
+      ]
+    },
+    {
+      "type": "note",
+      "text": "Derivation: substitute V = IR into P = VI. Then multiply the power by the time."
+    },
+    {
+      "type": "p",
+      "text": "Answer these two questions. Then open each full answer."
+    }
+  ],
+  "filament": [
+    {
+      "type": "eyebrow",
+      "text": "Part 03"
+    },
+    {
+      "type": "heading",
+      "text": "Current, voltage, and a hot filament"
+    },
+    {
+      "type": "p",
+      "text": "Temperature changes the resistance of a metal filament."
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        "An ohmic conductor obeys Ohm’s law at constant temperature. Its resistance R stays constant, so V = IR means that doubling the voltage across it doubles the current through it.",
+        "A non-ohmic conductor has a different resistance at different points on its current–voltage curve. In a filament bulb, increasing the current heats the wire. The metal ions vibrate more strongly, so moving electrons collide with them more often and the filament’s resistance rises.",
+        "The graphs show current I in amperes on the vertical axis and voltage V in volts on the horizontal axis. An ohmic conductor gives a straight line through the origin with a gradient of 1/R. To find the resistance on a curved graph, read the voltage and current at the same point, where the current is non-zero, and calculate R = V/I."
+      ]
+    },
+    {
+      "type": "heading",
+      "text": "Experiment: measure the bulb’s current and voltage"
+    },
+    {
+      "type": "p",
+      "text": "Safety: Use a low-voltage supply and stay within the bulb rating. Let the bulb cool before you touch it."
+    },
+    {
+      "type": "list",
+      "ordered": true,
+      "items": [
+        "With the switch open, connect the fixed low-voltage DC supply, switch, rheostat (variable resistor), ammeter and filament bulb in series. Use one end terminal and the sliding contact of the rheostat. Connect the voltmeter in parallel across the bulb.",
+        "Set the rheostat to maximum resistance by moving its slider to the end farthest from the connected terminal. Close the switch and record the first pair of readings once they settle.",
+        "Keep the supply voltage fixed. Move the slider towards the connected end in small steps. Reducing the rheostat’s resistance increases the series current and raises the voltage across the bulb.",
+        "At each setting, let the filament temperature and the meter readings settle. Record the bulb voltage and current together. Collect at least six pairs of readings within the bulb’s rating.",
+        "Plot current against voltage. Draw a smooth curve through the trend of the points.",
+        "Repeat readings to check the results. Compare the curve with a resistor kept at constant temperature."
+      ]
+    },
+    {
+      "type": "p",
+      "text": "Answer these two questions. Then open each full answer."
+    }
+  ],
+  "grid": [
+    {
+      "type": "eyebrow",
+      "text": "Part 06"
+    },
+    {
+      "type": "heading",
+      "text": "High voltage reduces cable heating"
+    },
+    {
+      "type": "p",
+      "text": "Compare supplies that transmit the same power."
+    },
+    {
+      "type": "p",
+      "text": "For a given transmitted power PT, the current in the cables is I = PT/V, where V is the transmission voltage. Doubling the voltage allows the cables to carry the same power at half the current."
+    },
+    {
+      "type": "p",
+      "text": "The cables’ resistance turns some electrical energy into heat. The power lost as heat is Ploss = I²R. With the same cables, halving the current reduces this loss to (½)² = ¼ of its original value."
+    },
+    {
+      "type": "p",
+      "text": "A step-up transformer raises the AC voltage before long-distance transmission to reduce this heating loss. Near users, step-down transformers lower the voltage for local distribution and use. Lesson 27: Electromagnetic Induction explains how the transformers work."
+    },
+    {
+      "type": "note",
+      "text": "In the worked example, R is the total resistance of the outgoing and return cables together."
+    }
+  ],
+  "home": [
+    {
+      "type": "eyebrow",
+      "text": "Part 07"
+    },
+    {
+      "type": "heading",
+      "text": "Domestic supply and circuit layout"
+    },
+    {
+      "type": "p",
+      "text": "Each protected branch supplies a group of appliances."
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        "The nominal domestic supply is 230 V ac at 50 Hz. The live voltage changes between about +325 V and −325 V.",
+        "The 230 V value is the root mean square (rms) voltage. Across a resistor, it gives the same average heating power as 230 V dc.",
+        "Use rms voltage and current in P = VI for these resistive ac loads.",
+        "Live carries the supply voltage. Neutral provides the return path and is normally close to earth potential.",
+        "A main fuse protects the incoming supply. The meter records energy use. A main switch isolates the installation.",
+        "The distribution box supplies separate protected circuits.",
+        "Lights and appliances connect in parallel. Each has the supply voltage, and one open branch leaves the other branches operating.",
+        "A single-pole switch belongs in the live conductor. An open switch then disconnects the appliance from live."
+      ]
+    },
+    {
+      "type": "table",
+      "caption": "Conductor colors",
+      "headers": [
+        "Conductor",
+        "Color",
+        "Function"
+      ],
+      "rows": [
+        [
+          "Live",
+          "Brown",
+          "Supplies energy to the appliance."
+        ],
+        [
+          "Neutral",
+          "Blue",
+          "Provides the normal current return path."
+        ],
+        [
+          "Earth",
+          "Green and yellow",
+          "Provides a protective path for fault current."
+        ]
+      ]
+    },
+    {
+      "type": "p",
+      "text": "Study mains circuits through diagrams and calculations. A qualified electrician must do work on a domestic installation."
+    },
+    {
+      "type": "p",
+      "text": "Answer these two questions. Then open each full answer."
+    }
+  ],
+  "earth": [
+    {
+      "type": "eyebrow",
+      "text": "Part 08"
+    },
+    {
+      "type": "heading",
+      "text": "Earthing and electric shock"
+    },
+    {
+      "type": "p",
+      "text": "A protective earth helps fault protection disconnect the supply."
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        "The body conducts electricity. Contact between live and neutral, or between live and earth, can send current through the body.",
+        "The danger depends on current, duration, and path. Current through the chest can affect the heart. Every electric shock requires serious attention.",
+        "A live wire can touch a metal case during a fault. The case can then carry a dangerous voltage.",
+        "For an appliance designed with protective earthing, the earth conductor connects its accessible metal case to the protective earth system.",
+        "This path has low resistance. Fault current helps a suitable protective device disconnect the supply quickly.",
+        "Earth bonding connects relevant metal services, such as water pipes, to reduce dangerous voltage differences.",
+        "Double-insulated appliances use two protective insulation layers or equivalent reinforced insulation. Their design provides protection without an earth connection.",
+        "Correct insulation and protective equipment reduce risk. Fault protection, isolation, and competent electrical work remain necessary."
+      ]
+    },
+    {
+      "type": "note",
+      "text": "A fault can raise the case voltage until protection disconnects the supply. Treat a faulty appliance as dangerous."
+    },
+    {
+      "type": "p",
+      "text": "Answer these two questions. Then open each full answer."
+    }
+  ],
+  "fuse": [
+    {
+      "type": "eyebrow",
+      "text": "Part 09"
+    },
+    {
+      "type": "heading",
+      "text": "Fuses and miniature circuit breakers"
+    },
+    {
+      "type": "p",
+      "text": "Too much current can overheat a cable."
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        "A fuse contains a wire that melts when excessive current heats it sufficiently. The melted wire opens the circuit.",
+        "A fuse connects in series in the live conductor. In a fused plug, the brown conductor connects to the fused live terminal.",
+        "Fuse operation depends on the current and its duration. Greater current produces more heating power through P = I²R.",
+        "An exam model can use a stated current threshold. Real fuse selection must match the cable, appliance, and manufacturer instructions.",
+        "A miniature circuit breaker (MCB) also opens a circuit during overcurrent. It has thermal and magnetic release mechanisms.",
+        "During a sustained overload, heating bends a bimetallic strip. The two metals expand by different amounts and release the trip mechanism.",
+        "During a large short-circuit current, an electromagnet produces a strong force. It releases the trip mechanism quickly.",
+        "An MCB can be reset after the fault is corrected. A melted fuse needs a replacement of the correct type and rating.",
+        "Both devices protect against cable heating and fire. Their operating time depends on the device and the fault current."
+      ]
+    },
+    {
+      "type": "note",
+      "text": "Overload means excessive current in a circuit. A short circuit provides an unintended path with very low resistance."
+    },
+    {
+      "type": "p",
+      "text": "Answer these two questions. Then open each full answer."
+    }
+  ],
+  "rcd": [
+    {
+      "type": "eyebrow",
+      "text": "Part 10"
+    },
+    {
+      "type": "heading",
+      "text": "Residual current devices"
+    },
+    {
+      "type": "p",
+      "text": "Compare the current that leaves with the current that returns."
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        "A residual current device (RCD) compares the live current with the neutral current.",
+        "During normal operation, these currents have equal magnitudes. Current that leaks to earth creates a difference.",
+        "The residual current is ΔI = |IL − IN|.",
+        "An RCD for additional personal protection commonly has a rated residual current of 30 mA. It disconnects the supply when it operates.",
+        "A real device has specified trip-current and trip-time limits.",
+        "An RCD reduces risk from earth leakage. Fuses and MCBs provide overcurrent protection. These devices have different functions.",
+        "Live–neutral contact can send dangerous current through the body while live and neutral currents remain balanced. The RCD can then remain closed."
+      ]
+    }
+  ],
+  "energy": [
+    {
+      "type": "eyebrow",
+      "text": "Part 11"
+    },
+    {
+      "type": "heading",
+      "text": "Kilowatt-hours and electricity cost"
+    },
+    {
+      "type": "p",
+      "text": "An electricity meter records energy use."
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        "One kilowatt-hour (kWh) is the energy transferred by a 1 kW appliance operating for one hour.",
+        "Energy in kilowatt-hours equals power in kilowatts multiplied by time in hours.",
+        "One kilowatt-hour equals 1000 × 3600 = 3.6 × 10⁶ J.",
+        "One electricity billing unit usually means 1 kWh. Energy cost equals the number of units multiplied by the price per unit.",
+        "Use the tariff stated in the question. Add other charges only when the question supplies them."
+      ]
+    },
+    {
+      "type": "equation",
+      "items": [
+        "W (kWh) = P (kW) × t (h)",
+        "1 kWh = 3.6 MJ"
+      ]
+    },
+    {
+      "type": "p",
+      "text": "Answer these two questions. Then open each full answer."
+    }
+  ],
+  "water": [
+    {
+      "type": "eyebrow",
+      "text": "Part 12"
+    },
+    {
+      "type": "heading",
+      "text": "Heating water and efficiency"
+    },
+    {
+      "type": "p",
+      "text": "Compare the heat gained by water with the electrical input."
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        "The energy needed for a temperature rise is Ewater = mcΔT. The water stays in the same physical state.",
+        "Here, m is mass in kilograms. Specific heat capacity, c, is the energy needed per kilogram per kelvin.",
+        "For water in these questions, use c = 4180 J kg−1 K−1. A temperature rise of 1 °C equals a rise of 1 K.",
+        "Efficiency equals useful energy output divided by total energy input. Multiply by 100 to give a percentage.",
+        "For an ideal heater, all electrical energy heats the water. A real heater also heats its container and surroundings.",
+        "Use t = Winput/P to calculate heating time at constant input power."
+      ]
+    },
+    {
+      "type": "equation",
+      "items": [
+        "Ewater = mcΔT",
+        "Efficiency = (Euseful/Winput) × 100%"
+      ]
+    },
+    {
+      "type": "p",
+      "text": "Answer these two questions. Then open each full answer."
+    }
+  ]
+}

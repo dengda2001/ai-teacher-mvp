@@ -1,0 +1,169 @@
+{"turn": 1, "event": "event", "t": 1796171828.091, "type": "start", "phase": "start", "kp": null}
+{"turn": 2, "event": "node_enter", "t": 1796171828.092, "seq": 1, "anchor": "heat", "title": "Heat and electrical power", "threshold": 0.8}
+{"turn": 3, "event": "event", "t": 1796171828.092, "type": "start", "phase": "explain", "kp": "ch23-heating-effect-of-an-electric-current#heat"}
+{"turn": 4, "event": "explain", "t": 1796171828.093, "anchor": "heat", "chars": 997, "blocks": 1}
+{"turn": 5, "event": "event", "t": 1796171828.094, "type": "start", "phase": "explain_done", "kp": "ch23-heating-effect-of-an-electric-current#heat"}
+{"turn": 6, "event": "example_ask", "t": 1796171828.094, "anchor": "heat", "example_id": "ch23-heating-effect-of-an-electric-current:x2"}
+{"turn": 7, "event": "event", "t": 1796171828.095, "type": "submit", "phase": "example", "kp": "ch23-heating-effect-of-an-electric-current#heat"}
+{"turn": 8, "event": "example_answer", "t": 1796171828.096, "anchor": "heat", "example_id": "ch23-heating-effect-of-an-electric-current:x2", "submitted": "1.5", "think_s": 12.299655811596839}
+{"turn": 9, "event": "event", "t": 1796171828.096, "type": "start", "phase": "example_done", "kp": "ch23-heating-effect-of-an-electric-current#heat"}
+{"turn": 10, "event": "event", "t": 1796171828.097, "type": "submit", "phase": "question", "kp": "ch23-heating-effect-of-an-electric-current#heat"}
+{"turn": 11, "event": "question_answer", "t": 1796171828.1, "anchor": "heat", "q_id": "ch23-heating-effect-of-an-electric-current:heat:1", "submitted": "R = V/I = 12/3.0 = 4.0 Ω.P = VI = 12 × 3.0 = 36 W.t = 4.0 × 60 = 240 s.W = Pt = 36 × 240 = 8640 J = 8.64 kJ.", "verdict": "needs_llm", "detail": "too many numeric tokens (17) for 3 expected value(s)", "think_s": 16.162208823661494}
+{"turn": 12, "event": "event", "t": 1796171828.1, "type": "submit", "phase": "question", "kp": "ch23-heating-effect-of-an-electric-current#heat"}
+{"turn": 13, "event": "question_answer", "t": 1796171828.102, "anchor": "heat", "q_id": "ch23-heating-effect-of-an-electric-current:heat:2", "submitted": "2", "verdict": "needs_llm", "detail": "essay / explanatory answer", "think_s": 0.0}
+{"turn": 14, "event": "replan", "t": 1796171828.102, "anchor": "heat", "level": null}
+{"turn": 15, "event": "event", "t": 1796171828.103, "type": "start", "phase": "explain", "kp": "ch23-heating-effect-of-an-electric-current#heat"}
+{"turn": 16, "event": "explain", "t": 1796171828.103, "anchor": "heat", "chars": 997, "blocks": 1}
+{"turn": 17, "event": "event", "t": 1796171828.104, "type": "start", "phase": "explain_done", "kp": "ch23-heating-effect-of-an-electric-current#heat"}
+{"turn": 18, "event": "example_ask", "t": 1796171828.104, "anchor": "heat", "example_id": "ch23-heating-effect-of-an-electric-current:x2"}
+{"turn": 19, "event": "event", "t": 1796171828.105, "type": "submit", "phase": "example", "kp": "ch23-heating-effect-of-an-electric-current#heat"}
+{"turn": 20, "event": "example_answer", "t": 1796171828.106, "anchor": "heat", "example_id": "ch23-heating-effect-of-an-electric-current:x2", "submitted": "Time:t = 3.0 × 60 = 180 s.Voltage:V = IR = 2.0 × 20 = 40 V.Power:P = I²R = 2.0² × 20 = 80 W.Energy:W = Pt = 80 × 180 = 14 400 J = 14.4 kJ.The element transfers 80 J of energy each second.", "think_s": 11.003506776775518}
+{"turn": 21, "event": "event", "t": 1796171828.107, "type": "start", "phase": "example_done", "kp": "ch23-heating-effect-of-an-electric-current#heat"}
+{"turn": 22, "event": "event", "t": 1796171828.107, "type": "submit", "phase": "question", "kp": "ch23-heating-effect-of-an-electric-current#heat"}
+{"turn": 23, "event": "question_answer", "t": 1796171828.108, "anchor": "heat", "q_id": "ch23-heating-effect-of-an-electric-current:heat:1", "submitted": "R = V/I = 12/3.0 = 4.0 Ω.P = VI = 12 × 3.0 = 36 W.t = 4.0 × 60 = 240 s.W = Pt = 36 × 240 = 8640 J = 8.64 kJ.", "verdict": "needs_llm", "detail": "too many numeric tokens (17) for 3 expected value(s)", "think_s": 34.74448332543584}
+{"turn": 24, "event": "event", "t": 1796171828.109, "type": "submit", "phase": "question", "kp": "ch23-heating-effect-of-an-electric-current#heat"}
+{"turn": 25, "event": "question_answer", "t": 1796171828.109, "anchor": "heat", "q_id": "ch23-heating-effect-of-an-electric-current:heat:2", "submitted": "Resistance measures the opposition of a component to electric current.R = V/I, where V is the voltage across the component and I is its current.The unit is the ohm (Ω). A component has a resistance of 1 Ω when 1 V produces 1 A.", "verdict": "needs_llm", "detail": "essay / explanatory answer", "think_s": 0.0}
+{"turn": 26, "event": "node_abandoned", "t": 1796171828.109, "anchor": "heat", "level": null}
+{"turn": 27, "event": "node_enter", "t": 1796171828.11, "seq": 2, "anchor": "filament", "title": "Current, voltage, and a hot filament", "threshold": 0.8}
+{"turn": 28, "event": "event", "t": 1796171828.11, "type": "start", "phase": "explain", "kp": "ch23-heating-effect-of-an-electric-current#filament"}
+{"turn": 29, "event": "explain", "t": 1796171828.111, "anchor": "filament", "chars": 3024, "blocks": 1}
+{"turn": 30, "event": "event", "t": 1796171828.111, "type": "start", "phase": "explain_done", "kp": "ch23-heating-effect-of-an-electric-current#filament"}
+{"turn": 31, "event": "example_ask", "t": 1796171828.112, "anchor": "filament", "example_id": "ch23-heating-effect-of-an-electric-current:x6"}
+{"turn": 32, "event": "event", "t": 1796171828.113, "type": "submit", "phase": "example", "kp": "ch23-heating-effect-of-an-electric-current#filament"}
+{"turn": 33, "event": "example_answer", "t": 1796171828.113, "anchor": "filament", "example_id": "ch23-heating-effect-of-an-electric-current:x6", "submitted": "2", "think_s": 22.25239020975365}
+{"turn": 34, "event": "event", "t": 1796171828.114, "type": "start", "phase": "example_done", "kp": "ch23-heating-effect-of-an-electric-current#filament"}
+{"turn": 35, "event": "event", "t": 1796171828.115, "type": "submit", "phase": "question", "kp": "ch23-heating-effect-of-an-electric-current#filament"}
+{"turn": 36, "event": "question_answer", "t": 1796171828.116, "anchor": "filament", "q_id": "ch23-heating-effect-of-an-electric-current:filament:5", "submitted": "Use the circuit diagram above. Show a fixed low-voltage supply, a switch, a rheostat, an ammeter and a filament bulb in one series loop. Connect one end of the rheostat and its sliding contact.Connect the voltmeter across the two bulb terminals. Label both meters.Move the rheostat slider to vary the voltage across the bulb. Record the ammeter and voltmeter readings together at each setting.", "verdict": "needs_llm", "detail": "essay / explanatory answer", "think_s": 26.916909920041725}
+{"turn": 37, "event": "event", "t": 1796171828.117, "type": "submit", "phase": "question", "kp": "ch23-heating-effect-of-an-electric-current#filament"}
+{"turn": 38, "event": "question_answer", "t": 1796171828.117, "anchor": "filament", "q_id": "ch23-heating-effect-of-an-electric-current:filament:6", "submitted": "At 1.5 V, R = 1.5/0.030 = 50 Ω.At 3.0 V, R = 3.0/0.045 = 66.7 Ω.The hot filament has a larger resistance. Electrons experience more collisions as lattice vibrations increase.The current rises more slowly than the voltage. The I–V curve becomes less steep.", "verdict": "needs_llm", "detail": "too many numeric tokens (10) for 1 expected value(s)", "think_s": 0.0}
+{"turn": 39, "event": "replan", "t": 1796171828.118, "anchor": "filament", "level": null}
+{"turn": 40, "event": "event", "t": 1796171828.118, "type": "start", "phase": "explain", "kp": "ch23-heating-effect-of-an-electric-current#filament"}
+{"turn": 41, "event": "explain", "t": 1796171828.119, "anchor": "filament", "chars": 3024, "blocks": 1}
+{"turn": 42, "event": "event", "t": 1796171828.12, "type": "start", "phase": "explain_done", "kp": "ch23-heating-effect-of-an-electric-current#filament"}
+{"turn": 43, "event": "example_ask", "t": 1796171828.12, "anchor": "filament", "example_id": "ch23-heating-effect-of-an-electric-current:x6"}
+{"turn": 44, "event": "event", "t": 1796171828.121, "type": "submit", "phase": "example", "kp": "ch23-heating-effect-of-an-electric-current#filament"}
+{"turn": 45, "event": "example_answer", "t": 1796171828.122, "anchor": "filament", "example_id": "ch23-heating-effect-of-an-electric-current:x6", "submitted": "At 1.0 V:R = 1.0/0.020 = 50 Ω.At 4.0 V:R = 4.0/0.040 = 100 Ω.The resistance doubles as the filament gets hotter. Stronger lattice vibrations increase electron collisions.The voltage increases by a factor of four. The current increases by a factor of two. The bulb has a curved I–V graph.", "think_s": 28.785476336815947}
+{"turn": 46, "event": "event", "t": 1796171828.122, "type": "start", "phase": "example_done", "kp": "ch23-heating-effect-of-an-electric-current#filament"}
+{"turn": 47, "event": "event", "t": 1796171828.123, "type": "submit", "phase": "question", "kp": "ch23-heating-effect-of-an-electric-current#filament"}
+{"turn": 48, "event": "question_answer", "t": 1796171828.124, "anchor": "filament", "q_id": "ch23-heating-effect-of-an-electric-current:filament:5", "submitted": "not sure", "verdict": "needs_llm", "detail": "essay / explanatory answer", "think_s": 36.19948348550898}
+{"turn": 49, "event": "event", "t": 1796171828.125, "type": "submit", "phase": "question", "kp": "ch23-heating-effect-of-an-electric-current#filament"}
+{"turn": 50, "event": "question_answer", "t": 1796171828.125, "anchor": "filament", "q_id": "ch23-heating-effect-of-an-electric-current:filament:6", "submitted": "3", "verdict": "incorrect", "detail": "no expected value matched", "think_s": 0.0}
+{"turn": 51, "event": "mastery", "t": 1796171828.126, "anchor": "filament", "level": 0.0, "threshold": 0.8, "attempts": 2}
+{"turn": 52, "event": "node_abandoned", "t": 1796171828.126, "anchor": "filament", "level": 0.0}
+{"turn": 53, "event": "node_enter", "t": 1796171828.126, "seq": 3, "anchor": "grid", "title": "High voltage reduces cable heating", "threshold": 1.0}
+{"turn": 54, "event": "event", "t": 1796171828.127, "type": "start", "phase": "explain", "kp": "ch23-heating-effect-of-an-electric-current#grid"}
+{"turn": 55, "event": "explain", "t": 1796171828.127, "anchor": "grid", "chars": 782, "blocks": 1}
+{"turn": 56, "event": "event", "t": 1796171828.128, "type": "start", "phase": "explain_done", "kp": "ch23-heating-effect-of-an-electric-current#grid"}
+{"turn": 57, "event": "example_ask", "t": 1796171828.128, "anchor": "grid", "example_id": "ch23-heating-effect-of-an-electric-current:x10"}
+{"turn": 58, "event": "event", "t": 1796171828.129, "type": "submit", "phase": "example", "kp": "ch23-heating-effect-of-an-electric-current#grid"}
+{"turn": 59, "event": "example_answer", "t": 1796171828.13, "anchor": "grid", "example_id": "ch23-heating-effect-of-an-electric-current:x10", "submitted": "10", "think_s": 32.43843184420767}
+{"turn": 60, "event": "event", "t": 1796171828.13, "type": "start", "phase": "example_done", "kp": "ch23-heating-effect-of-an-electric-current#grid"}
+{"turn": 61, "event": "node_done", "t": 1796171828.131, "anchor": "grid", "reason": "no_questions"}
+{"turn": 62, "event": "node_enter", "t": 1796171828.131, "seq": 4, "anchor": "home", "title": "Domestic supply and circuit layout", "threshold": 0.8}
+{"turn": 63, "event": "event", "t": 1796171828.132, "type": "start", "phase": "explain", "kp": "ch23-heating-effect-of-an-electric-current#home"}
+{"turn": 64, "event": "explain", "t": 1796171828.132, "anchor": "home", "chars": 1384, "blocks": 1}
+{"turn": 65, "event": "event", "t": 1796171828.133, "type": "start", "phase": "explain_done", "kp": "ch23-heating-effect-of-an-electric-current#home"}
+{"turn": 66, "event": "example_ask", "t": 1796171828.133, "anchor": "home", "example_id": "ch23-heating-effect-of-an-electric-current:x12"}
+{"turn": 67, "event": "event", "t": 1796171828.134, "type": "submit", "phase": "example", "kp": "ch23-heating-effect-of-an-electric-current#home"}
+{"turn": 68, "event": "example_answer", "t": 1796171828.134, "anchor": "home", "example_id": "ch23-heating-effect-of-an-electric-current:x12", "submitted": "-2300", "think_s": 19.06241327068008}
+{"turn": 69, "event": "event", "t": 1796171828.135, "type": "start", "phase": "example_done", "kp": "ch23-heating-effect-of-an-electric-current#home"}
+{"turn": 70, "event": "event", "t": 1796171828.136, "type": "submit", "phase": "question", "kp": "ch23-heating-effect-of-an-electric-current#home"}
+{"turn": 71, "event": "question_answer", "t": 1796171828.137, "anchor": "home", "q_id": "ch23-heating-effect-of-an-electric-current:home:11", "submitted": "-46", "verdict": "needs_llm", "detail": "essay / explanatory answer", "think_s": 38.4718225693182}
+{"turn": 72, "event": "event", "t": 1796171828.138, "type": "submit", "phase": "question", "kp": "ch23-heating-effect-of-an-electric-current#home"}
+{"turn": 73, "event": "question_answer", "t": 1796171828.138, "anchor": "home", "q_id": "ch23-heating-effect-of-an-electric-current:home:12", "submitted": "The meter measures electrical energy use, usually in kilowatt-hours.The distribution box divides the supply into protected branch circuits.Live: brown. Neutral: blue. Earth: green and yellow.The switch goes in the live conductor. Opening the switch disconnects the appliance from live.A high-power appliance can need a dedicated circuit with a suitable protective device.", "verdict": "needs_llm", "detail": "essay / explanatory answer", "think_s": 0.0}
+{"turn": 74, "event": "replan", "t": 1796171828.139, "anchor": "home", "level": null}
+{"turn": 75, "event": "event", "t": 1796171828.139, "type": "start", "phase": "explain", "kp": "ch23-heating-effect-of-an-electric-current#home"}
+{"turn": 76, "event": "explain", "t": 1796171828.14, "anchor": "home", "chars": 1384, "blocks": 1}
+{"turn": 77, "event": "event", "t": 1796171828.14, "type": "start", "phase": "explain_done", "kp": "ch23-heating-effect-of-an-electric-current#home"}
+{"turn": 78, "event": "example_ask", "t": 1796171828.141, "anchor": "home", "example_id": "ch23-heating-effect-of-an-electric-current:x12"}
+{"turn": 79, "event": "event", "t": 1796171828.141, "type": "submit", "phase": "example", "kp": "ch23-heating-effect-of-an-electric-current#home"}
+{"turn": 80, "event": "example_answer", "t": 1796171828.142, "anchor": "home", "example_id": "ch23-heating-effect-of-an-electric-current:x12", "submitted": "Kettle:I = P/V = 2300/230 = 10.0 A.Heater:I = 1150/230 = 5.0 A.Total:IT = 10.0 + 5.0 = 15.0 A.When the kettle branch opens, the heater still has 230 V across it. The total current becomes 5.0 A.", "think_s": 28.55341961383826}
+{"turn": 81, "event": "event", "t": 1796171828.142, "type": "start", "phase": "example_done", "kp": "ch23-heating-effect-of-an-electric-current#home"}
+{"turn": 82, "event": "event", "t": 1796171828.143, "type": "submit", "phase": "question", "kp": "ch23-heating-effect-of-an-electric-current#home"}
+{"turn": 83, "event": "question_answer", "t": 1796171828.143, "anchor": "home", "q_id": "ch23-heating-effect-of-an-electric-current:home:11", "submitted": "23", "verdict": "needs_llm", "detail": "essay / explanatory answer", "think_s": 39.76138918963408}
+{"turn": 84, "event": "event", "t": 1796171828.144, "type": "submit", "phase": "question", "kp": "ch23-heating-effect-of-an-electric-current#home"}
+{"turn": 85, "event": "question_answer", "t": 1796171828.144, "anchor": "home", "q_id": "ch23-heating-effect-of-an-electric-current:home:12", "submitted": "not sure", "verdict": "needs_llm", "detail": "essay / explanatory answer", "think_s": 0.0}
+{"turn": 86, "event": "node_abandoned", "t": 1796171828.144, "anchor": "home", "level": null}
+{"turn": 87, "event": "node_enter", "t": 1796171828.145, "seq": 5, "anchor": "earth", "title": "Earthing and electric shock", "threshold": 0.8}
+{"turn": 88, "event": "event", "t": 1796171828.145, "type": "start", "phase": "explain", "kp": "ch23-heating-effect-of-an-electric-current#earth"}
+{"turn": 89, "event": "explain", "t": 1796171828.145, "anchor": "earth", "chars": 1164, "blocks": 1}
+{"turn": 90, "event": "event", "t": 1796171828.146, "type": "start", "phase": "explain_done", "kp": "ch23-heating-effect-of-an-electric-current#earth"}
+{"turn": 91, "event": "example_ask", "t": 1796171828.146, "anchor": "earth", "example_id": "ch23-heating-effect-of-an-electric-current:x16"}
+{"turn": 92, "event": "event", "t": 1796171828.147, "type": "submit", "phase": "example", "kp": "ch23-heating-effect-of-an-electric-current#earth"}
+{"turn": 93, "event": "example_answer", "t": 1796171828.147, "anchor": "earth", "example_id": "ch23-heating-effect-of-an-electric-current:x16", "submitted": "Ifault = V/Rloop = 230/2.0 = 115 A.The large fault current makes a suitable fuse or circuit breaker operate.The device opens the circuit and disconnects live. The earth path helps this happen quickly.The actual disconnection time depends on the fault loop and the protective device.", "think_s": 39.144072225377975}
+{"turn": 94, "event": "event", "t": 1796171828.148, "type": "start", "phase": "example_done", "kp": "ch23-heating-effect-of-an-electric-current#earth"}
+{"turn": 95, "event": "event", "t": 1796171828.148, "type": "submit", "phase": "question", "kp": "ch23-heating-effect-of-an-electric-current#earth"}
+{"turn": 96, "event": "question_answer", "t": 1796171828.149, "anchor": "earth", "q_id": "ch23-heating-effect-of-an-electric-current:earth:13", "submitted": "Ifault = 230/4.6 = 50 A.Earth bonding connects relevant metal services to the protective earth system. It reduces dangerous voltage differences between accessible metal parts.A suitable protective device must disconnect the faulty circuit.", "verdict": "correct", "detail": "matched 1/1 expected values", "think_s": 38.950728755499604}
+{"turn": 97, "event": "mastery", "t": 1796171828.149, "anchor": "earth", "level": 1.0, "threshold": 0.8, "attempts": 1}
+{"turn": 98, "event": "node_done", "t": 1796171828.149, "anchor": "earth", "level": 1.0}
+{"turn": 99, "event": "node_enter", "t": 1796171828.15, "seq": 6, "anchor": "fuse", "title": "Fuses and miniature circuit breakers", "threshold": 0.8}
+{"turn": 100, "event": "event", "t": 1796171828.15, "type": "start", "phase": "explain", "kp": "ch23-heating-effect-of-an-electric-current#fuse"}
+{"turn": 101, "event": "explain", "t": 1796171828.15, "anchor": "fuse", "chars": 1251, "blocks": 1}
+{"turn": 102, "event": "event", "t": 1796171828.151, "type": "start", "phase": "explain_done", "kp": "ch23-heating-effect-of-an-electric-current#fuse"}
+{"turn": 103, "event": "example_ask", "t": 1796171828.151, "anchor": "fuse", "example_id": "ch23-heating-effect-of-an-electric-current:x20"}
+{"turn": 104, "event": "event", "t": 1796171828.152, "type": "submit", "phase": "example", "kp": "ch23-heating-effect-of-an-electric-current#fuse"}
+{"turn": 105, "event": "example_answer", "t": 1796171828.152, "anchor": "fuse", "example_id": "ch23-heating-effect-of-an-electric-current:x20", "submitted": "I = P/V = 2300/230 = 10.0 A.The smallest offered rating above 10.0 A is 13 A.The fuse connects in series in live. Excessive current heats and melts its element, opening the circuit.For a real appliance, use the type and rating specified by the manufacturer.", "think_s": 37.1259218860401}
+{"turn": 106, "event": "event", "t": 1796171828.153, "type": "start", "phase": "example_done", "kp": "ch23-heating-effect-of-an-electric-current#fuse"}
+{"turn": 107, "event": "event", "t": 1796171828.154, "type": "submit", "phase": "question", "kp": "ch23-heating-effect-of-an-electric-current#fuse"}
+{"turn": 108, "event": "question_answer", "t": 1796171828.154, "anchor": "fuse", "q_id": "ch23-heating-effect-of-an-electric-current:fuse:15", "submitted": "-460", "verdict": "correct", "detail": "matched 1/1 expected values", "think_s": 17.09309973420634}
+{"turn": 109, "event": "mastery", "t": 1796171828.154, "anchor": "fuse", "level": 1.0, "threshold": 0.8, "attempts": 1}
+{"turn": 110, "event": "node_done", "t": 1796171828.154, "anchor": "fuse", "level": 1.0}
+{"turn": 111, "event": "node_enter", "t": 1796171828.155, "seq": 7, "anchor": "rcd", "title": "Residual current devices", "threshold": 1.0}
+{"turn": 112, "event": "event", "t": 1796171828.155, "type": "start", "phase": "explain", "kp": "ch23-heating-effect-of-an-electric-current#rcd"}
+{"turn": 113, "event": "explain", "t": 1796171828.155, "anchor": "rcd", "chars": 727, "blocks": 1}
+{"turn": 114, "event": "event", "t": 1796171828.156, "type": "start", "phase": "explain_done", "kp": "ch23-heating-effect-of-an-electric-current#rcd"}
+{"turn": 115, "event": "node_done", "t": 1796171828.157, "anchor": "rcd", "reason": "no_questions"}
+{"turn": 116, "event": "node_enter", "t": 1796171828.157, "seq": 8, "anchor": "energy", "title": "Kilowatt-hours and electricity cost", "threshold": 0.8}
+{"turn": 117, "event": "event", "t": 1796171828.157, "type": "start", "phase": "explain", "kp": "ch23-heating-effect-of-an-electric-current#energy"}
+{"turn": 118, "event": "explain", "t": 1796171828.158, "anchor": "energy", "chars": 515, "blocks": 1}
+{"turn": 119, "event": "event", "t": 1796171828.158, "type": "start", "phase": "explain_done", "kp": "ch23-heating-effect-of-an-electric-current#energy"}
+{"turn": 120, "event": "example_ask", "t": 1796171828.159, "anchor": "energy", "example_id": "ch23-heating-effect-of-an-electric-current:x25"}
+{"turn": 121, "event": "event", "t": 1796171828.159, "type": "submit", "phase": "example", "kp": "ch23-heating-effect-of-an-electric-current#energy"}
+{"turn": 122, "event": "example_answer", "t": 1796171828.16, "anchor": "energy", "example_id": "ch23-heating-effect-of-an-electric-current:x25", "submitted": "Total time:t = (45/60) × 5 = 3.75 h.Energy:W = 2.0 × 3.75 = 7.50 kWh.Cost: 7.50 × €0.30 = €2.25.Energy in joules: 7.50 × 3.6 × 10⁶ = 2.70 × 10⁷ J.", "think_s": 35.07831738970601}
+{"turn": 123, "event": "event", "t": 1796171828.16, "type": "start", "phase": "example_done", "kp": "ch23-heating-effect-of-an-electric-current#energy"}
+{"turn": 124, "event": "event", "t": 1796171828.161, "type": "submit", "phase": "question", "kp": "ch23-heating-effect-of-an-electric-current#energy"}
+{"turn": 125, "event": "question_answer", "t": 1796171828.162, "anchor": "energy", "q_id": "ch23-heating-effect-of-an-electric-current:energy:19", "submitted": "1 kWh = 1000 W × 3600 s = 3.6 × 10⁶ J.W = 4.3 × 3.6 × 10⁶ = 15 480 000 J.This is 15.48 MJ, or 1.5 × 10⁷ J to two significant figures.", "verdict": "needs_llm", "detail": "too many numeric tokens (12) for 2 expected value(s)", "think_s": 26.848072255441657}
+{"turn": 126, "event": "event", "t": 1796171828.162, "type": "submit", "phase": "question", "kp": "ch23-heating-effect-of-an-electric-current#energy"}
+{"turn": 127, "event": "question_answer", "t": 1796171828.163, "anchor": "energy", "q_id": "ch23-heating-effect-of-an-electric-current:energy:20", "submitted": "-8", "verdict": "incorrect", "detail": "no expected value matched", "think_s": 0.0}
+{"turn": 128, "event": "mastery", "t": 1796171828.163, "anchor": "energy", "level": 0.0, "threshold": 0.8, "attempts": 2}
+{"turn": 129, "event": "replan", "t": 1796171828.163, "anchor": "energy", "level": 0.0}
+{"turn": 130, "event": "event", "t": 1796171828.164, "type": "start", "phase": "explain", "kp": "ch23-heating-effect-of-an-electric-current#energy"}
+{"turn": 131, "event": "explain", "t": 1796171828.164, "anchor": "energy", "chars": 515, "blocks": 1}
+{"turn": 132, "event": "event", "t": 1796171828.165, "type": "start", "phase": "explain_done", "kp": "ch23-heating-effect-of-an-electric-current#energy"}
+{"turn": 133, "event": "example_ask", "t": 1796171828.165, "anchor": "energy", "example_id": "ch23-heating-effect-of-an-electric-current:x25"}
+{"turn": 134, "event": "event", "t": 1796171828.166, "type": "submit", "phase": "example", "kp": "ch23-heating-effect-of-an-electric-current#energy"}
+{"turn": 135, "event": "example_answer", "t": 1796171828.166, "anchor": "energy", "example_id": "ch23-heating-effect-of-an-electric-current:x25", "submitted": "Total time:t = (45/60) × 5 = 3.75 h.Energy:W = 2.0 × 3.75 = 7.50 kWh.Cost: 7.50 × €0.30 = €2.25.Energy in joules: 7.50 × 3.6 × 10⁶ = 2.70 × 10⁷ J.", "think_s": 29.271792691470957}
+{"turn": 136, "event": "event", "t": 1796171828.167, "type": "start", "phase": "example_done", "kp": "ch23-heating-effect-of-an-electric-current#energy"}
+{"turn": 137, "event": "event", "t": 1796171828.168, "type": "submit", "phase": "question", "kp": "ch23-heating-effect-of-an-electric-current#energy"}
+{"turn": 138, "event": "question_answer", "t": 1796171828.168, "anchor": "energy", "q_id": "ch23-heating-effect-of-an-electric-current:energy:19", "submitted": "10", "verdict": "incorrect", "detail": "no expected value matched", "think_s": 36.24742477012652}
+{"turn": 139, "event": "mastery", "t": 1796171828.169, "anchor": "energy", "level": 0.0, "threshold": 0.8, "attempts": 1}
+{"turn": 140, "event": "event", "t": 1796171828.17, "type": "submit", "phase": "question", "kp": "ch23-heating-effect-of-an-electric-current#energy"}
+{"turn": 141, "event": "question_answer", "t": 1796171828.17, "anchor": "energy", "q_id": "ch23-heating-effect-of-an-electric-current:energy:20", "submitted": "4", "verdict": "incorrect", "detail": "no expected value matched", "think_s": 0.0}
+{"turn": 142, "event": "mastery", "t": 1796171828.17, "anchor": "energy", "level": 0.0, "threshold": 0.8, "attempts": 2}
+{"turn": 143, "event": "node_abandoned", "t": 1796171828.17, "anchor": "energy", "level": 0.0}
+{"turn": 144, "event": "node_enter", "t": 1796171828.171, "seq": 9, "anchor": "water", "title": "Heating water and efficiency", "threshold": 0.8}
+{"turn": 145, "event": "event", "t": 1796171828.171, "type": "start", "phase": "explain", "kp": "ch23-heating-effect-of-an-electric-current#water"}
+{"turn": 146, "event": "explain", "t": 1796171828.172, "anchor": "water", "chars": 677, "blocks": 1}
+{"turn": 147, "event": "event", "t": 1796171828.173, "type": "start", "phase": "explain_done", "kp": "ch23-heating-effect-of-an-electric-current#water"}
+{"turn": 148, "event": "example_ask", "t": 1796171828.173, "anchor": "water", "example_id": "ch23-heating-effect-of-an-electric-current:x29"}
+{"turn": 149, "event": "event", "t": 1796171828.174, "type": "submit", "phase": "example", "kp": "ch23-heating-effect-of-an-electric-current#water"}
+{"turn": 150, "event": "example_answer", "t": 1796171828.174, "anchor": "water", "example_id": "ch23-heating-effect-of-an-electric-current:x29", "submitted": "ΔT = 80 - 20 = 60 K.Ewater = 0.50 × 4180 × 60 = 125 400 J.Winput = 125 400/0.80 = 156 750 J.t = 156 750/2000 = 78.4 s.The remaining energy, 31 350 J, heats the container and surroundings.", "think_s": 32.910163680004665}
+{"turn": 151, "event": "event", "t": 1796171828.175, "type": "start", "phase": "example_done", "kp": "ch23-heating-effect-of-an-electric-current#water"}
+{"turn": 152, "event": "event", "t": 1796171828.176, "type": "submit", "phase": "question", "kp": "ch23-heating-effect-of-an-electric-current#water"}
+{"turn": 153, "event": "question_answer", "t": 1796171828.177, "anchor": "water", "q_id": "ch23-heating-effect-of-an-electric-current:water:21", "submitted": "W = 4.3 × 3.6 × 10⁶ = 15 480 000 J.ΔT = 65 - 10 = 55 K.m = W/(cΔT) = 15 480 000/(4180 × 55) = 67.3 kg.This maximum assumes that all electrical energy heats the water.Two reasons for a lower mass: Some energy heats the tank and heater. Some energy transfers to the surroundings.", "verdict": "needs_llm", "detail": "too many numeric tokens (17) for 3 expected value(s)", "think_s": 20.58416303885523}
+{"turn": 154, "event": "event", "t": 1796171828.178, "type": "submit", "phase": "question", "kp": "ch23-heating-effect-of-an-electric-current#water"}
+{"turn": 155, "event": "question_answer", "t": 1796171828.178, "anchor": "water", "q_id": "ch23-heating-effect-of-an-electric-current:water:22", "submitted": "Winput = Pt = 1500 × 120 = 180 000 J.ΔT = 90 - 20 = 70 K.Ewater = 0.50 × 4180 × 70 = 146 300 J.Efficiency = (146 300/180 000) × 100 = 81.3%.", "verdict": "needs_llm", "detail": "too many numeric tokens (22) for 4 expected value(s)", "think_s": 0.0}
+{"turn": 156, "event": "replan", "t": 1796171828.178, "anchor": "water", "level": null}
+{"turn": 157, "event": "event", "t": 1796171828.179, "type": "start", "phase": "explain", "kp": "ch23-heating-effect-of-an-electric-current#water"}
+{"turn": 158, "event": "explain", "t": 1796171828.18, "anchor": "water", "chars": 677, "blocks": 1}
+{"turn": 159, "event": "event", "t": 1796171828.18, "type": "start", "phase": "explain_done", "kp": "ch23-heating-effect-of-an-electric-current#water"}
+{"turn": 160, "event": "example_ask", "t": 1796171828.181, "anchor": "water", "example_id": "ch23-heating-effect-of-an-electric-current:x29"}
+{"turn": 161, "event": "event", "t": 1796171828.182, "type": "submit", "phase": "example", "kp": "ch23-heating-effect-of-an-electric-current#water"}
+{"turn": 162, "event": "example_answer", "t": 1796171828.182, "anchor": "water", "example_id": "ch23-heating-effect-of-an-electric-current:x29", "submitted": "-80", "think_s": 30.508226835322752}
+{"turn": 163, "event": "event", "t": 1796171828.183, "type": "start", "phase": "example_done", "kp": "ch23-heating-effect-of-an-electric-current#water"}
+{"turn": 164, "event": "event", "t": 1796171828.184, "type": "submit", "phase": "question", "kp": "ch23-heating-effect-of-an-electric-current#water"}
+{"turn": 165, "event": "question_answer", "t": 1796171828.184, "anchor": "water", "q_id": "ch23-heating-effect-of-an-electric-current:water:21", "submitted": "W = 4.3 × 3.6 × 10⁶ = 15 480 000 J.ΔT = 65 - 10 = 55 K.m = W/(cΔT) = 15 480 000/(4180 × 55) = 67.3 kg.This maximum assumes that all electrical energy heats the water.Two reasons for a lower mass: Some energy heats the tank and heater. Some energy transfers to the surroundings.", "verdict": "needs_llm", "detail": "too many numeric tokens (17) for 3 expected value(s)", "think_s": 28.708997290217688}
+{"turn": 166, "event": "event", "t": 1796171828.185, "type": "submit", "phase": "question", "kp": "ch23-heating-effect-of-an-electric-current#water"}
+{"turn": 167, "event": "question_answer", "t": 1796171828.186, "anchor": "water", "q_id": "ch23-heating-effect-of-an-electric-current:water:22", "submitted": "Winput = Pt = 1500 × 120 = 180 000 J.ΔT = 90 - 20 = 70 K.Ewater = 0.50 × 4180 × 70 = 146 300 J.Efficiency = (146 300/180 000) × 100 = 81.3%.", "verdict": "needs_llm", "detail": "too many numeric tokens (22) for 4 expected value(s)", "think_s": 0.0}
+{"turn": 168, "event": "node_abandoned", "t": 1796171828.186, "anchor": "water", "level": null}
+{"turn": 169, "event": "run_end", "t": 1796171828.187, "steps": 77, "nodes_done": 4, "nodes_abandoned": 4, "questions": 12, "correct": 2, "examples": 13, "replans": 5, "stopped_reason": "outline_exhausted"}

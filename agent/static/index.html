@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AI Teacher · Heating Effect of an Electric Current</title>
+<style>
+  :root{
+    --bg:#f6f7f9; --panel:#fff; --ink:#1f2430; --muted:#6b7280;
+    --line:#e5e7eb; --accent:#2563eb; --accent-weak:#dbeafe;
+    --ok:#16a34a; --ok-weak:#dcfce7; --bad:#dc2626; --bad-weak:#fee2e2;
+    --warn:#b45309; --warn-weak:#fef3c7; --shadow:0 1px 2px rgba(16,24,40,.06),0 4px 12px rgba(16,24,40,.05);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--ink)}
+  header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 22px;background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+  header h1{font-size:16px;margin:0;font-weight:650}
+  header .sub{color:var(--muted);font-size:12.5px}
+  .btn{border:1px solid var(--line);background:#fff;color:var(--ink);padding:8px 14px;border-radius:8px;cursor:pointer;font-size:14px}
+  .btn:hover{border-color:#c7cdd6}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .btn.primary:hover{filter:brightness(1.05)}
+  .btn.ghost{background:transparent}
+  .btn.small{padding:5px 10px;font-size:12.5px}
+  .layout{display:grid;grid-template-columns:250px minmax(0,1fr) 320px;gap:16px;padding:16px 22px;align-items:start}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow)}
+  .panel h2{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0;padding:14px 16px 8px}
+  /* outline */
+  .outline{padding:0 8px 12px}
+  .node{display:flex;gap:10px;align-items:flex-start;padding:7px 8px;border-radius:8px;font-size:13px}
+  .node .seq{width:20px;text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
+  .node .meta{flex:1;min-width:0}
+  .node .title{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .node .bar{height:4px;background:#eef1f5;border-radius:2px;margin-top:4px;position:relative;overflow:hidden}
+  .node .bar > i{position:absolute;left:0;top:0;bottom:0;background:var(--accent);border-radius:2px}
+  .node.current{background:var(--accent-weak)}
+  .node.done .title{color:var(--muted)}
+  .node.done .seq::before{content:"✓ ";color:var(--ok)}
+  .badge{display:inline-block;font-size:11px;padding:2px 7px;border-radius:999px;background:#eef1f5;color:var(--muted)}
+  /* mastery */
+  .mastery{padding:0 16px 16px}
+  .mastery .big{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
+  .mastery .unit{font-size:12px;color:var(--muted);margin-left:6px}
+  .gauge{height:10px;background:#eef1f5;border-radius:5px;position:relative;margin:10px 0 6px;overflow:hidden}
+  .gauge > i{position:absolute;left:0;top:0;bottom:0;background:var(--accent);border-radius:5px}
+  .gauge .thr{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--ink)}
+  .gauge-legend{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted)}
+  /* center */
+  .stage{min-height:420px;padding:22px 24px}
+  .chip{display:inline-block;font-size:11.5px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;padding:3px 9px;border-radius:999px;background:var(--accent-weak);color:var(--accent);margin-bottom:12px}
+  .chip.example{background:#ede9fe;color:#6d28d9}
+  .chip.hw{background:var(--warn-weak);color:var(--warn)}
+  .stage h3{margin:0 0 10px;font-size:21px;line-height:1.3}
+  .prose{white-space:pre-wrap;color:#2b3242;max-height:340px;overflow:auto;padding-right:6px}
+  .qtext{font-size:16.5px;background:#f8fafc;border:1px solid var(--line);border-radius:10px;padding:14px 16px;white-space:pre-wrap}
+  textarea{width:100%;min-height:88px;margin-top:14px;padding:11px 12px;border:1px solid var(--line);border-radius:10px;font:inherit;resize:vertical}
+  textarea:focus{outline:2px solid var(--accent-weak);border-color:var(--accent)}
+  .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+  .note{font-size:13px;color:var(--muted)}
+  .visuals{margin-top:16px;display:flex;gap:14px;flex-wrap:wrap}
+  .visuals figure{margin:0;background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px}
+  .visuals img{max-width:230px;display:block}
+  .visuals figcaption{font-size:11.5px;color:var(--muted);margin-top:6px;max-width:230px}
+  .result{border-radius:10px;padding:14px 16px;margin-bottom:14px;border:1px solid var(--line)}
+  .result.ok{background:var(--ok-weak);border-color:#bbf7d0}
+  .result.bad{background:var(--bad-weak);border-color:#fecaca}
+  .result.warn{background:var(--warn-weak);border-color:#fde68a}
+  .result .head{font-weight:700;margin-bottom:4px}
+  pre.solution{white-space:pre-wrap;background:#f8fafc;border:1px solid var(--line);border-radius:10px;padding:14px;font:13.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;max-height:360px;overflow:auto}
+  .summary dl{display:grid;grid-template-columns:auto 1fr;gap:6px 18px;font-size:15px}
+  .summary dt{color:var(--muted)}
+  .summary dd{margin:0;font-weight:600}
+  /* trace */
+  .trace{padding:0 10px 12px;max-height:70vh;overflow:auto;font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+  .trace .row{padding:4px 6px;border-bottom:1px dashed #eef1f5;display:flex;gap:8px}
+  .trace .t{color:#9aa3af;min-width:34px;text-align:right}
+  .trace .ev{font-weight:600}
+  .trace .k{color:var(--muted)}
+  .errbar{background:var(--bad-weak);color:var(--bad);border:1px solid #fecaca;border-radius:8px;padding:10px 12px;font-size:13px;margin:0 22px 0}
+  .intro{padding:40px 24px;text-align:center}
+  .intro p{color:var(--muted);max-width:520px;margin:8px auto 20px}
+  @media (max-width:1100px){.layout{grid-template-columns:1fr}.trace{max-height:240px}}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>AI Teacher — Heating Effect of an Electric Current</h1>
+    <div class="sub" id="subtitle">Data-driven single-chapter teaching demo · synthetic-free (you are the student)</div>
+  </div>
+  <div style="display:flex;gap:8px">
+    <button class="btn small ghost" onclick="restart()">Restart</button>
+  </div>
+</header>
+
+<div class="layout">
+  <!-- LEFT -->
+  <aside style="display:flex;flex-direction:column;gap:16px">
+    <section class="panel">
+      <h2>Outline · 9 topics</h2>
+      <div class="outline" id="outline"></div>
+    </section>
+    <section class="panel">
+      <h2>Mastery</h2>
+      <div class="mastery" id="mastery">
+        <div><span class="big" id="mLevel">–</span><span class="unit">/ 1.0</span></div>
+        <div class="gauge"><i id="mFill" style="width:0%"></i><span class="thr" id="mThr"></span></div>
+        <div class="gauge-legend"><span>level <b id="mLevTxt">0.00</b></span><span>threshold <b id="mThrTxt">0.80</b></span></div>
+        <div class="note" style="margin-top:8px">Mastery = correct practice questions / attempts.</div>
+      </div>
+    </section>
+  </aside>
+
+  <!-- CENTER -->
+  <main class="panel stage" id="stage">
+    <div class="intro">
+      <h3>Learn one chapter, topic by topic.</h3>
+      <p>The agent walks you through the outline, shows worked examples, then tests you with practice questions. State lives in SQLite — refresh is safe.</p>
+      <button class="btn primary" onclick="start()">Start learning</button>
+    </div>
+  </main>
+
+  <!-- RIGHT -->
+  <aside class="panel">
+    <h2>Trace · what just happened</h2>
+    <div class="trace" id="trace"></div>
+  </aside>
+</div>
+
+<div id="err" class="errbar" style="display:none"></div>
+
+<script>
+(() => {
+  "use strict";
+  const SHOW_ANIMATION = false;           // visuals 契约已就绪；动画渲染开关（后加动画只翻这里+补数据）
+  let SID = localStorage.getItem("ait_sid") || "";
+  let LAST = null;
+  try { LAST = JSON.parse(localStorage.getItem("ait_last") || "null"); } catch (e) { LAST = null; }
+  let PENDING_NEXT = null;
+
+  const $ = (id) => document.getElementById(id);
+  const stage = $("stage");
+
+  async function api(path, opts) {
+    const r = await fetch(path, opts);
+    const txt = await r.text();
+    let data = null;
+    try { data = txt ? JSON.parse(txt) : {}; } catch (e) { data = { raw: txt }; }
+    if (!r.ok) throw new Error((data && data.error) || ("HTTP " + r.status));
+    return data;
+  }
+  function post(path, body) {
+    return api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+  }
+  function get(path) { return api(path); }
+
+  function showError(msg) {
+    const e = $("err");
+    e.textContent = "⚠ " + msg;
+    e.style.display = "block";
+  }
+  function clearError() { $("err").style.display = "none"; }
+
+  async function ensureSid() {
+    if (SID) return SID;
+    const d = await post("/api/session");
+    SID = d.sid;
+    localStorage.setItem("ait_sid", SID);
+    return SID;
+  }
+
+  async function send(event) {
+    clearError();
+    try {
+      const sid = await ensureSid();
+      const action = await post("/api/step", { sid, event });
+      LAST = action;
+      localStorage.setItem("ait_last", JSON.stringify(action));
+      render(action);
+      await refreshState();
+      await refreshTrace();
+      if (action.type === "done") localStorage.removeItem("ait_last");
+    } catch (e) {
+      showError(e.message);
+    }
+  }
+
+  const start = () => send({ type: "start" });
+  const submit = (answer) => send({ type: "submit", answer: answer || "" });
+  const skip = () => send({ type: "skip_example" });
+
+  async function restart() {
+    try {
+      const d = await post("/api/reset");
+      SID = d.sid;
+      localStorage.setItem("ait_sid", SID);
+      localStorage.removeItem("ait_last");
+      LAST = null; PENDING_NEXT = null;
+      clearError();
+      intro();
+      await refreshState();
+      await refreshTrace();
+    } catch (e) { showError(e.message); }
+  }
+
+  // ---------------- sidebar ----------------
+  async function refreshState() {
+    if (!SID) return;
+    try {
+      const s = await get("/api/state?sid=" + encodeURIComponent(SID));
+      renderOutline(s.outline || []);
+      renderMastery(s);
+    } catch (e) { /* session may be gone */ }
+  }
+  function renderOutline(nodes) {
+    setHTML($("outline"), nodes.map(n => {
+      const cls = n.status === "current" ? "current" : (n.status === "done" ? "done" : "");
+      const pct = Math.max(0, Math.min(100, (n.level || 0) * 100));
+      const thr = Math.max(0, Math.min(100, (n.threshold || 0) * 100));
+      return `<div class="node ${cls}">
+        <span class="seq">${n.seq}</span>
+        <span class="meta">
+          <span class="title" title="${esc(n.title)}">${esc(n.title)}</span>
+          <span class="bar"><i style="width:${pct}%"></i><span style="position:absolute;left:${thr}%;top:-2px;bottom:-2px;width:1.5px;background:#9aa3af"></span></span>
+        </span>
+      </div>`;
+    }).join("") || `<div class="note">No outline.</div>`);
+  }
+  function renderMastery(s) {
+    const lv = typeof s.level === "number" ? s.level : 0;
+    const th = typeof s.threshold === "number" ? s.threshold : 0;
+    $("mLevel").textContent = lv.toFixed(2);
+    $("mLevTxt").textContent = lv.toFixed(2);
+    $("mThrTxt").textContent = th ? th.toFixed(2) : "–";
+    $("mFill").style.width = Math.round(lv * 100) + "%";
+    $("mThr").style.left = (th ? Math.round(th * 100) : 0) + "%";
+    $("mThr").style.display = th ? "block" : "none";
+  }
+
+  async function refreshTrace() {
+    try {
+      const rows = await get("/api/trace?n=40");
+      setHTML($("trace"), rows.map(r => {
+        const extra = [r.anchor, r.q_id, (r.level !== undefined ? "lvl " + r.level : ""), (r.correct !== undefined ? (r.correct ? "ok" : "x") : "")].filter(Boolean).join(" · ");
+        return `<div class="row"><span class="t">${r.turn ?? ""}</span><span><span class="ev">${esc(r.event)}</span> <span class="k">${esc(extra)}</span></span></div>`;
+      }).join("") || `<div class="note">No trace yet.</div>`);
+    } catch (e) { /* ignore */ }
+  }
+
+  // ---------------- renderers ----------------
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+  // 不用 innerHTML：所有插值已过 esc()，再用 fragment 替换子节点
+  function setHTML(node, html) {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const frag = range.createContextualFragment(html || "");
+    node.replaceChildren(frag);
+  }
+  function mount(html, handlers) {
+    setHTML(stage, html);
+    if (handlers) {
+      stage.querySelectorAll("[data-act]").forEach(el => {
+        const fn = handlers[el.getAttribute("data-act")];
+        if (fn) el.addEventListener("click", fn);
+      });
+    }
+  }
+  function inputAnswer() {
+    const t = stage.querySelector("textarea");
+    return t ? t.value : "";
+  }
+  function visualsHTML(action) {
+    const vs = action.visuals || [];
+    if (!vs.length) return "";
+    const figs = vs.filter(v => v.kind === "svg").map(v =>
+      `<figure><img src="${esc(v.url)}" alt="${esc(v.desc)}"><figcaption>${esc(v.desc)}</figcaption></figure>`
+    );
+    const anims = vs.filter(v => v.kind === "html").map(v =>
+      SHOW_ANIMATION
+        ? `<figure><iframe src="${esc(v.url)}" sandbox style="width:320px;height:220px;border:0"></iframe><figcaption>${esc(v.desc)}</figcaption></figure>`
+        : `<figure><a class="btn small ghost" href="${esc(v.url)}" target="_blank" rel="noopener">▶ Open animation</a><figcaption>${esc(v.desc)}</figcaption></figure>`
+    );
+    return `<div class="visuals">${figs.join("")}${anims.join("")}</div>`;
+  }
+
+  function intro() {
+    mount(`<div class="intro">
+      <h3>Learn one chapter, topic by topic.</h3>
+      <p>The agent walks you through the outline, shows worked examples, then tests you with practice questions.</p>
+      <button class="btn primary" data-act="start">Start learning</button>
+    </div>`, { start });
+  }
+
+  function render(action) {
+    const t = action.type;
+    if (t === "node_enter") return renderNodeEnter(action);
+    if (t === "explain") return renderExplain(action);
+    if (t === "ask_example") return renderAskExample(action, action.next);
+    if (t === "solution") return renderSolution(action);
+    if (t === "ask_question") return renderAskQuestion(action);
+    if (t === "feedback") return renderFeedback(action);
+    if (t === "needs_judge") return renderNeedsJudge(action);
+    if (t === "node_passed") return renderNodePassed(action);
+    if (t === "done") return renderDone(action);
+    if (t === "error") return renderError(action);
+    return renderExplain(action);
+  }
+
+  function renderNodeEnter(a) {
+    mount(`<span class="chip">New topic · #${a.seq}</span>
+      <h3>${esc(a.title)}</h3>
+      <p class="note">Threshold ${esc(a.threshold)} · ${a.has_questions ? "graded practice questions" : "no questions — explain-only, passes automatically"}</p>
+      <div class="actions"><button class="btn primary" data-act="go">Start learning</button></div>`,
+      { go: start });
+  }
+
+  function renderExplain(a) {
+    mount(`<span class="chip">Explanation</span>
+      <h3>${esc(a.title || a.kp || "")}</h3>
+      <div class="prose">${esc(a.text || "")}</div>
+      ${visualsHTML(a)}
+      <div class="actions"><button class="btn primary" data-act="go">Start practice</button></div>`,
+      { go: start });
+  }
+
+  function renderAskExample(a) {
+    mount(`<span class="chip example">Worked example ${a.index + 1}/${a.total}</span>
+      <div class="qtext">${esc(a.question)}</div>
+      <textarea placeholder="Think it through, then submit. The solution stays hidden until you submit."></textarea>
+      <div class="actions">
+        <button class="btn primary" data-act="sub">Submit</button>
+        <button class="btn ghost" data-act="skip">Show solution</button>
+      </div>
+      <p class="note">Examples don't count toward mastery — they're for learning.</p>`,
+      { sub: () => submit(inputAnswer()), skip });
+  }
+
+  function renderSolution(a) {
+    const more = a.has_more;
+    mount(`<span class="chip">Solution${a.skipped ? " (revealed)" : ""}</span>
+      <div class="result" style="background:#f8fafc">
+        <div class="head">Answer</div>${esc(a.solution || "")}
+      </div>
+      ${a.steps ? `<div class="head" style="font-weight:700;margin-bottom:6px">Steps</div><pre class="solution">${esc(a.steps)}</pre>` : ""}
+      <div class="actions">
+        <button class="btn primary" data-act="go">${more ? "Next example" : "Continue to practice"}</button>
+      </div>`,
+      { go: start });
+  }
+
+  function renderAskQuestion(a) {
+    mount(`<span class="chip">Practice question ${a.index + 1}/${a.total}</span>
+      <div class="qtext">${esc(a.question)}</div>
+      <textarea placeholder="Your answer"></textarea>
+      <div class="actions"><button class="btn primary" data-act="sub">Submit answer</button></div>`,
+      { sub: () => submit(inputAnswer()) });
+  }
+
+  function renderFeedback(a) {
+    const ok = !!a.correct;
+    const lv = Number(a.level || 0), th = Number(a.threshold || 0);
+    const next = a.next || {};
+    let buttons = "";
+    if (a.outcome === "next_question") {
+      PENDING_NEXT = next;
+      buttons = `<button class="btn primary" data-act="nextq">Next question →</button>`;
+    } else if (a.outcome === "replan") {
+      buttons = `<button class="btn primary" data-act="re">Re-explain this topic</button>`;
+    } else if (next.type === "done") {
+      buttons = `<button class="btn primary" data-act="fin">See results</button>`;
+    } else {
+      buttons = `<button class="btn primary" data-act="go">Next topic →</button>`;
+    }
+    mount(`<div class="result ${ok ? "ok" : "bad"}">
+        <div class="head">${ok ? "✓ Correct" : "✗ Not quite"}</div>
+        ${a.detail ? `<div class="note">${esc(a.detail)}</div>` : ""}
+        ${a.feedback ? `<div style="margin-top:6px">${esc(a.feedback)}</div>` : ""}
+        <div class="note" style="margin-top:8px">Topic mastery <b>${lv.toFixed(2)}</b> / threshold ${th.toFixed(2)}${a.outcome ? " · " + esc(a.outcome) : ""}</div>
+      </div>
+      <div class="actions">${buttons}</div>`,
+      {
+        nextq: () => { const n = PENDING_NEXT; if (n) renderAskQuestion(n); },
+        re: start,
+        fin: () => renderDone({ summary: summarise() }),
+        go: start,
+      });
+  }
+
+  function renderNeedsJudge(a) {
+    const next = a.next || {};
+    let btn;
+    if (next.type === "ask_question") {
+      PENDING_NEXT = next;
+      btn = `<button class="btn primary" data-act="nextq">Next question →</button>`;
+    } else if (next.type === "done") {
+      btn = `<button class="btn primary" data-act="fin">See results</button>`;
+    } else {
+      btn = `<button class="btn primary" data-act="go">Continue</button>`;
+    }
+    mount(`<div class="result warn">
+        <div class="head">Needs manual grading</div>
+        <div class="note">${esc(a.note || "This question can't be graded mechanically and is skipped (not counted).")}</div>
+        <div style="margin-top:8px" class="qtext">${esc(a.question || "")}</div>
+      </div>
+      <div class="actions">${btn}</div>`,
+      {
+        nextq: () => { const n = PENDING_NEXT; if (n) renderAskQuestion(n); },
+        fin: () => renderDone({ summary: summarise() }),
+        go: start,
+      });
+  }
+
+  function renderNodePassed(a) {
+    const next = a.next || {};
+    if (next.type === "done") {
+      mount(`<div class="result ok"><div class="head">Topic passed</div>${esc(a.reason || "")}</div>
+        <div class="actions"><button class="btn primary" data-act="fin">See results</button></div>`,
+        { fin: () => renderDone({ summary: summarise() }) });
+      return;
+    }
+    mount(`<div class="result ok"><div class="head">Topic passed ✓</div>${esc(a.reason || "")}</div>
+      <div class="actions"><button class="btn primary" data-act="go">Continue</button></div>`,
+      { go: start });
+  }
+
+  function summarise() {
+    // 从侧栏已知信息粗拼一个结算，避免额外请求
+    return { note: "Session finished. See the outline on the left for per-topic mastery." };
+  }
+
+  function renderDone(a) {
+    const s = a.summary || {};
+    const rows = s.nodes ? Object.entries(s.nodes).map(([k, v]) => `<dt>${esc(k)} topics</dt><dd>${v}</dd>`).join("") : "";
+    mount(`<span class="chip">Chapter complete</span>
+      <h3>Done!</h3>
+      <div class="summary"><dl>
+        ${rows}
+        <dt>Mastery avg</dt><dd>${s.mastery_avg != null ? s.mastery_avg : "–"}</dd>
+        <dt>Practice questions</dt><dd>${s.questions != null ? s.questions : "–"}</dd>
+        <dt>Correct</dt><dd>${s.correct != null ? s.correct : "–"}</dd>
+      </dl></div>
+      <div class="actions"><button class="btn primary" data-act="again">Start over</button></div>`,
+      { again: restart });
+    localStorage.removeItem("ait_last");
+  }
+
+  function renderError(a) {
+    mount(`<div class="result bad"><div class="head">Something went wrong</div>${esc(a.message || "")}</div>
+      <div class="actions"><button class="btn primary" data-act="again">Restart</button></div>`,
+      { again: restart });
+  }
+
+  // ---------------- boot ----------------
+  (async function boot() {
+    try {
+      await ensureSid();
+    } catch (e) { showError(e.message); }
+    await refreshState();
+    await refreshTrace();
+    if (LAST) { render(LAST); }
+    else { intro(); }
+  })();
+
+  // expose for inline handlers in header
+  window.start = start;
+  window.restart = restart;
+})();
+</script>
+</body>
+</html>
