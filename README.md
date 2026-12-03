@@ -2,6 +2,8 @@
 
 单章教学 agent 的最小数据集与实验场。**数据来自 `ai-teacher-extract`，不手写、不编造。**
 
+> 本文描述当前 **M0 demo**。M1 目标架构、PRD、数据契约见 `docs/architecture.md`、`docs/prd.md`、`docs/contracts.md`、`db/schema.sql`。
+
 ## 这一章是什么
 
 | 项 | 值 |

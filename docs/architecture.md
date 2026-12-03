@@ -1,31 +1,33 @@
 # AI Teacher Platform · 技术架构
 
-> v0.2 · 2026-12-03
-> 状态：**目标架构草案**。MVP 边界见 §14。
+> v0.3 · 2026-12-03
+> 状态：**目标架构草案**。M1 边界见 §14。
 > 基线：当前 `ai-teacher-mvp`（单章、确定性 FSM、SQLite、React、StubTeacher）。
+> 数据契约：`db/schema.sql` + `docs/contracts.md`。
 
 ## 0. 一句话
 
-只做**爱尔兰 Leaving Cert**。学生在 Web 端登录，按**免费试听 + 单节购买**上课；一节课固定 **40 分钟、最多一章**；AI 按知识点与学情做定制化教学。老师登录后**带班看学情**并审核生成题目。内容由离线流水线「生成 → 确定性校验 → 评估 agent → 老师审核 → 入库」供给。教学主循环是**确定性状态机 + LLM 内容生成**。
+只做**爱尔兰 Leaving Cert**。学生在 Web 端登录，**免费试听 + 单节购买（现金，管理员后台录入课时；线上支付后期）**；一节课 **40 分钟、最多一章**。管理员（唯一老师）带班看学情、审核生成题目。内容由离线流水线「生成 → 确定性校验 → 评估 agent → 管理员审核 → 入库」供给。教学主循环是**确定性状态机 + LLM 内容生成**。
 
 ## 1. 目标与非目标
 
 ### 目标
 
-- 只做**爱尔兰 Leaving Cert**（16–18 岁）；demo 先做 Physics ch23 一章，之后扩到 Physics / Maths / Chemistry 全量。
-- 学生：**免费试听 + 单节购买**；一节课 **40 分钟、最多一章**；讲解随学情变化；支持图片/动画题；可中断续学。
-- 老师：**带班看学情**（班级/学生进度、薄弱点、作答历史）+ **审核生成题目**。
-- 内容：多学科题库；题目有来源、版本、审核记录。
-- 指标：**试听→付费转化、首课完成、复购、留存**；学习增益为护栏。
-- 合规：GDPR / EU AI Act（K-12 high-risk）、支付/VAT 可落地。
+- 只做**爱尔兰 Leaving Cert**（16–18 岁）；demo 先做 Physics ch23，之后扩 Physics / Maths / Chemistry。
+- 学生：试听 + 单节；40 分钟/最多一章；讲解随学情变化；M1 输入支持 numeric / mc / short_text / multi_part；symbolic / 带图题 M2。
+- 管理员：带班看学情 + 审核题目；现金收款后手动录入课时。
+- 内容：多学科题库；题目有来源、版本、审核记录；一题一个 current 版本。
+- 指标：试听→付费、首课完成、复购、留存；学习增益为护栏。
+- 合规：GDPR / EU AI Act（K-12 high-risk）、现金/VAT 可落地。
 
-### 非目标（MVP）
+### 非目标（M1）
 
 - 模型训练/微调。
 - 完整 LMS（排课、考勤、成绩单、家长端）。
 - 原生 App（先响应式 Web）。
-- 订阅/课包（MVP 只做试听 + 单节）。
-- 教师 marketplace（老师不卖课，只带班/审题）。
+- 订阅/课包（M1 只做试听 + 单节）。
+- 线上支付（M1 现金 + 管理员录入；后期加 `method=2`）。
+- 教师 marketplace（唯一管理员不卖课）。
 - 非 Leaving Cert 学段/科目。
 - 多语言 UI（先英文教材 + 管理端中文/英文，待定）。
 - 未完成 DPIA/同意前的真实学生数据。
@@ -33,91 +35,83 @@
 ## 2. 架构原则
 
 1. **确定性控制面，LLM 只做内容**：节点转移、掌握判定、策略选择是代码；LLM 负责讲解/题目/反馈。
-2. **领域状态外置**：学生、掌握、作答、题库在 DB；LLM 通过工具读写，不“记住”学生。
-3. **框架在边缘，核心可移植**：teaching core 不 import LangGraph / DeepAgents；adapter 隔离。
-4. **Eval 优先**：没有 eval 的 LLM 功能不上线。
-5. **人在环上**：生成题必须老师审核；关键决策可审计。
-6. **结构化检索优先**：先 DB / 知识点树，向量检索是补充。
-7. **多租户从数据模型开始**：即使 MVP 单租户，表上留 `tenant_id`。
-8. **一题一版本**：审核通过的题目不可原地修改，编辑生成新版本。
+2. **领域状态外置**：学生、掌握、作答、题库、课时在 DB；LLM 通过工具读写，不“记住”学生。
+3. **checkpoint 主 + kp_progress 投影**：checkpoint 管精确 resume；`kp_progress` 管查询/掌握/gate；`commit_step()` 单写入口。
+4. **框架在边缘，核心可移植**：teaching core 不 import LangGraph/DeepAgents；adapter 隔离。
+5. **Eval 优先**：LangSmith + `evals/cases/*.yaml`；没有 eval 的 LLM 功能不上线。
+6. **人在环上**：生成题必须管理员审核；关键决策可审计。
+7. **结构化检索优先**：先 DB / 知识点树，向量检索是补充。
+8. **单租户起步，数据模型留 tenant_id**：M1 只有 `demo`。
+9. **一题一版本**：`item_version.is_current`；审核通过才可 current。
 
 ## 3. 系统上下文
 
 ```text
-Student (web)                 Teacher (web)
+Student (web)                 Admin (web)
      │                             │
-     └────── BFF / API Gateway (auth, tenancy, rate limit, SSE) ──────┐
-                                                                       │
-   ┌──────────────────────┬─────────────────────────┬─────────────────┴─────┐
+     └────── BFF / API Gateway (auth, tenant, rate limit, SSE) ──────┐
+                                                                      │
+   ┌──────────────────────┬─────────────────────────┬────────────────┴──────┐
    │ Teaching Runtime     │ Content Pipeline        │ Analytics / Eval      │
    │ LangGraph            │ DeepAgents subagents    │ events, retention,    │
    │ + deterministic core │ + validators + review   │ learning gain         │
    └──────────┬───────────┴────────────┬────────────┴───────────┬───────────┘
               │                        │                        │
-        [Postgres]              [Object Store]            [Queue / Redis]
+        [SQLite / Postgres]     [Object Store]            [Queue / Redis]
               │                        │                        │
-        [LLM Gateway] ── providers ── [Observability: OTel / LangSmith]
-        [Billing] ── Stripe / VAT / entitlement
+        [LLM Gateway] ── providers ── [LangSmith]
+        [Credits: cash/manual]       [Online payment: later]
 ```
 
-外部系统：LLM provider、Stripe（支付/VAT）、对象存储、邮件/通知、学校 LMS（后续）、OIDC/SSO。
+外部：LLM provider、LangSmith、对象存储、邮件/通知、学校 LMS（后续）、OIDC/SSO。
 
 ## 4. 分层与组件
 
 | 层 | 组件 | 职责 |
 |---|---|---|
-| Client | Student App、Teacher Console | 教学界面、图片/动画、作答、学情、审核队列；SSE 流式 |
-| API/BFF | FastAPI | auth、tenant、RBAC、rate limit、错误契约、SSE |
-| Domain | curriculum / student model / mastery / sessions / items / review / billing / analytics | 纯 Python，无框架依赖 |
+| Client | Student App、Admin Console | 教学界面、输入控件、图片/动画、学情、审核队列；SSE |
+| API/BFF | FastAPI | auth、tenant、role、rate limit、错误契约、SSE |
+| Domain | curriculum / student model / mastery / sessions / items / review / credits / analytics | 纯 Python，无框架依赖 |
 | Teaching Runtime | LangGraph | 教学图、checkpoint、interrupt、subgraph、streaming、时间预算 |
 | Content Pipeline | generator / evaluator / review | 离线/异步；DeepAgents 做子 agent；人工审核 |
 | LLM Gateway | middleware | 路由、重试、超时、降级、成本、trace、guardrail |
-| Billing | Stripe + entitlement | 试听、单节、退款、VAT/发票、对账 |
-| Data | Postgres、Object Store、Redis、Queue | 领域数据、媒体、缓存、异步任务 |
-| Observability | OTel、logs、metrics、LangSmith（可选） | trace、成本、延迟、失败分类 |
+| Credits | credit_txn | 现金/试听/上课/退款账本；线上支付后期 |
+| Data | SQLite（M1）/ Postgres、对象存储、Redis、Queue | 领域数据、媒体、缓存、异步任务 |
+| Observability | LangSmith、logs、metrics | trace、成本、延迟、失败分类 |
 
-### 4.1 为什么是 LangGraph（而不是 LangChain / DeepAgents）
+### 4.1 为什么是 LangGraph
 
-定制化教学的难点不是“让 LLM 讲得不一样”，而是**有状态、可诊断、可验证的闭环**：
-
-- LangGraph 让状态、条件边、checkpoint、interrupt、subgraph 显式化；教学决策可审计、可复现。
-- LangChain 是工具箱：模型、工具、结构化输出、RAG、middleware。放在节点内部用，不驱动教学主循环。
-- DeepAgents 是开放式任务的成品脚手架：planning / subagents / filesystem。适合出题/评估子 agent，不适合确定性教学主链路。
+- 教学是**有状态、可诊断、可验证的闭环**；LangGraph 让 state、conditional edge、checkpoint、interrupt、subgraph 显式化。
+- 确定性决策（pass/replan/abandon）由代码控制；LLM 只出讲解/题目/反馈。
+- LangChain 只当模型/工具/结构化输出/RAG 的工具箱；DeepAgents 只做出题/评估子 agent。
 
 ## 5. 数据模型
 
-### 5.1 核心实体
+> 完整 DDL：`db/schema.sql`；枚举与规则：`docs/contracts.md`。
+> M1：**16 表 + 1 视图**。
 
-| 域 | 实体 | 关键字段 |
+### 5.1 表清单
+
+| 域 | 表 | 作用 |
 |---|---|---|
-| 租户/身份 | `tenant` `user` `role` `class` `enrollment` | tenant_id、role、班级/选课关系 |
-| 课程 | `subject` `curriculum` `chapter` `knowledge_point` `kp_prerequisite` | subject_id、ordinal、anchor、DAG |
-| 内容 | `lesson_block` `equation` `visual` | kp_id、kind、text/tex、asset path |
-| 题库 | `item` `item_version` `item_option` `item_media` `item_review` `item_usage` `item_stats` | status、version、answer_type、answer_spec、difficulty、skill_tags、misconception、provenance |
-| 交易 | `lesson_product` `trial` `purchase` `entitlement` `lesson_session` | 40 分钟/最多一章、试听、单节、时间预算、退款 |
-| 学习 | `session` `turn` `answer` `mastery` `strategy_effect` `progress` | student_id、kp_id、cycle、attempt_no、passed/abandoned |
-| 评测 | `eval_case` `eval_run` `eval_result` | task set、grader、metric、cost/latency |
-| 运营 | `event` `consent` `audit_log` | retention 事件、同意、审计 |
+| 身份/租户 | `tenant` `app_user` | 工作区；`0=student / 1=admin` |
+| 课程 | `subject` `chapter` `knowledge_point` | 学科→章节→KP；threshold/min_evidence/assessment_mode |
+| 内容 | `lesson_block` `equation` `visual` | 讲义块、公式、图示/动画 |
+| 题库 | `item` `item_version` | 题目身份/选题；不可变版本 + `is_current` |
+| 课时/交易 | `lesson_product` `lesson_session` `credit_txn` | 40 分钟商品、课次、课时账本 |
+| 学习 | `kp_progress` `answer` | 教学游标 + 掌握（合并）；作答证据 |
+| 分析 | `event` | 产品事件日志 |
+| 视图 | `v_chapter_progress` | 章节 gate/coverage |
 
 ### 5.2 关键决策
 
-- **`item_version` 不可变**：审核通过后不可原地改；编辑生成新版本，旧版本 `superseded`。
-- **`answer` 指向 `item_version`**：否则掌握度历史不可复现。
-- **媒体走对象存储**：DB 只存 key/URL；题目图片与讲义图示分开建模（`item_media` vs `visual`）。
-- **租户隔离**：所有领域表带 `tenant_id`；应用层过滤 +（后期）RLS。
-- **掌握度**：per student × KP；只看每周期首次作答；最少证据数；Beta 后验；`progress.status` 区分 `passed / abandoned`。
-- **课程 DAG**：`kp_prerequisite` 有结构；MVP 可线性，等真实痛点再启用。
-- **一节课** = 40 分钟、最多一章；`lesson_session` 记录 `started_at / ends_at / time_budget_s`；到点 checkpoint 结束，下一节续。
-- **付费** = 免费试听 + 单节购买；MVP 不做订阅/课包；退款策略待定。
-- **老师** = 带班 + 审核；老师不是买家，不卖课。
-
-### 5.3 学科无关的内容模型
-
-- `item.item_type`：`numeric | symbolic | mc | short_text | multi_part`。
-- `item.answer_spec`：机器判分 spec（数值 + 单位、符号表达式、MC 正确项、子题列表）。
-- `item.media`：题干图片/动画引用。
-- **validator 按 item_type / subject 注册**；没有 validator 的类型进入 `needs_human`，不计入自动掌握度。
-- UI 按 item_type 注册渲染器；新增题型 = 新增 validator + renderer，不改主流程。
+- **内容全局，学习/交易带 tenant_id**：`subject`/`chapter`/`knowledge_point`/`item` 等共享；`app_user`/`lesson_session`/`credit_txn`/`kp_progress`/`answer`/`event` 带 `tenant_id`。
+- **一题一版本**：`item.status=0/1 (active/retired)`；`item_version.status` 是审核状态；`is_current=1` 最多一个且必须 `approved`。
+- **课时账本**：余额 = `SUM(credit_txn.delta)`；现金购买正数、上课 -1、退款负数并关联 `refund_of_txn_id`；试听只能一次（partial unique）。
+- **40 分钟课**：`lesson_session` 快照 `time_budget_s` / `credits_charged`；一个学生同章同时只能一个 `active` 课次。
+- **教学状态**：checkpoint 是执行真相；`kp_progress` 是投影（status/cycle/strategy/current_item/phase/attempts/mastery）。
+- **KP 重讲**：`cycle + strategy`；不加 `enrollment`；M1 单次章节学习，整章重学 M2。
+- **课程 DAG**：`kp_prerequisite` M2；M1 线性。
 
 ## 6. 教学运行时（LangGraph）
 
@@ -125,18 +119,19 @@ Student (web)                 Teacher (web)
 
 ```text
 START
-  → load_context            # student, mastery, outline node, lesson, item bank
+  → start_lesson            # 新/续课：注入 lesson_session_id、time_budget、remaining；清 stale interrupt
+  → load_context            # student, kp_progress, lesson, item bank
   → enter_node
   → explain                 # LLM；可流式
   → practice_gate           # 可选 interrupt：等学生点「开始练习」
   → select_item
   → ask_item                # interrupt：等学生作答/跳过
-  → grade                   # rule grader + LLM judge（按 item_type 路由）
-  → update_mastery          # 确定性：cycle / 首次作答 / 最小证据
+  → grade                   # rule grader + LLM judge（按 item_type）
+  → update_mastery          # 确定性：首次作答 / cycle / partial=wrong
   → decide                  # conditional edge，纯代码
       ├─ passed & evidence ≥ min → mark_passed → next_node
       ├─ 还有题 → select_item
-      ├─ 还能重讲 → replan（带错答诊断）→ explain
+      ├─ 还能重讲 → replan（换 strategy，带错答）→ explain
       └─ 否则 → mark_abandoned → next_node
   → time_check              # remaining_s <= 0 → checkpoint + lesson_end
   → next_node
@@ -144,46 +139,30 @@ START
       └─ 没有/到点 → END
 ```
 
-固定 40 分钟、最多一章：到点结束，不强行推进；下一节从 DB 恢复，不重复已过节点。
+### 6.2 状态与线程
 
-### 6.2 状态
+- `thread_id = student_id:chapter_id`（跨 40 分钟课）。
+- **LangGraph state（执行态）**：`session_id`、`lesson_session_id`、`student_id`、`tenant_id`、`subject_id`、`chapter_id`、`seq`、`kp_id`、`phase`、`current_item_id`、`attempts`、`replans`、`cycle`、`strategy`、`time_budget_s`、`remaining_s`、`context_pack`、`last_result`、`messages`、`state_version`。
+- **DB（领域态）**：`kp_progress`、`answer`、`lesson_session`、`credit_txn`。
+- **一致性**：`commit_step()` 唯一写入口；checkpoint 主、`kp_progress` 投影；`state_version` 检测落后；resume 时对账。
 
-**LangGraph state（执行态）**：
+### 6.3 节点边界
 
-```text
-session_id, lesson_session_id, student_id, tenant_id, subject_id, chapter_id,
-seq, kp_id, phase, current_item_id, attempts, replans, cycle,
-time_budget_s, remaining_s, strategy, context_pack, last_result, messages
-```
+- `start_lesson`：校验/创建课次、扣课时、注入新时间预算、清 stale interrupt；图已 END 则 M1 不续。
+- `load_context`：一个节点，读 DB 拼 context pack；不要每查询一个节点。
+- `explain`：LLM；输入 = KP 材料 + 学生状态 + strategy。
+- `select_item`：确定性选题（KP、难度、排除最近做过、≥N 独立题）。
+- `ask_item`：`interrupt()`；前端提交 resume。
+- `grade`：规则优先；text/mixed 走 LLM judge；`needs_judge` 不计分。
+- `decide`：纯代码；LLM 不能改大纲/跳过节点。
+- `time_check`：纯代码；到点结束。
 
-**DB（领域态）**：`student`、`mastery`、`answer`、`progress`、`item`、`lesson_session`。
+### 6.4 恢复
 
-原则：图状态是“这次执行到哪”，DB 是“学生学到哪”；resume 时从 DB 重建图状态。不要两份真相。
-
-### 6.3 关键节点边界
-
-- **`load_context` 一个节点**：读 DB、拼 context pack；不要每个查询一个节点。
-- **`explain`**：LLM；输入 = KP 材料 + 学生状态 + 策略；输出 = 讲解/图示引用。
-- **`select_item`**：确定性选题（KP、难度、排除最近做过、≥N 道独立题）。
-- **`ask_item`**：`interrupt()` 暂停；前端提交后 resume。
-- **`grade`**：先规则判分，必要时 LLM judge；`needs_human` 不计分。
-- **`decide`**：**纯代码**。LLM 只能选“讲法/题目”，不能改大纲顺序或跳过节点。
-- **`update_mastery`**：确定性；规则见 §8。
-- **`time_check`**：纯代码；到点结束，不调用 LLM。
-
-### 6.4 工具
-
-`get_student_state`、`get_kp_context`、`lookup_formula`、`select_item`、`record_answer`、`update_mastery`、`get_prerequisite`。
-
-工具必须：schema 校验、权限检查、幂等、超时、审计。LLM 不能直接改 DB。
-
-### 6.5 中断与恢复
-
-- 学生输入：`ask_item` / `practice_gate` interrupt。
-- 老师审核：独立图/队列，不与教学图混用。
-- Checkpointer：PostgresSaver；`thread_id = lesson_session_id`。
-- 恢复：从 checkpoint + DB 重建；重复请求用 `event_id` 幂等。
-- 课时结束：`time_check` 到点 → checkpoint → `lesson_end`；下一节从 DB 恢复，不重复已过节点。
+- 同课刷新：checkpoint 直接 resume。
+- 下一节：同 thread；`start_lesson` 注入新 session/time；继续。
+- checkpoint 丢失：从 `kp_progress` + `answer` 重建；丢 messages/interrupt，从当前 phase/item 继续。
+- 一个学生同章只能一个 active lesson。
 
 ## 7. 内容流水线
 
@@ -196,17 +175,17 @@ time_budget_s, remaining_s, strategy, context_pack, last_result, messages
 | Chemistry | 4 | 57 | 134 | mixed 101 / text 17 / numeric 16 |
 | **合计** | **49** | **615** | **802** | — |
 
-- 238 道例题、803 个图示/动画；资产 **872 个文件 / 14MB**（565 HTML、237 SVG、69 JS、1 MP4）。
-- 判分：**550 题完全机械可判，217 partial，35 不可**；`answer_spec` 802/802。
-- 覆盖不均：第 2–8 章有知识点/图示但 0 题；部分章有 42–60 题。需要「KP × 题量 × 题型」覆盖率表。
-- **Demo 只做 Physics ch23**（10 KP / 14 题 / 8 例题 / 4 图示）；之后扩 Physics → Maths → Chemistry。
-- 资产先一次性抽成 `corpus.sqlite + assets`；产品不重新解析 12–14MB 的源 HTML。
+- 238 例题、803 图示/动画；资产 872 文件 / 14MB（565 HTML、237 SVG、69 JS、1 MP4）。
+- 判分：550 题完全机械可判，217 partial，35 不可；`answer_spec` 802/802。
+- 多小问：310/802（39%）；带图题（question owner）：167/802（21%）。
+- **M1 只做 Physics ch23**（10 KP / 14 题 / 8 例题 / 4 图示）；之后 Physics → Maths → Chemistry。
+- 资产一次性抽成 `corpus.sqlite + assets`；产品不重新解析 12–14MB 源 HTML。
 
 ### 7.1 状态机
 
 ```text
 draft → validated → evaluated → pending_review
-                                   ├─ approve → approved → published → used → retired
+                                   ├─ approve → approved(current) → used → retired
                                    ├─ edit    → 新 version → evaluated
                                    └─ reject  → rejected
 ```
@@ -215,9 +194,9 @@ draft → validated → evaluated → pending_review
 
 ### 7.2 三层验证
 
-1. **确定性校验（便宜、客观）**：schema、重算答案、单位、MC 唯一正确、答案泄漏、去重、source grounding。
-2. **评估 agent（对抗式）**：先独立解题，再对比；rubric 逐项（清晰度、可答性、超纲、干扰项、步骤、难度）；不同模型/prompt；结构化 verdict。
-3. **老师审核（最终闸门）**：源文 + 题干 + 答案 + 步骤 + validator + evaluator + 相似题；approve / edit / reject + 原因。
+1. **确定性校验**：schema、重算、单位、MC 唯一正确、答案泄漏、去重、source grounding。
+2. **评估 agent**：先独立解题，再对比；rubric；不同模型/prompt；结构化 verdict。
+3. **管理员审核**：源文 + 题干 + 答案 + 步骤 + validator + evaluator + 相似题。
 
 ### 7.3 生成器契约
 
@@ -244,160 +223,165 @@ draft → validated → evaluated → pending_review
 
 生成器必须声明 `item_type` 和可校验 artifact；声明不了 → `needs_human`。
 
-### 7.4 题库与运行时
+### 7.4 题型与输入
 
-- 只消费 `status='approved'`。
-- 选题：KP + 难度 + 排除最近做过 + 每节点 ≥N 道独立题。
-- 题目质量：`item_usage` 算 p-value、discrimination、exposure；坏题 retire。
-- 共享策略：学科级公共题库 + 租户私有题库；审核权限按角色。
+| 题型 | M1 | M2 |
+|---|---|---|
+| numeric | 数字键盘 + 单位选择 | — |
+| mc | 选项按钮 | 图片 MC |
+| short_text | 文本框 + LLM judge | — |
+| multi_part | 按小问拆 | — |
+| symbolic | — | 公式编辑器 / 符号 MC |
+| 带图题 | — | 图片 MC / 画布 |
+
+### 7.5 题库运行时
+
+- 只消费 `item.status=0 AND item_version.is_current=1 AND status=approved`。
+- 选题：KP + 难度 + 排除最近做过 + 每节点 ≥N 独立题。
+- 质量：`item_usage` / p-value / discrimination / retire（M2）。
 
 ## 8. 学生模型与掌握度
 
 ### 8.1 显式状态
 
-学生画像不交给 LLM 记忆；存在 DB，LLM 通过工具读写：
+- `kp_progress`：status / cycle / strategy / current_item / phase / attempts / replans + mastery。
+- `answer`：每次作答证据（cycle、attempt_no、strategy、verdict）。
+- `v_chapter_progress`：章节 gate/coverage。
 
-- 每 KP 掌握度、作答历史、错题、misconception 标签、提示使用、节奏。
-- `strategy_effect`：哪种讲法对这个学生有效。
-- `progress`：`pending / current / passed / abandoned`。
+### 8.2 掌握规则
 
-### 8.2 掌握度规则
+- 只统计：`source=practice`、`attempt_no=1`、`verdict IN (0,1,3)`。
+- `correct → correct_n+1`；`incorrect/partial → wrong_n+1`；`needs_judge/not_graded/error` 不计。
+- `level = (1+correct_n)/(2+correct_n+wrong_n)`。
+- `assessment_mode=0`：`level ≥ threshold` 且 `evidence_n ≥ min_evidence` → passed。
+- `assessment_mode=1`（rcd 等无题 KP）：讲完即 passed；level 不计；章节 avg_level 排除。
+- 重讲：`cycle+1`，换 `strategy`，重置本周期 evidence；`answer` 历史保留。
 
-- 只统计**每周期首次作答**；看反馈后的重做不算新证据（或降权）。
-- 重讲开新周期；旧周期不拖累新周期。
-- 最少证据数：≥3 道独立题（题库具备后）。
-- `level = Beta(α, β)` 后验均值，`α = 1 + 首次答对`，`β = 1 + 首次答错`。
-- 通过条件：后验均值 ≥ threshold **且** 证据数 ≥ min_evidence；否则重讲/放弃。
-- 同一题不重复计证据；近似重复题不计为独立证据。
+### 8.3 章节 gate
 
-### 8.3 定制化讲解
-
-- 诊断：概念 / 步骤 / 单位 / 粗心 / 前置缺失。
-- 策略库：换例子、换类比、加图示、拆步骤、回前置、对比正误、苏格拉底提问。
-- 策略选择：规则优先；LLM 只能在允许策略集合内选。
-- 验证：换讲法后小测/追问；结果写回 `strategy_effect`。
+- `v_chapter_progress`：所有 `is_required=1` 的 KP passed → mastered；有 abandoned → needs_review。
+- 40 分钟没上完 → in_progress，下一节继续；`lesson_session.ended_reason=completed` 只表示时间到。
+- 章节 checkpoint（跨 KP 抽题）M2；`chapter_progress` 需要 `mastered_at` 时再落表。
 
 ## 9. Context 管理
 
 | 层 | 内容 | 策略 |
 |---|---|---|
 | System | 角色、教学原则、输出格式 | 稳定前缀，prompt caching |
-| Curriculum | 当前 KP、相邻 KP、公式 | 按需回填，不全量塞 |
-| Student | mastery、错题、misconception、策略偏好 | 紧凑摘要，不塞原始记录 |
+| Curriculum | 当前 KP、相邻 KP、公式 | 按需回填 |
+| Student | kp_progress、错题、misconception、strategy | 紧凑摘要 |
 | History | 当前节点最近几轮 | 窗口 + 压缩/摘要 |
 | Retrieved | 例题、题目、图示 | 工具按需取 |
 | Tool results | 判分/选题结果 | 结构化，短 |
 
-- 每轮记录 token / 成本 / 延迟。
-- 预算：按模型设置 token 上限；超限压缩，不静默截断。
-- 评估 context 质量：groundedness、引用、任务成功率。
+- 每轮记录 token / 成本 / 延迟；超预算压缩，不静默截断。
 - 结构化检索优先；向量检索只在结构化查不到时补充。
 
 ## 10. Middleware / LLM Gateway
 
-- **模型 middleware**：provider 抽象、路由、重试、超时、熔断、降级、限流、成本记账、prompt 版本、缓存。
-- **工具 middleware**：schema 校验、权限、幂等、超时、审计、沙箱。
-- **Loop middleware**：步数上限、checkpoint、interrupt、人工审批、时间预算。
-- **Guardrails**：内容审核、PII、prompt injection、输出 schema 校验。
-- **观测**：trace/span、token/成本、延迟、错误分类、会话回放。
+- 模型：provider 抽象、路由、重试、超时、熔断、降级、限流、成本、prompt 版本、缓存。
+- 工具：schema 校验、权限、幂等、超时、审计、沙箱。
+- Loop：步数上限、checkpoint、interrupt、人工审批、时间预算。
+- Guardrails：内容审核、PII、prompt injection、输出 schema。
+- 观测：LangSmith trace、token/成本、延迟、错误分类、会话回放。
 
 ## 11. Eval 与 Analytics
 
 ### 11.1 Eval
 
-- 任务集：按学科/KP/题型分层；含图片题、边界题、坏题。
-- Grader：规则 + LLM judge + 人工抽检；judge 必须先在金标集上校准。
+- 平台：LangSmith；case source of truth：`evals/cases/*.yaml`；不建 eval 表。
+- 任务集：按学科/KP/题型分层；含图片题、边界题、坏题（M2）。
+- Grader：规则 + LLM judge + 人工抽检；judge 先校准。
 - 指标：pass rate、pass@k、trajectory correctness、cost/latency、失败分类。
 - 回归：冻结基线；prompt/model 变更跑 diff；处理 flaky。
-- 教学效果：前后测、对照班、effect size；作为留存指标的护栏。
+- 教学效果：前后测/对照班/effect size；留存护栏。
 
 ### 11.2 Analytics
 
-- 事件：试听开始/完成、购买、课次开始/完成、作答、提示、中断、回访、复购。
-- 主指标：**试听→付费转化、首课完成、复购率、7/30-day retention、课次完成率**。
-- 护栏：学习增益、老师审核通过率、题目质量、成本/延迟、退款率、满意度。
+- 事件：试听、购买/课时、课次、作答、提示、中断、回访、复购、章节掌握。
+- 主指标：试听→付费、首课完成、复购、7/30 日留存、课次完成率。
+- 护栏：学习增益、审核通过率、题目质量、成本/延迟、退款率、满意度。
 - 反指标：提示滥用、答案泄漏、单纯拉长时长、诱导复购。
 
 ## 12. 安全与合规
 
-- **认证**：OIDC/SSO 或邮箱魔法链接；角色 `student / teacher / reviewer / admin`。
-- **租户**：`tenant_id` 隔离；RBAC；审计日志。
-- **GDPR**：Leaving Cert 学生多为 16–18；<16 需家长同意；DPIA、数据最小化、保留/删除、欧盟数据驻留。
-- **EU AI Act**：K-12 high-risk；风险管理、日志、人类监督、透明度、准确性与鲁棒性、上市后监测。
-- **支付**：Stripe/欧盟收银台、VAT/发票、退款、PCI（托管收银台，不存卡号）。
-- **LLM 数据**：不与 provider 共享不必要的 PII；DPA；脱敏；不使用学生数据训练。
-- **内容版权**：教材授权；生成题 provenance；老师审核记录。
-- **安全**：密钥管理、加密、备份、事件响应。
+- 认证：OIDC/SSO 或邮箱魔法链接；角色 `student / admin`；M1 一个 admin。
+- 租户：`tenant_id` 隔离；M1 单租户；RBAC 后期。
+- GDPR：Leaving Cert 学生多为 16–18；<16 需家长同意；DPIA、数据最小化、保留/删除、欧盟驻留。
+- EU AI Act：K-12 high-risk；风险管理、日志、人类监督、透明度、准确性与鲁棒性、上市后监测。
+- 支付：M1 现金 + 管理员录入课时；收据/对账；线上支付后期；VAT 待定。
+- LLM 数据：最小化 PII；DPA；不使用学生数据训练；LangSmith 存 prompt/output，真实学生前需脱敏或自托管。
+- 内容版权：教材授权；生成题 provenance；审核记录。
+- 安全：密钥、加密、备份、事件响应。
 
 ## 13. 部署与运维
 
 - 环境：dev / staging / prod。
-- 基础设施：容器化 API/worker、Postgres、对象存储、Redis、队列、托管 LLM、Stripe。
-- CI/CD：lint、type check、单测、集成测试、迁移、eval gate、部署。
-- 观测：OTel、日志、指标、告警、成本。
+- M1：SQLite 本地；staging 可 Postgres；Docker。
+- 基础设施：API/worker、SQLite/Postgres、对象存储、Redis/Queue、托管 LLM、LangSmith。
+- CI/CD：lint、type check、单测、集成、迁移、eval gate、部署。
+- 观测：LangSmith、日志、指标、告警、成本。
 - 扩展：无状态 API、队列跑生成/评测、读副本（后期）。
-- 备份/容灾：Postgres 备份、对象存储版本化、恢复演练。
+- 备份/容灾：DB 备份、对象存储版本化、恢复演练。
 
-## 14. 迁移路径：从现状到目标
+## 14. 迁移路径
 
 ### 14.1 现状映射
 
 | 现状 | 目标 | 动作 |
 |---|---|---|
-| `agent/loop.py` FSM | `runtime/langgraph/` + `domain/teaching.py` | 领域逻辑包成节点函数；phase → conditional edge |
+| `agent/loop.py` FSM | `runtime/langgraph/` + `domain/teaching.py` | 领域逻辑包成节点；phase → conditional edge |
 | `agent/web.py` stdlib HTTP | `api/` FastAPI BFF | 路由/JSON 契约保留；加 auth/SSE |
-| `data/ch23.sqlite` | Postgres + migrations | 先双写/迁移脚本；本地可继续 SQLite |
-| `agent/llm.py` StubTeacher | LLM Gateway | 接真模型；结构化输出；middleware |
+| `data/ch23.sqlite` | `db/schema.sql` + seed | 迁移/导入；M1 可继续 SQLite |
+| `agent/llm.py` StubTeacher | LLM Gateway | 真模型；结构化输出；middleware |
 | `agent/grade_adapter.py` | `grading/rule.py` | 保留；按 item_type 路由 |
-| `agent/student.py` SyntheticStudent | 测试夹具 / 模拟学生 | 删概率假人；保留固定答案流程测试 |
-| `frontend/` | `apps/student` + `apps/teacher` | 共用组件；老师端新增带班/审核 |
-| `scripts/extract_lesson_struct.py` | `pipeline/ingest/` | 结构化入库；图片/动画资产 |
-| `tests/` | 单测 + 集成 + eval | 转移测试、eval harness |
+| `agent/student.py` SyntheticStudent | 测试夹具 | 删概率假人；保留固定答案流程测试 |
+| `frontend/` | `apps/student` + `apps/admin` | 共用组件；管理端新增 |
+| `scripts/extract_lesson_struct.py` | `pipeline/ingest/` | 结构化入库；资产 |
 
 ### 14.2 阶段
 
 | 阶段 | 时间 | 范围 | 出口标准 |
 |---|---|---|---|
 | **P0 现状** | 2026-12 | 单章 demo、FSM、SQLite | 能走通一章 |
-| **P1 内核** | 2026-12 → 2027-02 | LangGraph 主图、真 LLM、context、eval、middleware；demo ch23 | 一条命令出 pass rate + 成本/延迟 |
-| **P2 内容** | 2027-03 → 07 | 内容流水线、题库、老师审核/带班 MVP、试听+单节 | 生成→审核→入库→被教学使用 |
-| **P3 平台** | 2027-07+ | auth/租户、老师带班端、Physics 多章、付费/留存 analytics | 多老师可用；付费/留存事件齐全 |
-| **P4 规模化** | 2028+ | Maths/Chem、合规、LMS 集成、A/B | DPIA 完成；多租户稳定 |
+| **P1 内核** | 2026-12 → 2027-02 | LangGraph、真 LLM、context、eval、middleware；ch23 | 一条命令出 pass rate + 成本/延迟 |
+| **P2 内容** | 2027-03 → 07 | 内容流水线、题库、管理员审核/带班；试听+单节 | 生成→审核→入库→被教学使用 |
+| **P3 平台** | 2027-07+ | auth/租户、管理端、Physics 多章、付费/留存 analytics | 多管理员可用；事件齐全 |
+| **P4 规模化** | 2028+ | Maths/Chem、symbolic/visual、合规、LMS、A/B | DPIA 完成；多租户稳定 |
 
-### 14.3 MVP 切片（P1）
+### 14.3 M1 切片
 
-- 只做爱尔兰 Leaving Cert Physics ch23 一章；单租户（demo 老师 + demo 学生）。
-- LangGraph 教学图；真 LLM；context pack；20–30 case eval。
-- 学生：免费试听 → 单节购买 → 40 分钟学习 → 可续学。
-- 老师：带班看进度 + 最小审核队列（1 个 KP 的生成题）。
-- 支付：Stripe test mode；试听/单节 entitlement；不做订阅/课包。
-- 部署：staging；Postgres（本地可 SQLite）；Docker。
+- 只做 Irish Leaving Cert Physics ch23；单租户；一个 admin + 学生。
+- 16 表 + 1 视图；SQLite；seed ch23。
+- LangGraph 主图；真 LLM；context；LangSmith + YAML eval；middleware。
+- 学生：试听 → 现金/管理员录入课时 → 40 分钟 → 续学。
+- 管理员：带班看进度 + 最小审核队列。
+- 输入：numeric / mc / short_text / multi_part；symbolic/visual M2。
 
 ## 15. 风险与开放问题
 
 ### 风险
 
-- **合规**：K-12 + EU AI Act；真实学生数据前必须 DPIA/同意。
-- **成本/延迟**：LLM 讲解 + 审核；需要预算与降级策略。
+- **没有 enrollment**：M1 单次章节学习；整章重学 M2；重讲只到 KP 级。
+- **checkpoint 丢失**：从 `kp_progress+answer` 重建；丢 messages/interrupt。
+- **双写漂移**：`commit_step` + `state_version`；resume 对账。
+- **合规**：K-12 + EU AI Act；真实数据前 DPIA/同意。
+- **成本/延迟**：LLM 讲解 + 审核；预算与降级。
 - **内容质量**：生成题错误/歧义；三层验证 + 人审。
-- **课时体验**：40 分钟最多一章，可能讲不完/割裂；课前列目标 + 到点 checkpoint。
-- **支付/退款/VAT**：Stripe 托管收银台；退款策略；欧盟 VAT。
-- **框架耦合**：LangGraph/DeepAgents 演进快；adapter + 锁版本。
-- **范围膨胀**：多学科/多老师/多端；按阶段切。
-- **留存 vs 学习**：留存可被“上瘾设计”污染；学习增益做护栏。
-- **单人 + agent 开发**：规格与 review 是瓶颈；数据模型不能外包。
+- **课时体验**：40 分钟最多一章，可能讲不完；课前列目标 + checkpoint。
+- **现金/VAT/退款**：人工录入需对账；线上后期。
+- **范围膨胀**：多学科/多端；按阶段切。
+- **留存 vs 学习**：留存可被上瘾设计污染；学习增益护栏。
+- **单人 + agent**：规格/review 是瓶颈；数据模型不能外包。
 
 ### 开放问题
 
-1. 课时细节：40 分钟最多一章已定；试听多长、单节定价、退款规则待定。
-2. 支付：Stripe？VAT/发票/退款怎么处理？学生是否需家长代付。
-3. 租户模型：老师带班是按学校 tenant，还是独立老师 tenant？
-4. 老师审核组织：每个老师审自己的题，还是学科组共享题库？谁对质量负责？
-5. 留存定义：试听→付费转化、复购、7/30 日留存、课次完成率的具体口径。
-6. 部署与数据驻留：爱尔兰/欧盟？中国？是否允许跨境。
-7. LMS 集成：是否需要 Google Classroom / Moodle / 排课/成绩回传？
-8. 学生端形态：响应式 Web 够不够，是否需要 App/离线？
-9. 语言：教材英文；UI 英文/中文？老师端是否需要中文。
-10. AI 成本上限：每学生每月/每节课的 token 预算。
-11. 教材版权：朋友提供的教材是否可商用/再分发？
-12. 真实学生数据：试点是否用成年志愿者/合成学生，何时做 DPIA。
+1. 试听多长、单节定价、退款规则。
+2. 现金收款/收据/VAT 对账流程；线上支付何时接。
+3. 一个 admin 是否对应学校 tenant；以后多管理员怎么分权。
+4. 管理员审核组织：谁对题目质量负责；共享题库策略。
+5. 留存定义：试听→付费、复购、7/30 日留存、课次完成率的口径。
+6. 部署与数据驻留：爱尔兰/欧盟？中国？跨境？
+7. LMS 集成、学生端 App/离线、语言。
+8. AI 成本上限；教材版权；真实学生数据/DPIA。
+9. LangSmith 是否可接受（真实学生数据）；否则 Langfuse 自托管。
