@@ -1,0 +1,31 @@
+{
+  "id": "m1a-core",
+  "name": "m1a-core",
+  "title": "M1a 教学内核",
+  "description": "M1a 学习内核：graph 核心由 dd 写；shell/base 由 Claude 写。目标 2027-02-01 前可公开展示。",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P0",
+  "creator": "dd",
+  "assignee": "dd",
+  "createdAt": "2026-12-07",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [
+    "12-07-m1a-base",
+    "12-07-m1a-graph",
+    "12-07-m1a-shell",
+    "12-07-m1a-eval"
+  ],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {}
+}
