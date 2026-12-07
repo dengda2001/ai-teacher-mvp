@@ -69,6 +69,9 @@
 | `answer.source` | `0=practice`, `1=example`, `2=diagnostic` |
 | `event.name` | `0=trial_started`, `1=trial_completed`, `2=credit_added`, `3=credit_used`, `4=lesson_started`, `5=lesson_completed`, `6=lesson_timeout`, `7=answer_submitted`, `8=hint_used`, `9=session_resumed`, `10=revisit`, `11=chapter_mastered`, `12=refund` |
 | `event.source` | `0=web`, `1=api`, `2=system` |
+| `student_memory.kind` | `0=misconception`, `1=preference`, `2=strategy_effect`, `3=lesson_summary`, `4=goal` |
+| `student_memory.source` | `0=observed`, `1=llm_inferred`, `2=admin` |
+| `student_memory.status` | `0=proposed`, `1=confirmed`, `2=rejected`, `3=expired` |
 
 ## 2. 掌握度规则
 
@@ -91,6 +94,10 @@
 
 `evidence_n = correct_n + wrong_n`。
 
+- `answer.submission_id` 必须确定性/幂等（如 `hash(thread_id, step, item_version_id, attempt_no)`）。
+- `answer` 有 `UNIQUE (student_id, item_version_id, cycle, attempt_no)`；同一 attempt 不能重复计 evidence。
+- `kp_progress.correct_n/wrong_n/evidence_n/level` 是**投影**，不是事实源；resume 或对账时从 `answer` 重算当前 cycle，不信任增量。
+
 ### 2.2 level / pass
 
 ```
@@ -99,6 +106,14 @@ level = (1 + correct_n) / (2 + correct_n + wrong_n)   # Beta(1,1) 后验均值
 
 - `assessment_mode = 0 (evidence)`：`level >= threshold` 且 `evidence_n >= min_evidence` → `status=2 passed`。
 - `assessment_mode = 1 (explanation_only)`：讲完即 `status=2 passed`；`level` 不计；`avg_level` 排除。
+
+**threshold/min_evidence 按 KP 可用题量设**：
+
+- `n = 该 KP 的 approved practice item 数（gradeable=1）`。
+- `n=0`：`assessment_mode=1 (explanation_only)`，`min_evidence=0`。
+- `n>=1`：`min_evidence=min(3,n)`；`threshold=(1+min_evidence)/(2+min_evidence)`（n=1→0.667；n=2→0.75；n≥3→0.8）。
+- seed 必须断言 `min_evidence <= n` 且 `threshold <= (1+min_evidence)/(2+min_evidence)`；否则不可达。
+- text/mixed 接上 LLM judge 后 n 会变大，需重算。
 - 重讲：`cycle += 1`，换 `strategy`，`correct_n/wrong_n/evidence_n/level` 清零；`answer` 历史保留。
 - 同一题不重复计 evidence；近似重复题不算独立证据。
 
@@ -119,8 +134,9 @@ level = (1 + correct_n) / (2 + correct_n + wrong_n)   # Beta(1,1) 后验均值
 - 试听：`(+1, reason=0, amount_cents=0)`；`ux_trial_once` 保证一个学生只有一次。
 - 上课：`(-1, reason=2, lesson_session_id=?)`；`lesson_session.credits_charged` 快照扣几节。
 - 退款：`(-N, reason=3, refund_of_txn_id=原购买流水)`。
-- 开课事务：查余额 ≥ `product.credit_cost` → 建 `lesson_session` → 插 `credit_txn(-cost)` → 提交；失败回滚。
+- **扣费在 API 的 begin-lesson 事务**：查余额 ≥ `product.credit_cost` → 建 `lesson_session` → 插 `credit_txn(-cost, reason=2, lesson_session_id)` → 提交；失败回滚。图里的 `begin` 只读/恢复 session，不再扣费。
 - 一个学生同一章同时只能一个 `active` 课次：`ux_active_lesson`。
+- 同一课次只能扣一次：`ux_credit_txn_lesson ON credit_txn(lesson_session_id) WHERE reason=2`。
 - 线上支付：以后 `method=2` + `payment_ref`；账本模型不变。
 
 ## 5. 题库版本
@@ -144,40 +160,58 @@ WHERE i.knowledge_point_id = ?
 
 - approve 事务：旧 current 置 0 → 新版本 `status=4, is_current=1`；旧版本 `status=6 (superseded)`。
 - `answer.item_version_id` 指向具体版本；历史可复现。
+- `supersedes_version_id` 必须同 `item_id`；SQL 不便约束，应用层校验。
 
 ## 6. 恢复语义
 
 - `thread_id = student_id:chapter_id`（教学线程跨 40 分钟课）。
 - **checkpoint 是执行真相**；`kp_progress` 是投影/查询态。
-- 唯一写入口 `commit_step()`：
-  1. 写 checkpoint；
-  2. 幂等写 `answer`（`submission_id`）；
-  3. 更新 `kp_progress`（`state_version += 1`）；
-  4. 写 `event`（`client_event_id`）。
-- resume：以 checkpoint 为准；若 `kp_progress` 落后，按 checkpoint + `answer` 重算。
+- `submission_id` 由服务端派生：`hash(thread_id, superstep, item_version_id, attempt_no)`；客户端不生成。
+- DB 写幂等：`answer.submission_id` UNIQUE；`kp_progress` 从 `answer` 当前 cycle 重算，不信任增量。
+- `pending_commit_id` 只作 debug/replay 提示，不作为强制跨库事务协议。
 - 新 lesson：
-  - 建 `lesson_session`；
-  - `start_lesson` 节点注入 `lesson_session_id / time_budget_s / remaining_s`；
+  - API 的 begin-lesson 事务扣课时、建 `lesson_session`；图里的 `begin` 只读/恢复；
+  - `begin` 注入 `lesson_session_id / time_budget_s / remaining_s`；
   - 清 stale interrupt；
-  - 若图已 `END`：M1 标记章节完成，不续；整章重学 M2。
-- 同一学生同章只能一个 active lesson。
+  - stale active 清理：`started_at + time_budget_s + grace < now` → `expired`；
+  - **`summary → END` 只表示本节结束**；下一节同 thread 重新进入 START；
+  - `chapter_complete` 从 `v_chapter_progress` 读，不从图 END 推断。
+- W2 必须做 1h spike：`invoke → END → 同 thread invoke`、stale interrupt、resume。若 LangGraph 行为不符合，改 `thread_id=student:chapter:lesson_session` + 从 `kp_progress/answer` 重建。
+- 同一学生同章只能一个 active lesson；`lesson_session.chapter_id` 必须 NOT NULL。
+- 认证：M1a 用 seed 用户 + dev 登录；M1b 用外部 IdP（Supabase/Auth0/Clerk）或 `auth_token`；不要手写无状态魔法链接。
+- **记忆写入**：`finish_kp`/`summary` 写，不每步写；`student_memory` 是长期状态，不进 checkpoint。
 
-## 7. M1 输入模式
+## 7. M1a 输入模式
 
-M1 先实现：
+M1a 先实现：
 
 | `answer_type` | UI | 判分 |
 |---|---|---|
-| `0=numeric` | 数字键盘 + 单位选择 | 规则 |
-| `2=mc` | 选项按钮 | 规则（唯一正确） |
+| `0=numeric` | **多字段**：数字键盘 + 单位选择 | 规则；全对 correct / 部分对 partial / 全错 incorrect |
 | `3=short_text` | 文本框 | LLM judge / 人工；`needs_judge` |
-| `4=multi_part` | 按小问渲染上述控件 | 规则 + LLM judge；partial |
 
-M2 再加：
+M1a 不做 mc（ch23 无数据）；M2 再加：
 
+- `2=mc`：选项按钮/图片 MC。
+- `4=multi_part`：按小问拆。
 - `1=symbolic`：公式编辑器或符号 MC。
 - 带图题：图片渲染 / 图片 MC / 画图。
+- 分段检查：`lesson_block` 分组 + 段后 check item（需要 section↔item 映射）。
 - 全量：167 道带图题、108 道 symbolic（Maths）、Chemistry 大量 text/mixed。
+
+numeric 多字段 `answer_spec`：
+
+```json
+{"type":"numeric","fields":[
+  {"key":"R","label":"Resistance","value":4.0,"unit":"Ω","tolerance":0.05},
+  {"key":"P","label":"Power","value":36.0,"unit":"W","tolerance":0.5},
+  {"key":"W","label":"Energy","value":8640,"unit":"J","tolerance":10}
+]}
+```
+
+interrupt payload 带 `fields: [{key,label,unit,kind}]`；提交 `{"R":"4.0","P":"36","W":"8640"}`。
+
+**学生提问**：在 `explain` / `worked_example` / `practice` / `feedback` 后都允许 `question` 事件，**先不设次数上限**；由 40 分钟时间预算和成本上限兜底。作答前的追问不能给答案/完整解法；feedback 后的追问可以讲错因，但不能改 verdict/mastery。
 
 ### `answer_spec` JSON 示例
 
@@ -209,7 +243,9 @@ multi_part：
 
 - 平台：LangSmith。
 - case source of truth：`evals/cases/*.yaml`。
+- **eval v0 在第 1 周**：先在现有 FSM 跑 5 条 case，出 pass rate + 成本/延迟；再增长到 20–30。
 - 运行：`python -m app.eval` → `eval-results/<git_sha>.json`；可同步到 LangSmith dataset。
+- 指标：pass rate、pass@k、cost/latency、失败分类；M1a tool 切片加工具选择正确率、groundedness、fallback 率。
 - 不建 `eval_*` 表。
 
 YAML 示例：
@@ -257,3 +293,28 @@ SELECT * FROM answer WHERE student_id = ? ORDER BY created_at DESC LIMIT 20;
 - `m1-tasks.md` v0.2
 
 已去掉 Stripe / entitlement / teacher / reviewer / `eval_*` 表 / 独立 `mastery` / `session-turn` / 18 表等过时描述。
+
+## 11. explain_agent / tool 切片
+
+- **M1a 有界切片**：`lookup_formula` + `max_steps=2`；模型决定是否查公式；输出 schema + grounding + fallback；4–6h；5 条工具选择 eval。
+- **M2 完整 explain_agent**：`prepare → explain_segment → ask_check → grade → decide`；工具 `get_kp_context` / `lookup_formula` / `get_example` / `get_visual` / `get_student_state` / `get_prerequisite` / `get_student_memory`；`max_steps=3–5`；A/B eval 证明价值。
+- 只读工具；失败 fallback 到确定性讲解；DeepAgents 不进教学 loop。
+
+## 12. 学生记忆（student_memory）
+
+记忆不是聊天记录；只沉淀可复用、带证据的事实。
+
+| 层 | 内容 | 存哪 | 读/写 |
+|---|---|---|---|
+| working | 当前课最近几轮、当前 KP、最近错答 | checkpoint | 每步，课末丢弃/摘要 |
+| teaching | misconception、strategy_effect、提示使用、节奏 | `student_memory` | `finish_kp` 写，`prepare` 读 |
+| episodic | 每节 lesson_summary、薄弱 KP、下次复习 | `student_memory(kind=3)` | `summary` 写，`review_prev` 读 |
+| profile | 偏好图示/类比/拆步骤、目标 | `student_memory(kind=1/4)` | 学生/管理员确认 |
+
+- 去重：`UNIQUE(student_id, kind, memory_key)`；合并时 `evidence_count += 1`、`confidence` 上调。
+- `llm_inferred` 默认 `proposed`，不能直接当事实用；`confirmed` 才强使用；`rejected/expired` 不用。
+- 写时机：`finish_kp` 更新 strategy_effect/misconception evidence；`summary` 写 lesson_summary；**不每轮写**。
+- 读时机：`prepare` 读 memory pack（当前 KP + 最近 1–2 条 lesson_summary + confirmed 偏好）；不全量注入。
+- 隐私：不写原始聊天/PII；不推断敏感特征；真实学生前做 redaction（脱敏）/DPIA（数据保护影响评估）。
+- M1a 最小：lesson_summary + 从 `answer.strategy` 聚合的 strategy_effect + misconception 标签；不做 LLM extractor。
+- M2 完整：`student_memory` + `MemoryExtractor` + `MemoryRead/MemoryWrite middleware`（读写中间件）+ 管理员确认。

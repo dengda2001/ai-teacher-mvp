@@ -126,9 +126,10 @@
 - **P1-1**：`partial` 算错；M1 规则判分可暂不产生。
 - **P1-2**：`assessment_mode=explanation_only` + `is_required`；rcd 讲完即过。
 - **P1-3**：`chapter_progress` 用视图；`mastered_at` M2。
-- **P1-4/5/6**：`credits_charged`、`refund_of_txn_id`、active lesson partial unique 已加。
+- **P1-4/5/6**：`credits_charged`、`refund_of_txn_id`、active lesson partial unique 已加；`tests/test_schema.py` 13 tests 通过。
 - **P1-7**：`start_lesson` 节点写入 contracts/architecture。
-- **P1-8**：`architecture/prd/m1-tasks` 已同步到 v0.3 / v0.3 / v0.2。
-- **P1-9**：M1 成人/合成数据；consent/audit M2；LangSmith 隐私待定。
+- **P1-8**：`architecture/prd/m1-tasks` 已同步到 v0.3 / v0.3 / v0.3；M1 切 M1a/M1b。
+- **P1-9**：M1a 成人/合成数据；consent/audit 作为 P2 入口 gate；LangSmith 隐私待定。
 - **P1-10**：`event.client_event_id` + props 白名单。
-- **最终**：16 表 + 1 视图（无 enrollment；progress+mastery 合并；chapter_progress 视图）。
+- **P1 schema fixes applied**：`lesson_session.chapter_id` NOT NULL、`ux_kp_current`、`answer` 去重、`v_chapter_progress.avg_level` 只算 `evidence_n>0`；schema 已重跑验证。
+- **最终**：16 表 + 1 视图（review 时）；后续新增 `student_memory`，现 **17 表 + 1 视图**。

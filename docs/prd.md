@@ -9,7 +9,7 @@
 
 一个面向**爱尔兰 Leaving Cert** 的**师生双端** AI 教学平台：
 
-- **学生**：免费试听 + 单节购买（**现金支付，管理员后台录入课时；线上支付后期**）；一节课 **40 分钟、最多一章**；AI 按知识点和学情做定制化教学；M1 支持 numeric / mc / short_text / multi_part 输入。
+- **学生**：免费试听 + 单节购买（**现金支付，管理员后台录入课时；线上支付后期**）；一节课 **40 分钟、最多一章**；AI 按知识点和学情做定制化教学；M1a 支持 numeric（多字段）+ short_text；mc / multi_part / symbolic / 带图题 M2。
 - **管理员（唯一老师）**：带班看学情、审核 AI 生成题目；现金收款后手动录入课时。
 - **内容**：离线流水线「生成 → 确定性校验 → 评估 agent → 管理员审核 → 入库」；demo 先做 Physics ch23，之后扩 Physics / Maths / Chemistry。
 - **主指标**：试听→付费、首课完成、复购、留存；学习增益为护栏。
@@ -59,7 +59,7 @@
 ### 3.1 目标
 
 - 只做**爱尔兰 Leaving Cert**；demo 先做 Physics ch23，之后扩 Physics / Maths / Chemistry。
-- 学生：试听 + 单节；40 分钟/最多一章；讲解随学情变化；M1 输入 numeric / mc / short_text / multi_part。
+- 学生：试听 + 单节；40 分钟/最多一章；讲解随学情变化；M1a 输入 numeric（多字段）+ short_text；mc / multi_part / symbolic / 带图题 M2。
 - 管理员：带班看学情 + 审核生成题 + 现金录入课时。
 - 题目有来源、版本、审核记录；一题一个 current approved 版本。
 - 主指标：试听→付费、首课完成、复购、留存；护栏：学习增益。
@@ -84,9 +84,11 @@
 - 作为学生，我可以按单节购买；现金支付后管理员为我录入课时。
 - 作为学生，我在 40 分钟内完成一节（最多一章），到点后可续学。
 - 作为学生，我看到的讲解会根据我的掌握度和错题调整，而不是固定讲义。
-- 作为学生，我可以输入数字、选择题、短答；M1 不要求输入复杂公式。
+- 作为学生，我可以输入数字（可多字段）、短答；M1a 不要求输入复杂公式或选择题。
 - 作为学生，我中途离开/到点结束后可以续学。
 - 作为学生，我能看到自己的进度和薄弱点。
+- 作为学生，AI 会记住我的薄弱点、有效讲法和偏好，并在下节课用上。
+- 作为学生，我可以在讲解、例题、练习、反馈后随时提问，不设次数限制。
 
 ### 管理员
 
@@ -106,12 +108,14 @@
 | S1 | 登录/会话 | 邮箱魔法链接或 SSO；学生角色；tenant |
 | S1b | 试听/课时 | 试听一节；管理员录入课时后可用；余额不足阻止开课 |
 | S2 | 学科/章节选择 | 按课程树选择；显示进度 |
-| S3 | 教学会话 | 40 分钟、最多一章；讲解 → 例题 → 练习 → 反馈；到点 checkpoint；可续学 |
+| S3 | 教学会话 | 40 分钟、最多一章；上节回顾 → 讲解 → 例题 → 练习 → 反馈；到点 checkpoint；可续学 |
 | S4 | 定制化讲解 | 依据 kp_progress、错题、misconception、strategy 选择讲法 |
-| S5 | 输入 | numeric 数字键盘 + 单位；mc 选项；short_text；multi_part 按小问 |
-| S6 | 反馈 | 对错、解释、下一步；不提前泄漏答案 |
+| S5 | 输入 | M1a：numeric 多字段数字键盘 + 单位；short_text。mc/multi_part M2 |
+| S6 | 反馈 | 对错、解释、下一步；不提前泄漏答案；可随时提问 |
 | S7 | 进度 | 每 KP 状态、掌握度、薄弱点、章节 coverage |
 | S8 | 续学 | 刷新/换设备/下课后续学，从 DB/checkpoint 重建 |
+| S9 | 记忆 | 记住 misconception、有效 strategy、上节摘要；学生可查看/删除 |
+| S10 | 随时提问 | 讲解/例题/练习/反馈后都可问；作答前不泄漏答案/解法 |
 
 **验收**：学生可试听、可单节；40 分钟内可完成计划内容；到点 checkpoint；首题答对也问完本节点；答错重讲后能通过；放弃记 `abandoned`。
 
@@ -148,14 +152,15 @@
 |---|---|---|
 | R1 | 教学图 | LangGraph：start_lesson → load → explain → practice → grade → decide → time_check |
 | R2 | 确定性决策 | 通过/重讲/放弃/下一节点由代码决定 |
-| R3 | 状态外置 | `kp_progress`（投影）+ checkpoint（执行态）+ `answer`（证据） |
-| R4 | 中断/恢复 | 等学生输入；checkpoint/resume；`start_lesson` 注入新时间预算 |
+| R3 | 状态外置 | `kp_progress`（投影）+ checkpoint（执行态）+ `answer`（证据）+ `student_memory`（长期记忆） |
+| R4 | 中断/恢复 | 等学生输入；checkpoint/resume；`start_lesson` 注入新时间预算；`student_turn` 可追问 |
 | R5 | 时间预算 | 40 分钟；到点结束；下一节续 |
 | R6 | 工具 | 读画像、取知识点、查公式、选题、记作答、更新掌握 |
 | R7 | Context | context pack、压缩、按需检索、token 预算、缓存 |
 | R8 | Middleware | 重试/超时/降级/限流/成本/trace/guardrail |
 | R9 | 掌握度 | 首次作答、cycle、strategy、partial=wrong、explanation_only |
 | R10 | 章节 gate | `v_chapter_progress`：required KP coverage |
+| R11 | 记忆 | `prepare` 读 memory pack；`finish_kp`/`summary` 写 `student_memory`；不每轮写 |
 
 **验收**：一条命令跑 20–30 case 出 pass rate；有 token/成本/延迟；prompt 改动可回归；40 分钟到点能正确收尾。
 
@@ -210,34 +215,48 @@
 
 ## 8. M1 切片与验收
 
-### 8.1 M1 范围
+### 8.1 M1a 学习内核（2027-02-01 前必须）
 
 - 只做 Irish Leaving Cert Physics ch23；单租户；一个 admin + 学生。
-- **16 表 + 1 视图**（`db/schema.sql`）；SQLite；seed ch23。
-- 学生：试听 → 管理员录入课时 → 40 分钟 → 续学；numeric/mc/short_text/multi_part。
-- 管理员：带班看进度 + 最小审核队列 + 现金课时录入。
-- 内容：现有题库 + 1 个 KP 的生成/校验/评估/审核。
+- **17 表 + 1 视图**（`db/schema.sql`）；SQLite；seed/migration ch23。
+- 学生：试听 → CLI 录入课时 → 40 分钟 → 续学；输入 numeric（多字段）/short_text。
+- 管理员：`python -m app.credits` CLI（加课时/查余额/退款）；不做 admin UI。
+- 内容：只导入现有 ch23；不做生成流水线/审核工作台。
 - 运行时：LangGraph、真 LLM、context、LangSmith + YAML eval、middleware、时间预算。
-- 部署：staging；Docker；不在 M1 接线上支付。
+- `explain` 内有界 tool 切片：`lookup_formula` + `max_steps=2` + 工具选择 eval。
+- 记忆最小版：`lesson_summary` + strategy_effect + misconception；`prepare` 读、`summary` 写；不做 LLM extractor。
+- 学生可随时提问；先不设次数上限，时间/成本兜底。
+- 交付：公开 repo + `make eval` 数字 + 3 分钟录屏 + 一页报告。
+- **不做**：admin/cash UI、staging、multi_part、DeepAgents、内容流水线、试听/复购/留存看板。
+
+### 8.1b M1b 产品外壳（产假/M2）
+
+- admin 控制台、现金课时 UI、staging、multi_part、试听/复购/留存看板。
+- 真实学生数据前必须完成 consent/DPIA/DPA gate。
 
 ### 8.2 验收标准
 
-- [ ] 学生可试听；管理员可录入现金课时，余额可查。
-- [ ] 一节课 40 分钟、最多一章；到点 checkpoint；下一次可续。
-- [ ] 学生能完成一章；刷新/换设备可续。
-- [ ] 管理员能带班看进度，并在 2 分钟内审完一道生成题。
-- [ ] 生成题走完 validate → evaluate → review；坏题被拒并留原因。
+- [ ] 学生可试听；管理员 CLI 可录入课时，余额可查。
+- [ ] 一节课 40 分钟、最多一章；**一节覆盖 ≥3 KP**；到点 checkpoint；下一节可续。
+- [ ] 刷新/换设备可续；W2 END 重入 spike 通过（或采用 per-lesson thread）。
+- [ ] 多值 numeric 可提交、逐字段判分；partial 按 wrong 计 mastery。
 - [ ] 一条命令跑 20–30 case，出 pass rate + 成本/延迟（LangSmith + YAML）。
-- [ ] 掌握度按首次作答/cycle/partial=wrong 计算；`v_chapter_progress` 正确。
-- [ ] 试听/课时/课次/复购事件落库。
-- [ ] 无 PII 进 LLM 日志；同意流程可用。
-- [ ] staging URL 可访问；CI 绿。
+- [ ] tool 切片 5 条工具选择 eval；groundedness/fallback 有数字。
+- [ ] 掌握度按首次作答/cycle/partial=wrong 计算；seed 阈值可达性测试通过。
+- [ ] 试听/课时/课次事件落库。
+- [ ] 无 PII 进 LLM 日志；M1a 只用合成/成人数据；真实数据 gate 清单已定义。
+- [ ] schema 测试（17 表 + 1 视图 + 关键约束）在仓库里。
+- [ ] 记忆：`student_memory` 有 lesson_summary/strategy_effect/misconception；`prepare` 能读到；不存原始聊天/PII。
+- [ ] 追问：讲解/例题/练习/反馈后都能提问；作答前不泄漏答案；不设硬上限。
+- [ ] reliability drill：mid-lesson kill → resume、LLM timeout → 降级、成本上限。
+- [ ] 公开 repo + 3 分钟录屏 + README 数字；CI 绿（staging 可后置）。
+- [ ] M2（不在 M1a 验收）：管理员带班/审题、内容流水线、生成题 validate→evaluate→review。
 
 ## 9. 约束与风险
 
 | 风险 | 影响 | 缓解 |
 |---|---|---|
-| GDPR / EU AI Act（K-12 high-risk） | 不能碰真实学生数据 | M1 成人志愿者/合成数据；DPIA 后再试点 |
+| GDPR / EU AI Act（K-12 high-risk） | 不能碰真实学生数据 | M1a 成人/合成数据；consent/DPIA/DPA 作为 P2 入口 gate；之后再试点 |
 | 现金/课时人工录入 | 对账、错录、退款 | 账本不可变；收据号；管理员审计 |
 | 40 分钟时间盒 | 内容讲不完/体验割裂 | 课前列目标；到点 checkpoint；下一节续 |
 | LLM 成本/延迟 | 体验差、不可持续 | 模型路由、缓存、预算、降级 |
@@ -274,6 +293,11 @@
 10. **AI 成本上限**：每学生每月/每节课 token 预算。
 11. **教材版权**：朋友提供的教材是否可商用/再分发。
 12. **真实学生数据**：试点是否用成年志愿者/合成学生，何时做 DPIA。
+13. **商业模型**：dd 是给朋友做工具，还是自己经营？谁收款/开票/做 GDPR controller？
+14. **认证**：M1b 用外部 IdP（Supabase/Auth0/Clerk）还是 `auth_token` 表？
+15. **multi_part**：M2 是否必须；M1a 已砍。
+16. **记忆**：保留/删除/同意；真实学生前 DPIA；LLM 推断的记忆是否要学生/管理员确认。
+17. **追问**：不设次数上限后的成本/延迟兜底；是否按课预算限制。
 
 ## 12. 决策记录
 
@@ -288,9 +312,20 @@
 | 2026-12-03 | 付费 | 学生现金付费；再试听 + 单节；线上后期 |
 | 2026-12-03 | 课时 | 40 分钟、最多一章；demo 只做 ch23 |
 | 2026-12-03 | 角色 | 只有 admin / student；一个 admin |
-| 2026-12-03 | 数据结构 | 16 表 + 1 视图；无 enrollment；kp_progress 合并；chapter gate 视图 |
+| 2026-12-03 | 数据结构 | 17 表 + 1 视图；无 enrollment；kp_progress 合并；chapter gate 视图；student_memory |
 | 2026-12-03 | 版本 | item_version.is_current + partial unique；item.status=active/retired |
 | 2026-12-03 | 掌握 | 首次作答；partial=wrong；explanation_only 讲完即过 |
 | 2026-12-03 | 恢复 | thread=student:chapter；checkpoint 主 + kp_progress 投影 |
-| 2026-12-03 | 输入 | M1 numeric/mc/short_text/multi_part；symbolic/visual M2 |
 | 2026-12-03 | Eval | LangSmith + evals/cases/*.yaml；不建 eval 表 |
+| 2026-12-03 | M1 范围 | 切 M1a 学习内核 / M1b 产品外壳；M1b 挪产假/M2 |
+| 2026-12-03 | LangGraph | 有意反转：确定性控制面 + LangGraph；读源码 + 核心可移植；M2 补 tool-calling |
+| 2026-12-03 | DeepAgents | 只做 M2 出题/评估子 agent；不进教学主循环 |
+| 2026-12-03 | explain_agent | M2：外层图 + 内层有界子图；M1a 用普通 explain |
+| 2026-12-03 | eval 节奏 | eval v0 第 1 周；20–30 case 后冻结基线 |
+| 2026-12-03 | 输入 | M1a numeric（多字段）/short_text；mc/multi_part/symbolic/visual M2 |
+| 2026-12-07 | 阈值 | 按 KP 可用题量：n=0 explanation_only；n=1 0.667/1；n=2 0.75/2；n≥3 0.8/3；加可达性测试 |
+| 2026-12-07 | 记忆 | `student_memory`；prepare 读、finish_kp/summary 写；llm_inferred 默认 proposed；不存原始聊天/PII |
+| 2026-12-07 | 追问 | 学生可随时提问；先不设次数上限；作答前不泄漏答案；时间/成本兜底 |
+| 2026-12-07 | 节点粒度 | 暂不改；保留当前节点图，5 节点最小图作为后续选项 |
+| 2026-12-07 | tool 切片 | M1a 加 `lookup_formula` + `max_steps=2` + 工具选择 eval |
+| 2026-12-07 | 跨课 END | `summary`=本节结束；下一节同 thread 重入；W2 spike 验证 |

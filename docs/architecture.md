@@ -14,7 +14,7 @@
 ### 目标
 
 - 只做**爱尔兰 Leaving Cert**（16–18 岁）；demo 先做 Physics ch23，之后扩 Physics / Maths / Chemistry。
-- 学生：试听 + 单节；40 分钟/最多一章；讲解随学情变化；M1 输入支持 numeric / mc / short_text / multi_part；symbolic / 带图题 M2。
+- 学生：试听 + 单节；40 分钟/最多一章；讲解随学情变化；M1a 输入 numeric（多字段）+ short_text；mc / multi_part / symbolic / 带图题 M2。
 - 管理员：带班看学情 + 审核题目；现金收款后手动录入课时。
 - 内容：多学科题库；题目有来源、版本、审核记录；一题一个 current 版本。
 - 指标：试听→付费、首课完成、复购、留存；学习增益为护栏。
@@ -85,10 +85,12 @@ Student (web)                 Admin (web)
 - 确定性决策（pass/replan/abandon）由代码控制；LLM 只出讲解/题目/反馈。
 - LangChain 只当模型/工具/结构化输出/RAG 的工具箱；DeepAgents 只做出题/评估子 agent。
 
+**有意反转记录（2026-12-03）**：2026-11-27 的计划是“LLM 司机 / 不学 LangGraph”；本架构改为“确定性控制面 + LangGraph”。反转理由：产品需要 checkpoint / interrupt / durable 状态；代价是 LangGraph 在关键路径上。护栏：读 checkpoint/interrupt 源码；domain 不 import LangGraph；至少一个无框架单测；M2 补有界 tool-calling 切片。**没有 tool-calling 前，叙事叫 “LLM workflow runtime”，不叫 agent loop。**
+
 ## 5. 数据模型
 
 > 完整 DDL：`db/schema.sql`；枚举与规则：`docs/contracts.md`。
-> M1：**16 表 + 1 视图**。
+> M1：**17 表 + 1 视图**。
 
 ### 5.1 表清单
 
@@ -100,6 +102,7 @@ Student (web)                 Admin (web)
 | 题库 | `item` `item_version` | 题目身份/选题；不可变版本 + `is_current` |
 | 课时/交易 | `lesson_product` `lesson_session` `credit_txn` | 40 分钟商品、课次、课时账本 |
 | 学习 | `kp_progress` `answer` | 教学游标 + 掌握（合并）；作答证据 |
+| 记忆 | `student_memory` | misconception / preference / strategy_effect / lesson_summary / goal |
 | 分析 | `event` | 产品事件日志 |
 | 视图 | `v_chapter_progress` | 章节 gate/coverage |
 
@@ -107,9 +110,11 @@ Student (web)                 Admin (web)
 
 - **内容全局，学习/交易带 tenant_id**：`subject`/`chapter`/`knowledge_point`/`item` 等共享；`app_user`/`lesson_session`/`credit_txn`/`kp_progress`/`answer`/`event` 带 `tenant_id`。
 - **一题一版本**：`item.status=0/1 (active/retired)`；`item_version.status` 是审核状态；`is_current=1` 最多一个且必须 `approved`。
-- **课时账本**：余额 = `SUM(credit_txn.delta)`；现金购买正数、上课 -1、退款负数并关联 `refund_of_txn_id`；试听只能一次（partial unique）。
-- **40 分钟课**：`lesson_session` 快照 `time_budget_s` / `credits_charged`；一个学生同章同时只能一个 `active` 课次。
+- **课时账本**：余额 = `SUM(credit_txn.delta)`；现金购买正数、上课 -1、退款负数并关联 `refund_of_txn_id`；试听只能一次（partial unique）；扣费在 API begin-lesson 事务，图只读 session；同一课次只能扣一次（`ux_credit_txn_lesson`）。
+- **40 分钟课**：`lesson_session` 快照 `time_budget_s` / `credits_charged`；一个学生同章同时只能一个 `active` 课次；`summary→END` 只表示本节结束，下一节同 thread 重入 START；`chapter_complete` 从 `v_chapter_progress` 读。
+- **掌握阈值**：按 KP 可用题量 n：`n=0` explanation_only；`n=1` 0.667/1；`n=2` 0.75/2；`n>=3` 0.8/3；seed 加可达性测试。
 - **教学状态**：checkpoint 是执行真相；`kp_progress` 是投影（status/cycle/strategy/current_item/phase/attempts/mastery）。
+- **学生记忆**：`student_memory` 存 misconception / preference / strategy_effect / lesson_summary / goal；`prepare` 读、`finish_kp`/`summary` 写；`llm_inferred` 默认 `proposed`，`confirmed` 才强使用；不存原始聊天/PII。
 - **KP 重讲**：`cycle + strategy`；不加 `enrollment`；M1 单次章节学习，整章重学 M2。
 - **课程 DAG**：`kp_prerequisite` M2；M1 线性。
 
@@ -148,7 +153,7 @@ START
 
 ### 6.3 节点边界
 
-- `start_lesson`：校验/创建课次、扣课时、注入新时间预算、清 stale interrupt；图已 END 则 M1 不续。
+- `start_lesson`：API begin-lesson 事务负责扣课时/建课次；图里的 begin 只读/恢复 active session、注入新时间预算、清 stale interrupt；`summary→END` 只表示本节结束，下一节同 thread 重入。
 - `load_context`：一个节点，读 DB 拼 context pack；不要每查询一个节点。
 - `explain`：LLM；输入 = KP 材料 + 学生状态 + strategy。
 - `select_item`：确定性选题（KP、难度、排除最近做过、≥N 独立题）。
@@ -157,12 +162,22 @@ START
 - `decide`：纯代码；LLM 不能改大纲/跳过节点。
 - `time_check`：纯代码；到点结束。
 
-### 6.4 恢复
+### 6.4 恢复与对账
 
 - 同课刷新：checkpoint 直接 resume。
 - 下一节：同 thread；`start_lesson` 注入新 session/time；继续。
 - checkpoint 丢失：从 `kp_progress` + `answer` 重建；丢 messages/interrupt，从当前 phase/item 继续。
-- 一个学生同章只能一个 active lesson。
+- **对账**：`submission_id` 服务端派生；DB 写幂等；resume 时若 `answer` 缺当前 superstep 的 `submission_id`，重放 DB 写；`kp_progress` 从 `answer` 当前 cycle 重算，不信任增量；`pending_commit_id` 仅 debug；补“kill between checkpoint and DB”故障测试。
+- stale active：`started_at + time_budget_s + grace < now` → `expired`；同一学生同章只能一个 active lesson；`chapter_id` NOT NULL。
+
+### 6.5 分段讲解与 explain_agent（M2）
+
+- 外层图：`prepare → explain_segment → ask_check → grade → decide`。
+- `prepare`：取学生、目标、当前 KP、可用题目。
+- `explain_segment`：M1a 是普通 LLM 节点；M2 是 `explain_agent` 子图。
+- `explain_agent`：`model → tools? → model → finalize`；只读工具；`max_steps=3–5`；schema + grounding + fallback。
+- `ask_check`：`interrupt()` 等学生；段后检查题需要 section↔item 映射（M2）。
+- 外层代码控制段落顺序、时间盒、pass/abandon；LLM 只决定“这一段怎么讲”。
 
 ## 7. 内容流水线
 
@@ -225,12 +240,12 @@ draft → validated → evaluated → pending_review
 
 ### 7.4 题型与输入
 
-| 题型 | M1 | M2 |
+| 题型 | M1a | M2 |
 |---|---|---|
-| numeric | 数字键盘 + 单位选择 | — |
-| mc | 选项按钮 | 图片 MC |
+| numeric | **多字段**数字键盘 + 单位选择 | — |
+| mc | —（ch23 无数据） | 选项/图片 MC |
 | short_text | 文本框 + LLM judge | — |
-| multi_part | 按小问拆 | — |
+| multi_part | — | 按小问拆 |
 | symbolic | — | 公式编辑器 / 符号 MC |
 | 带图题 | — | 图片 MC / 画布 |
 
@@ -246,6 +261,7 @@ draft → validated → evaluated → pending_review
 
 - `kp_progress`：status / cycle / strategy / current_item / phase / attempts / replans + mastery。
 - `answer`：每次作答证据（cycle、attempt_no、strategy、verdict）。
+- `student_memory`：长期记忆（misconception、strategy_effect、lesson_summary、preference/goal）；与当前状态 `kp_progress` 分开。
 - `v_chapter_progress`：章节 gate/coverage。
 
 ### 8.2 掌握规则
@@ -270,11 +286,13 @@ draft → validated → evaluated → pending_review
 | System | 角色、教学原则、输出格式 | 稳定前缀，prompt caching |
 | Curriculum | 当前 KP、相邻 KP、公式 | 按需回填 |
 | Student | kp_progress、错题、misconception、strategy | 紧凑摘要 |
+| Memory | 当前 KP 相关记忆、最近 lesson_summary、confirmed 偏好 | `prepare` 取 5–10 条；不全量 |
 | History | 当前节点最近几轮 | 窗口 + 压缩/摘要 |
 | Retrieved | 例题、题目、图示 | 工具按需取 |
 | Tool results | 判分/选题结果 | 结构化，短 |
 
 - 每轮记录 token / 成本 / 延迟；超预算压缩，不静默截断。
+- checkpoint/messages 压缩：每节只保留最近 N 轮 + 摘要；跨节只留 KP/strategy/错题摘要；记录 checkpoint 大小。
 - 结构化检索优先；向量检索只在结构化查不到时补充。
 
 ## 10. Middleware / LLM Gateway
@@ -284,6 +302,7 @@ draft → validated → evaluated → pending_review
 - Loop：步数上限、checkpoint、interrupt、人工审批、时间预算。
 - Guardrails：内容审核、PII、prompt injection、输出 schema。
 - 观测：LangSmith trace、token/成本、延迟、错误分类、会话回放。
+- **记忆**：MemoryRead（请求内注入，不改 state）、MemoryWrite（课后/节点末抽取 candidate，异步合并）；记忆存储是 DB，不是 middleware。
 
 ## 11. Eval 与 Analytics
 
@@ -294,6 +313,7 @@ draft → validated → evaluated → pending_review
 - Grader：规则 + LLM judge + 人工抽检；judge 先校准。
 - 指标：pass rate、pass@k、trajectory correctness、cost/latency、失败分类。
 - 回归：冻结基线；prompt/model 变更跑 diff；处理 flaky。
+- 记忆：misconception precision、lesson_summary 命中、strategy_effect 是否提升；A/B with/without memory。
 - 教学效果：前后测/对照班/effect size；留存护栏。
 
 ### 11.2 Analytics
@@ -305,12 +325,13 @@ draft → validated → evaluated → pending_review
 
 ## 12. 安全与合规
 
-- 认证：OIDC/SSO 或邮箱魔法链接；角色 `student / admin`；M1 一个 admin。
+- 认证：M1a seed 用户 + dev 登录；M1b 外部 IdP（Supabase/Auth0/Clerk）或 `auth_token`；不要手写无状态魔法链接。角色 `student / admin`；M1a 一个 admin。
 - 租户：`tenant_id` 隔离；M1 单租户；RBAC 后期。
-- GDPR：Leaving Cert 学生多为 16–18；<16 需家长同意；DPIA、数据最小化、保留/删除、欧盟驻留。
+- GDPR：Leaving Cert 学生多为 16–18；<16 需家长同意；DPIA、数据最小化、保留/删除、欧盟驻留。**真实学生数据是 gate，不是 M1a 功能**。
 - EU AI Act：K-12 high-risk；风险管理、日志、人类监督、透明度、准确性与鲁棒性、上市后监测。
 - 支付：M1 现金 + 管理员录入课时；收据/对账；线上支付后期；VAT 待定。
 - LLM 数据：最小化 PII；DPA；不使用学生数据训练；LangSmith 存 prompt/output，真实学生前需脱敏或自托管。
+- 记忆隐私：不写原始聊天/PII/敏感推断；真实学生前 redaction/DPIA；学生/管理员可删除记忆。
 - 内容版权：教材授权；生成题 provenance；审核记录。
 - 安全：密钥、加密、备份、事件响应。
 
@@ -344,27 +365,39 @@ draft → validated → evaluated → pending_review
 | 阶段 | 时间 | 范围 | 出口标准 |
 |---|---|---|---|
 | **P0 现状** | 2026-12 | 单章 demo、FSM、SQLite | 能走通一章 |
-| **P1 内核** | 2026-12 → 2027-02 | LangGraph、真 LLM、context、eval、middleware；ch23 | 一条命令出 pass rate + 成本/延迟 |
-| **P2 内容** | 2027-03 → 07 | 内容流水线、题库、管理员审核/带班；试听+单节 | 生成→审核→入库→被教学使用 |
+| **P1a 学习内核** | 2026-12 → 2027-02 | LangGraph、真 LLM、context、eval、middleware；ch23 | 公开 repo + eval 数字 + 3 分钟录屏 |
+| **P1b 产品外壳** | 产假/M2 | admin/cash UI、staging、multi_part | 可演示产品闭环 |
+| **P2 内容** | 2027-03 → 07 | 内容流水线、题库、管理员审核/带班；**consent/DPIA gate** | 生成→审核→入库；真实数据 gate 完成 |
 | **P3 平台** | 2027-07+ | auth/租户、管理端、Physics 多章、付费/留存 analytics | 多管理员可用；事件齐全 |
-| **P4 规模化** | 2028+ | Maths/Chem、symbolic/visual、合规、LMS、A/B | DPIA 完成；多租户稳定 |
+| **P4 规模化** | 2028+ | Maths/Chem、symbolic/visual、LMS、A/B | 多租户稳定 |
 
-### 14.3 M1 切片
+### 14.3 M1a / M1b 切片
 
-- 只做 Irish Leaving Cert Physics ch23；单租户；一个 admin + 学生。
-- 16 表 + 1 视图；SQLite；seed ch23。
-- LangGraph 主图；真 LLM；context；LangSmith + YAML eval；middleware。
-- 学生：试听 → 现金/管理员录入课时 → 40 分钟 → 续学。
-- 管理员：带班看进度 + 最小审核队列。
-- 输入：numeric / mc / short_text / multi_part；symbolic/visual M2。
+**M1a 学习内核（2026-12 → 2027-02）**
+
+- seed/migration + LangGraph + 真 LLM + context + eval + middleware；ch23。
+- 输入 numeric（多字段）+ short_text；不做 mc/multi_part。
+- `explain` 内加有界 tool 切片：`lookup_formula` + `max_steps=2` + 工具选择 eval。
+- 记忆最小版：`lesson_summary` + 从 `answer.strategy` 聚合的 `strategy_effect` + misconception 标签；`prepare` 读、`summary` 写；不做 LLM extractor。
+- 不做 admin UI/cash UI/staging；课时用 CLI。
+- 出口：公开 repo + `make eval` 数字 + 3 分钟录屏 + 一页报告。
+
+**M1b 产品外壳（产假/M2）**
+
+- admin/cash UI、staging、multi_part、试听/复购/留存看板。
+- 真实学生数据前必须完成 consent/DPIA/DPA gate。
 
 ## 15. 风险与开放问题
 
 ### 风险
 
+- **范围**：M1a 只保学习内核；M1b（admin/cash UI/staging/multi_part）挪产假/M2；产假不能当唯一依赖。
+- **跨课 END**：`summary→END` 只表示本节结束；W2 1h spike 验证同 thread 重入/stale interrupt；不行改 per-lesson thread。
+- **阈值可达**：按 KP 可用题量设 threshold/min_evidence；seed 必须跑可达性测试，否则章节永远不 mastered。
 - **没有 enrollment**：M1 单次章节学习；整章重学 M2；重讲只到 KP 级。
 - **checkpoint 丢失**：从 `kp_progress+answer` 重建；丢 messages/interrupt。
 - **双写漂移**：`commit_step` + `state_version`；resume 对账。
+- **记忆质量**：LLM 推断的 misconception/preference 可能错；用 proposed/confirmed、evidence/confidence、人工否定；不能覆盖当前证据。
 - **合规**：K-12 + EU AI Act；真实数据前 DPIA/同意。
 - **成本/延迟**：LLM 讲解 + 审核；预算与降级。
 - **内容质量**：生成题错误/歧义；三层验证 + 人审。
@@ -385,3 +418,8 @@ draft → validated → evaluated → pending_review
 7. LMS 集成、学生端 App/离线、语言。
 8. AI 成本上限；教材版权；真实学生数据/DPIA。
 9. LangSmith 是否可接受（真实学生数据）；否则 Langfuse 自托管。
+10. 商业模型：给朋友做工具还是自己经营；谁收款/开票/做 GDPR controller。
+11. M1b 认证：外部 IdP 还是 `auth_token` 表。
+12. `multi_part` 是否 M2 必须；M1a 已砍。
+13. 记忆保留/删除/同意；真实学生前 DPIA。
+14. 学生随时提问不设上限后的成本/延迟兜底。

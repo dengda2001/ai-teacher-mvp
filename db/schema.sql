@@ -205,7 +205,7 @@ CREATE TABLE lesson_session (
   tenant_id       INTEGER NOT NULL REFERENCES tenant(id),
   student_id      INTEGER NOT NULL REFERENCES app_user(id),
   product_id      INTEGER NOT NULL REFERENCES lesson_product(id),
-  chapter_id      INTEGER REFERENCES chapter(id),
+  chapter_id      INTEGER NOT NULL REFERENCES chapter(id),
   status          INTEGER NOT NULL DEFAULT 0 CHECK (status IN (0, 1, 2, 3, 4)), -- 0=scheduled,1=active,2=paused,3=ended,4=expired
   started_at      INTEGER,
   ends_at         INTEGER,
@@ -239,6 +239,7 @@ CREATE TABLE credit_txn (
 CREATE INDEX ix_credit_txn_student ON credit_txn(tenant_id, student_id, created_at);
 CREATE INDEX ix_credit_txn_session ON credit_txn(lesson_session_id);
 CREATE UNIQUE INDEX ux_trial_once ON credit_txn(student_id) WHERE reason = 0;
+CREATE UNIQUE INDEX ux_credit_txn_lesson ON credit_txn(lesson_session_id) WHERE reason = 2;
 
 -- ---------------------------------------------------------------- 学习状态
 
@@ -264,6 +265,7 @@ CREATE TABLE kp_progress (
   PRIMARY KEY (student_id, kp_id)
 );
 CREATE INDEX ix_kp_progress_chapter ON kp_progress(student_id, chapter_id, status);
+CREATE UNIQUE INDEX ux_kp_current ON kp_progress(student_id, chapter_id) WHERE status = 1;
 
 CREATE TABLE answer (
   id                INTEGER PRIMARY KEY,
@@ -281,7 +283,8 @@ CREATE TABLE answer (
   source            INTEGER NOT NULL CHECK (source IN (0, 1, 2)),   -- 0=practice,1=example,2=diagnostic
   time_s            REAL,
   trace_id          TEXT,
-  created_at        INTEGER NOT NULL
+  created_at        INTEGER NOT NULL,
+  UNIQUE (student_id, item_version_id, cycle, attempt_no)
 );
 CREATE INDEX ix_answer_item ON answer(student_id, item_version_id, cycle, attempt_no);
 CREATE INDEX ix_answer_student_time ON answer(student_id, created_at);
@@ -304,6 +307,30 @@ CREATE TABLE event (
 CREATE INDEX ix_event_tenant_name_time ON event(tenant_id, name, created_at);
 CREATE INDEX ix_event_student_time ON event(student_id, created_at);
 CREATE INDEX ix_event_session ON event(lesson_session_id);
+
+-- ---------------------------------------------------------------- 记忆
+
+CREATE TABLE student_memory (
+  id             INTEGER PRIMARY KEY,
+  tenant_id      INTEGER NOT NULL REFERENCES tenant(id),
+  student_id     INTEGER NOT NULL REFERENCES app_user(id),
+  chapter_id     INTEGER REFERENCES chapter(id),
+  kp_id          INTEGER REFERENCES knowledge_point(id),
+  kind           INTEGER NOT NULL CHECK (kind IN (0, 1, 2, 3, 4)), -- 0=misconception,1=preference,2=strategy_effect,3=lesson_summary,4=goal
+  memory_key     TEXT NOT NULL,
+  content        TEXT NOT NULL,
+  structured     TEXT,                                          -- JSON
+  confidence     REAL NOT NULL DEFAULT 0.5 CHECK (confidence >= 0 AND confidence <= 1),
+  evidence_count INTEGER NOT NULL DEFAULT 1 CHECK (evidence_count >= 1),
+  source         INTEGER NOT NULL DEFAULT 0 CHECK (source IN (0, 1, 2)), -- 0=observed,1=llm_inferred,2=admin
+  status         INTEGER NOT NULL DEFAULT 0 CHECK (status IN (0, 1, 2, 3)), -- 0=proposed,1=confirmed,2=rejected,3=expired
+  last_seen_at   INTEGER NOT NULL,
+  created_at     INTEGER NOT NULL,
+  updated_at     INTEGER NOT NULL,
+  UNIQUE (student_id, kind, memory_key)
+);
+CREATE INDEX ix_student_memory_student ON student_memory(student_id, kind, status);
+CREATE INDEX ix_student_memory_kp ON student_memory(student_id, kp_id);
 
 -- ---------------------------------------------------------------- 章节 gate 视图
 
@@ -329,7 +356,7 @@ SELECT
     ELSE CAST(SUM(CASE WHEN kp.is_required = 1 AND p.status = 2 THEN 1 ELSE 0 END) AS REAL)
          / SUM(CASE WHEN kp.is_required = 1 THEN 1 ELSE 0 END)
   END AS coverage,
-  COALESCE(AVG(CASE WHEN kp.is_required = 1 AND kp.assessment_mode = 0 THEN p.level END), 0.0) AS avg_level
+  COALESCE(AVG(CASE WHEN kp.is_required = 1 AND kp.assessment_mode = 0 AND p.evidence_n > 0 THEN p.level END), 0.0) AS avg_level
 FROM kp_progress p
 JOIN knowledge_point kp ON kp.id = p.kp_id
 GROUP BY p.tenant_id, p.student_id, p.chapter_id;
