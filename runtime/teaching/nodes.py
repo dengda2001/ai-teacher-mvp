@@ -29,6 +29,7 @@ def begin(
     now_ms: int,
 ) -> dict[str, Any]:
     """读取/恢复 active 课次；注入时间预算；检查章节是否完成。不扣课时。"""
+    # 查询课程
     _todo("begin")
 
 
@@ -52,26 +53,26 @@ def review_prev(
     _todo("review_prev")
 
 
-def review_check(
+def review(
     state: TeachingState,
     *,
     repos: Repos,
     ctx: RunContext,
     event: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """interrupt 出 2 道复习题；resume 收作答；source=2，不计 mastery。"""
-    _todo("review_check")
+    """interrupt 出 2 道复习题；只收答案，不判分、不写库。"""
+    _todo("review")
 
 
-def review_feedback(
+def review_grade(
     state: TeachingState,
     *,
     repos: Repos,
     ctx: RunContext,
-    event: dict[str, Any] | None = None,
+    grader: Grader,
 ) -> dict[str, Any]:
-    """显示复习对错；弱项做简短补讲；然后进入本节讲解。"""
-    _todo("review_feedback")
+    """对复习提交调用 grade_item(source=2)；写 answer(source=2)；不计 mastery。"""
+    _todo("review_grade")
 
 
 def explain_kp(
@@ -92,8 +93,29 @@ def worked_example(
     ctx: RunContext,
     event: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """出一道例题；提交/跳过前不给解答；不计 mastery。"""
+    """interrupt 出 1 道例题；提交/跳过后才给解答；只收输入，不判分。"""
     _todo("worked_example")
+
+
+def example_grade(
+    state: TeachingState,
+    *,
+    repos: Repos,
+    ctx: RunContext,
+    grader: Grader,
+) -> dict[str, Any]:
+    """对例题提交调用 grade_item(source=example)；只算结果，不写 answer/mastery。"""
+    _todo("example_grade")
+
+
+def example_solution(
+    state: TeachingState,
+    *,
+    repos: Repos,
+    ctx: RunContext,
+) -> dict[str, Any]:
+    """展示例题解答/对照讲解；提交或跳过后才进入；不计 mastery。"""
+    _todo("example_solution")
 
 
 def practice(
@@ -115,7 +137,7 @@ def grade(
     grader: Grader,
     event: dict[str, Any],
 ) -> dict[str, Any]:
-    """判分；写 answer，更新 kp_progress；生成 feedback 内容。"""
+    """practice 专用判分；写 answer，更新 kp_progress；生成 feedback 内容。"""
     _todo("grade")
 
 

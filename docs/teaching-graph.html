@@ -1,0 +1,1114 @@
+<title>Leaving Cert 教学图</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&amp;family=IBM+Plex+Sans:wght@400;500;600;700&amp;display=swap">
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #f2f5f6;
+    --bg-dot: #dce6ea;
+    --surface: #ffffff;
+    --surface-2: #edf3f5;
+    --fg: #14232b;
+    --fg-soft: #3e5560;
+    --muted: #6b7f89;
+    --line: #ccd8de;
+    --line-strong: #9bafb9;
+    --code: #0f766e;
+    --code-bg: #e4f2ef;
+    --agent: #1d4ed8;
+    --agent-bg: #e9effd;
+    --interrupt: #b45309;
+    --interrupt-bg: #fdf1df;
+    --llm: #6d28d9;
+    --llm-bg: #f1eafd;
+    --loop: #15803d;
+    --loop-bg: #e7f4eb;
+    --exit: #b91c1c;
+    --exit-bg: #fbe9e9;
+    --shadow: 0 1px 2px rgba(20, 35, 43, .05), 0 10px 30px rgba(20, 35, 43, .04);
+    --sans: "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --bg: #0d151a;
+      --bg-dot: #19262d;
+      --surface: #132027;
+      --surface-2: #192a32;
+      --fg: #e7eef2;
+      --fg-soft: #bac9d0;
+      --muted: #8fa4ae;
+      --line: #2a3d47;
+      --line-strong: #4d6571;
+      --code: #5eead4;
+      --code-bg: #12312e;
+      --agent: #93c5fd;
+      --agent-bg: #162744;
+      --interrupt: #fbbf24;
+      --interrupt-bg: #3a2a12;
+      --llm: #c4b5fd;
+      --llm-bg: #2b2145;
+      --loop: #86efac;
+      --loop-bg: #13301d;
+      --exit: #fca5a5;
+      --exit-bg: #3a1a1a;
+      --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 18px 40px rgba(0, 0, 0, .18);
+    }
+  }
+
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0d151a;
+    --bg-dot: #19262d;
+    --surface: #132027;
+    --surface-2: #192a32;
+    --fg: #e7eef2;
+    --fg-soft: #bac9d0;
+    --muted: #8fa4ae;
+    --line: #2a3d47;
+    --line-strong: #4d6571;
+    --code: #5eead4;
+    --code-bg: #12312e;
+    --agent: #93c5fd;
+    --agent-bg: #162744;
+    --interrupt: #fbbf24;
+    --interrupt-bg: #3a2a12;
+    --llm: #c4b5fd;
+    --llm-bg: #2b2145;
+    --loop: #86efac;
+    --loop-bg: #13301d;
+    --exit: #fca5a5;
+    --exit-bg: #3a1a1a;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 18px 40px rgba(0, 0, 0, .18);
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    background-color: var(--bg);
+    background-image: radial-gradient(circle, var(--bg-dot) .7px, transparent .8px);
+    background-size: 18px 18px;
+    color: var(--fg);
+    font-family: var(--sans);
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .page {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 2.5rem 4rem;
+  }
+
+  .masthead {
+    display: grid;
+    gap: 1.1rem;
+    padding-bottom: 1.4rem;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .topline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem 1rem;
+  }
+
+  .kicker,
+  .version,
+  .run-strip,
+  .legend,
+  .svg-label,
+  .svg-badge,
+  .node-name,
+  code,
+  th {
+    font-family: var(--mono);
+  }
+
+  .kicker {
+    margin: 0;
+    color: var(--code);
+    font-size: .72rem;
+    font-weight: 600;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+  }
+
+  .version {
+    margin: 0;
+    color: var(--muted);
+    font-size: .7rem;
+  }
+
+  h1 {
+    margin: 0;
+    font-size: clamp(2.25rem, 5.4vw, 4.1rem);
+    line-height: .98;
+    letter-spacing: -.045em;
+    font-weight: 600;
+    text-wrap: balance;
+  }
+
+  .dek {
+    max-width: 62ch;
+    margin: 0;
+    color: var(--fg-soft);
+    font-size: clamp(.98rem, 1.6vw, 1.1rem);
+  }
+
+  .run-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .55rem 1.4rem;
+    padding-top: .2rem;
+    color: var(--muted);
+    font-size: .7rem;
+  }
+
+  .run-strip b {
+    color: var(--fg-soft);
+    font-weight: 500;
+  }
+
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .45rem 1rem;
+    margin-top: 1.25rem;
+    color: var(--muted);
+    font-size: .7rem;
+  }
+
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: .4rem;
+  }
+
+  .swatch {
+    width: 12px;
+    height: 12px;
+    border: 1.5px solid var(--line-strong);
+    border-radius: 3px;
+    background: var(--surface);
+  }
+
+  .swatch.agent { border-color: var(--agent); background: var(--agent-bg); }
+  .swatch.interrupt { border-color: var(--interrupt); background: var(--interrupt-bg); }
+  .swatch.memory { border-color: var(--line-strong); background: var(--surface-2); }
+  .swatch.loop { border: 0; height: 2px; border-radius: 2px; background: var(--loop); }
+  .swatch.exit { border: 0; height: 2px; border-radius: 2px; background: var(--exit); }
+
+  .figure {
+    margin: 1.6rem 0 0;
+    padding: clamp(.8rem, 2vw, 1.5rem);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    box-shadow: var(--shadow);
+  }
+
+  .figure-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: .35rem 1rem;
+    margin-bottom: .7rem;
+  }
+
+  .figure-title {
+    margin: 0;
+    font-size: .82rem;
+    font-weight: 600;
+    letter-spacing: .01em;
+  }
+
+  .figure-meta {
+    margin: 0;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: .66rem;
+  }
+
+  .svg-wrap {
+    overflow-x: auto;
+    padding-bottom: .35rem;
+    scrollbar-width: thin;
+  }
+
+  .svg-wrap svg {
+    display: block;
+    width: 100%;
+    min-width: 660px;
+    height: auto;
+  }
+
+  .svg-wrap.side svg { min-width: 620px; }
+
+  .scroll-hint {
+    display: none;
+    margin: .1rem 0 .45rem;
+    color: var(--muted);
+    font-size: .7rem;
+  }
+
+  .entry-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .4rem;
+    margin-top: .9rem;
+    padding-top: .8rem;
+    border-top: 1px solid var(--line);
+  }
+
+  .entry-label {
+    margin-right: .15rem;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: .66rem;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+  }
+
+  .entry-chip {
+    padding: .2rem .5rem;
+    color: var(--fg-soft);
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    font-family: var(--mono);
+    font-size: .66rem;
+    white-space: nowrap;
+  }
+
+  .entry-chip.accent {
+    color: var(--interrupt);
+    background: var(--interrupt-bg);
+    border-color: var(--interrupt);
+  }
+
+  .entry-arrow {
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: .75rem;
+  }
+
+  .grading-note {
+    margin-top: .7rem;
+  }
+
+  .compare {
+    margin-top: 1rem;
+  }
+
+  figcaption {
+    max-width: 74ch;
+    margin-top: .8rem;
+    color: var(--muted);
+    font-size: .8rem;
+  }
+
+  figcaption code {
+    color: var(--fg-soft);
+    font-size: .92em;
+  }
+
+  .svg-box {
+    fill: var(--surface);
+    stroke: var(--line-strong);
+    stroke-width: 1.35;
+  }
+
+  .svg-box.agent { fill: var(--agent-bg); stroke: var(--agent); }
+  .svg-box.interrupt { fill: var(--interrupt-bg); stroke: var(--interrupt); }
+  .svg-box.llm { fill: var(--llm-bg); stroke: var(--llm); }
+  .svg-box.decision { fill: var(--code-bg); stroke: var(--code); }
+  .svg-box.memory { fill: var(--surface-2); stroke: var(--line); }
+  .svg-box.terminal { fill: var(--surface-2); stroke: var(--line-strong); }
+
+  .node-name {
+    fill: var(--fg);
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+
+  .svg-desc {
+    fill: var(--muted);
+    font-family: var(--sans);
+    font-size: 10.4px;
+  }
+
+  .svg-desc.strong {
+    fill: var(--fg-soft);
+    font-weight: 500;
+  }
+
+  .svg-badge {
+    fill: var(--muted);
+    font-size: 7.2px;
+    font-weight: 600;
+    letter-spacing: .1em;
+  }
+
+  .svg-badge.agent { fill: var(--agent); }
+  .svg-badge.interrupt { fill: var(--interrupt); }
+  .svg-badge.llm { fill: var(--llm); }
+  .svg-badge.code { fill: var(--code); }
+
+  .svg-edge {
+    fill: none;
+    stroke: var(--line-strong);
+    stroke-width: 1.45;
+  }
+
+  .svg-edge.loop { stroke: var(--loop); }
+  .svg-edge.exit { stroke: var(--exit); stroke-dasharray: 5 4; }
+  .svg-edge.skip { stroke: var(--line-strong); stroke-dasharray: 4 4; }
+  .svg-edge.question { stroke: var(--interrupt); stroke-dasharray: 4 4; }
+
+  .svg-label {
+    fill: var(--muted);
+    font-size: 9.2px;
+  }
+
+  .svg-label.loop { fill: var(--loop); }
+  .svg-label.exit { fill: var(--exit); }
+  .svg-label.interrupt { fill: var(--interrupt); }
+
+  .mem-text {
+    fill: var(--fg-soft);
+    font-family: var(--mono);
+    font-size: 8.4px;
+  }
+
+  .section { margin-top: 2.5rem; }
+
+  .section-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: .35rem 1rem;
+    margin-bottom: .85rem;
+  }
+
+  h2 {
+    margin: 0;
+    font-size: 1.12rem;
+    line-height: 1.2;
+    letter-spacing: -.015em;
+    font-weight: 600;
+  }
+
+  .section-note {
+    margin: 0;
+    color: var(--muted);
+    font-size: .75rem;
+  }
+
+  .grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+  }
+
+  .grid-3 {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem;
+  }
+
+  .card {
+    min-width: 0;
+    padding: 1rem 1.05rem;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+  }
+
+  .card h3 {
+    margin: 0 0 .45rem;
+    font-size: .86rem;
+    line-height: 1.3;
+    font-weight: 600;
+  }
+
+  .card p {
+    margin: 0;
+    color: var(--fg-soft);
+    font-size: .8rem;
+  }
+
+  .card .path {
+    display: block;
+    margin-top: .55rem;
+    color: var(--code);
+    font-family: var(--mono);
+    font-size: .7rem;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+  }
+
+  .table-scroll {
+    overflow-x: auto;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--surface);
+  }
+
+  table {
+    width: 100%;
+    min-width: 640px;
+    border-collapse: collapse;
+    font-size: .79rem;
+  }
+
+  th {
+    padding: .65rem .8rem;
+    color: var(--muted);
+    font-size: .66rem;
+    font-weight: 500;
+    letter-spacing: .06em;
+    text-align: left;
+    text-transform: uppercase;
+    border-bottom: 1px solid var(--line);
+    background: var(--surface-2);
+  }
+
+  td {
+    padding: .65rem .8rem;
+    vertical-align: top;
+    border-bottom: 1px solid var(--line);
+    color: var(--fg-soft);
+  }
+
+  tr:last-child td { border-bottom: 0; }
+
+  td:first-child {
+    color: var(--fg);
+    font-family: var(--mono);
+    font-size: .74rem;
+    white-space: nowrap;
+  }
+
+  td code,
+  .card code {
+    padding: .08em .3em;
+    color: var(--fg);
+    background: var(--surface-2);
+    border-radius: 4px;
+    font-size: .86em;
+    overflow-wrap: anywhere;
+  }
+
+  .callout {
+    padding: 1.1rem 1.2rem;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-left: 3px solid var(--interrupt);
+    border-radius: 14px;
+  }
+
+  .callout-title {
+    margin: 0 0 .55rem;
+    font-size: .88rem;
+    font-weight: 600;
+  }
+
+  .callout ol {
+    margin: 0;
+    padding-left: 1.15rem;
+    color: var(--fg-soft);
+    font-size: .8rem;
+  }
+
+  .callout li + li { margin-top: .45rem; }
+
+  .callout strong { color: var(--fg); font-weight: 600; }
+
+  .footer {
+    margin-top: 3rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    font-size: .72rem;
+  }
+
+  .footer code { color: var(--fg-soft); }
+
+  @media (max-width: 760px) {
+    .grid-2,
+    .grid-3 { grid-template-columns: 1fr; }
+    .scroll-hint { display: block; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { scroll-behavior: auto !important; }
+  }
+</style>
+
+<main class="page">
+  <header class="masthead">
+    <div class="topline">
+      <p class="kicker">ai-teacher-mvp · M1a runtime</p>
+      <p class="version">v0.2 · 2026-12-08</p>
+    </div>
+    <h1>教学主图</h1>
+    <p class="dek">固定的 LangGraph（图编排框架）教学流程：代码控制教学阶段与路由，LLM（大语言模型）只在当前 KP（知识点）内讲解和答疑。学生可以随时提问，但答案只在提交后出现。</p>
+    <div class="run-strip" aria-label="运行参数">
+      <span>thread（会话线程） <b>student_id:chapter_id</b></span>
+      <span>time budget（时间预算） <b>40:00</b></span>
+      <span>scope（范围） <b>1 chapter / lesson</b></span>
+      <span>checkpoint（检查点） <b>interrupt 可恢复</b></span>
+    </div>
+  </header>
+
+  <div class="legend" aria-label="图例">
+    <span class="legend-item"><span class="swatch"></span>代码节点</span>
+    <span class="legend-item"><span class="swatch agent"></span>agent（有界工具循环）</span>
+    <span class="legend-item"><span class="swatch interrupt"></span>interrupt（中断等输入）</span>
+    <span class="legend-item"><span class="swatch memory"></span>记忆读写</span>
+    <span class="legend-item"><span class="swatch loop"></span>回边 / 循环</span>
+    <span class="legend-item"><span class="swatch exit"></span>时间出口</span>
+  </div>
+
+  <figure class="figure">
+    <div class="figure-head">
+      <p class="figure-title">图 1 · 主路径、回边与出口（判分拆出版）</p>
+      <p class="figure-meta">interrupt / agent / memory</p>
+    </div>
+    <p class="scroll-hint">图较宽，左右滑动查看完整回边。</p>
+    <div class="svg-wrap">
+      <svg viewBox="0 0 720 1510" role="img" aria-label="教学主图拆出版：begin 到 summary 的主路径，复习和例题各自经过独立判分节点，包含复习跳过、学生提问、同 KP 练习、换策略重讲、下一 KP 与时间出口。">
+        <defs>
+          <marker id="arrow" viewBox="0 0 8 8" refX="7.4" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto">
+            <path d="M0,0 L8,4 L0,8 z" fill="var(--line-strong)"/>
+          </marker>
+          <marker id="arrow-loop" viewBox="0 0 8 8" refX="7.4" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto">
+            <path d="M0,0 L8,4 L0,8 z" fill="var(--loop)"/>
+          </marker>
+          <marker id="arrow-exit" viewBox="0 0 8 8" refX="7.4" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto">
+            <path d="M0,0 L8,4 L0,8 z" fill="var(--exit)"/>
+          </marker>
+        </defs>
+
+        <!-- main path -->
+        <path class="svg-edge" d="M220 46 V66" marker-end="url(#arrow)"/>
+        <path class="svg-edge" d="M220 124 V152" marker-end="url(#arrow)"/>
+        <path class="svg-edge" d="M220 210 V238" marker-end="url(#arrow)"/>
+        <path class="svg-edge" d="M220 296 V324" marker-end="url(#arrow)"/>
+        <path class="svg-edge" d="M220 382 V410" marker-end="url(#arrow)"/>
+        <path class="svg-edge" d="M220 468 V496" marker-end="url(#arrow)"/>
+        <path class="svg-edge" d="M220 554 V582" marker-end="url(#arrow)"/>
+        <path class="svg-edge" d="M220 640 V668" marker-end="url(#arrow)"/>
+        <path class="svg-edge" d="M220 726 V754" marker-end="url(#arrow)"/>
+        <path class="svg-edge" d="M220 812 V840" marker-end="url(#arrow)"/>
+        <path class="svg-edge" d="M220 898 V926" marker-end="url(#arrow)"/>
+        <path class="svg-edge" d="M220 984 V1012" marker-end="url(#arrow)"/>
+        <path class="svg-edge" d="M220 1070 V1098" marker-end="url(#arrow)"/>
+        <path class="svg-edge" d="M220 1176 V1204" marker-end="url(#arrow)"/>
+        <path class="svg-edge" d="M220 1262 V1290" marker-end="url(#arrow)"/>
+        <path class="svg-edge" d="M220 1348 V1376" marker-end="url(#arrow)"/>
+        <path class="svg-edge" d="M220 1434 V1462" marker-end="url(#arrow)"/>
+
+        <text class="svg-label" x="228" y="322">有上节 · 2 题</text>
+        <text class="svg-label" x="228" y="408">resume 答案</text>
+        <text class="svg-label" x="228" y="494">source=2 · 不计 mastery</text>
+        <text class="svg-label" x="228" y="580">continue</text>
+        <text class="svg-label" x="228" y="666">submit</text>
+        <text class="svg-label" x="228" y="752">自检结果</text>
+        <text class="svg-label" x="228" y="838">continue</text>
+        <text class="svg-label" x="228" y="924">submit</text>
+        <text class="svg-label" x="228" y="1010">feedback</text>
+        <text class="svg-label" x="228" y="1096">continue</text>
+        <text class="svg-label" x="228" y="1202">达标 / explanation_only / abandoned</text>
+        <text class="svg-label" x="228" y="1346">无 pending KP</text>
+
+        <!-- skip review_prev -->
+        <path class="svg-edge skip" d="M350 267 H500 V525 H350" marker-end="url(#arrow)"/>
+        <text class="svg-label" x="508" y="326">无上节 / 无题</text>
+        <text class="svg-label" x="508" y="338">跳过复习</text>
+
+        <!-- skip example grade -->
+        <path class="svg-edge skip" d="M350 611 H470 V783 H350" marker-end="url(#arrow)"/>
+        <text class="svg-label" x="478" y="688">skip → 解答</text>
+
+        <!-- loops -->
+        <path class="svg-edge loop" d="M350 1137 H540 V869 H350" marker-end="url(#arrow-loop)"/>
+        <text class="svg-label loop" x="548" y="996">同 KP</text>
+        <text class="svg-label loop" x="548" y="1008">下一题</text>
+
+        <path class="svg-edge loop" d="M90 1137 H46 V181 H90" marker-end="url(#arrow-loop)"/>
+        <text class="svg-label loop" transform="translate(34 660) rotate(-90)" text-anchor="middle">重讲 · strategy+1</text>
+
+        <path class="svg-edge loop" d="M90 1319 H66 V193 H90" marker-end="url(#arrow-loop)"/>
+        <text class="svg-label loop" transform="translate(54 1000) rotate(-90)" text-anchor="middle">下一 KP · 跳过 review</text>
+
+        <!-- time exit -->
+        <path class="svg-edge exit" d="M350 1163 H610 V1405 H350" marker-end="url(#arrow-exit)"/>
+        <text class="svg-label exit" x="600" y="1274" text-anchor="end">time_check()</text>
+        <text class="svg-label exit" x="600" y="1286" text-anchor="end">≤ 0 → summary</text>
+
+        <!-- memory badges -->
+        <rect class="svg-box memory" x="362" y="164" width="150" height="22" rx="11"/>
+        <text class="mem-text" x="372" y="179">READ · student_memory</text>
+
+        <rect class="svg-box memory" x="362" y="422" width="130" height="22" rx="11"/>
+        <text class="mem-text" x="372" y="437">WRITE · answer(source=2)</text>
+
+        <rect class="svg-box memory" x="362" y="1216" width="150" height="22" rx="11"/>
+        <text class="mem-text" x="372" y="1231">WRITE · strategy_effect</text>
+
+        <rect class="svg-box memory" x="362" y="1388" width="150" height="22" rx="11"/>
+        <text class="mem-text" x="372" y="1403">WRITE · lesson_summary</text>
+
+        <!-- START -->
+        <g>
+          <rect class="svg-box terminal" x="175" y="16" width="90" height="30" rx="15"/>
+          <text class="node-name" x="220" y="35" text-anchor="middle">START</text>
+        </g>
+
+        <!-- begin -->
+        <g>
+          <rect class="svg-box" x="90" y="66" width="260" height="58" rx="10"/>
+          <text class="node-name" x="104" y="85">begin</text>
+          <text class="svg-desc" x="104" y="102">恢复 active 课次 · 注入 40 分钟</text>
+          <text class="svg-desc" x="104" y="115">不扣课时；章节完成 → summary</text>
+          <text class="svg-badge code" x="338" y="80" text-anchor="end">CODE</text>
+        </g>
+
+        <!-- prepare -->
+        <g>
+          <rect class="svg-box" x="90" y="152" width="260" height="58" rx="10"/>
+          <text class="node-name" x="104" y="171">prepare</text>
+          <text class="svg-desc" x="104" y="188">选 current KP · 装配 context</text>
+          <text class="svg-desc" x="104" y="201">首次进入 → review；回边 → explain</text>
+          <text class="svg-badge code" x="338" y="166" text-anchor="end">CODE</text>
+        </g>
+
+        <!-- review_prev -->
+        <g>
+          <rect class="svg-box" x="90" y="238" width="260" height="58" rx="10"/>
+          <text class="node-name" x="104" y="257">review_prev</text>
+          <text class="svg-desc" x="104" y="274">有上节 summary 才出 2 题</text>
+          <text class="svg-desc" x="104" y="287">没有就跳过，不为回顾而回顾</text>
+          <text class="svg-badge code" x="338" y="252" text-anchor="end">CODE</text>
+        </g>
+
+        <!-- review -->
+        <g>
+          <rect class="svg-box interrupt" x="90" y="324" width="260" height="58" rx="10"/>
+          <text class="node-name" x="104" y="343">review</text>
+          <text class="svg-desc" x="104" y="360">interrupt 2 题 · 可提问</text>
+          <text class="svg-desc" x="104" y="373">只收答案；不判分、不写库</text>
+          <text class="svg-badge interrupt" x="338" y="338" text-anchor="end">INTERRUPT</text>
+        </g>
+
+        <!-- review_grade -->
+        <g>
+          <rect class="svg-box llm" x="90" y="410" width="260" height="58" rx="10"/>
+          <text class="node-name" x="104" y="429">review_grade</text>
+          <text class="svg-desc" x="104" y="446">grade_item(source=2) · 可 LLM judge</text>
+          <text class="svg-desc" x="104" y="459">写 answer(source=2) · 不计 mastery</text>
+          <text class="svg-badge llm" x="338" y="424" text-anchor="end">GRADE</text>
+        </g>
+
+        <!-- explain_kp -->
+        <g>
+          <rect class="svg-box agent" x="90" y="496" width="260" height="58" rx="10"/>
+          <text class="node-name" x="104" y="515">explain_kp</text>
+          <text class="svg-desc" x="104" y="532">有界 agent · lookup_formula</text>
+          <text class="svg-desc" x="104" y="545">只讲当前 KP · 可提问</text>
+          <text class="svg-badge agent" x="338" y="510" text-anchor="end">AGENT</text>
+        </g>
+
+        <!-- worked_example -->
+        <g>
+          <rect class="svg-box interrupt" x="90" y="582" width="260" height="58" rx="10"/>
+          <text class="node-name" x="104" y="601">worked_example</text>
+          <text class="svg-desc" x="104" y="618">提交 / 跳过 / 提问</text>
+          <text class="svg-desc" x="104" y="631">解答先藏 · 不计 mastery</text>
+          <text class="svg-badge interrupt" x="338" y="596" text-anchor="end">INTERRUPT</text>
+        </g>
+
+        <!-- example_grade -->
+        <g>
+          <rect class="svg-box llm" x="90" y="668" width="260" height="58" rx="10"/>
+          <text class="node-name" x="104" y="687">example_grade</text>
+          <text class="svg-desc" x="104" y="704">grade_item(source=example)</text>
+          <text class="svg-desc" x="104" y="717">只算结果 · 不写 answer</text>
+          <text class="svg-badge llm" x="338" y="682" text-anchor="end">GRADE</text>
+        </g>
+
+        <!-- example_solution -->
+        <g>
+          <rect class="svg-box" x="90" y="754" width="260" height="58" rx="10"/>
+          <text class="node-name" x="104" y="773">example_solution</text>
+          <text class="svg-desc" x="104" y="790">展示解答 / 对照讲解</text>
+          <text class="svg-desc" x="104" y="803">提交 / 跳过后才进入</text>
+          <text class="svg-badge code" x="338" y="768" text-anchor="end">SOLUTION</text>
+        </g>
+
+        <!-- practice -->
+        <g>
+          <rect class="svg-box interrupt" x="90" y="840" width="260" height="58" rx="10"/>
+          <text class="node-name" x="104" y="859">practice</text>
+          <text class="svg-desc" x="104" y="876">interrupt · submit / question / hint</text>
+          <text class="svg-desc" x="104" y="889">作答前不写 answer · 复用当前题</text>
+          <text class="svg-badge interrupt" x="338" y="854" text-anchor="end">INTERRUPT</text>
+        </g>
+
+        <!-- grade -->
+        <g>
+          <rect class="svg-box llm" x="90" y="926" width="260" height="58" rx="10"/>
+          <text class="node-name" x="104" y="945">grade</text>
+          <text class="svg-desc" x="104" y="962">规则判分 + LLM judge</text>
+          <text class="svg-desc" x="104" y="975">写 answer · 首次作答计 evidence</text>
+          <text class="svg-badge llm" x="338" y="940" text-anchor="end">LLM JUDGE</text>
+        </g>
+
+        <!-- student_turn -->
+        <g>
+          <rect class="svg-box interrupt" x="90" y="1012" width="260" height="58" rx="10"/>
+          <text class="node-name" x="104" y="1031">student_turn</text>
+          <text class="svg-desc" x="104" y="1048">feedback 后 · continue / question / retry</text>
+          <text class="svg-desc" x="104" y="1061">5 个入口共用 · return_to / turn_kind</text>
+          <text class="svg-badge interrupt" x="338" y="1026" text-anchor="end">INTERRUPT</text>
+        </g>
+
+        <!-- decide -->
+        <g>
+          <rect class="svg-box decision" x="90" y="1098" width="260" height="78" rx="10"/>
+          <text class="node-name" x="104" y="1117">decide</text>
+          <text class="svg-desc strong" x="104" y="1135">纯代码：time_check → 掌握度 / 证据</text>
+          <text class="svg-desc" x="104" y="1150">四出口：next_q · re-explain</text>
+          <text class="svg-desc" x="104" y="1163">next_kp · summary；不看文本</text>
+          <text class="svg-badge code" x="338" y="1112" text-anchor="end">CODE</text>
+        </g>
+
+        <!-- finish_kp -->
+        <g>
+          <rect class="svg-box" x="90" y="1204" width="260" height="58" rx="10"/>
+          <text class="node-name" x="104" y="1223">finish_kp</text>
+          <text class="svg-desc" x="104" y="1240">passed / abandoned · 写记忆</text>
+          <text class="svg-desc" x="104" y="1253">strategy_effect / misconception</text>
+          <text class="svg-badge code" x="338" y="1218" text-anchor="end">CODE</text>
+        </g>
+
+        <!-- next_kp -->
+        <g>
+          <rect class="svg-box" x="90" y="1290" width="260" height="58" rx="10"/>
+          <text class="node-name" x="104" y="1309">next_kp</text>
+          <text class="svg-desc" x="104" y="1326">找下一个 pending KP</text>
+          <text class="svg-desc" x="104" y="1339">有 → prepare；没有 → summary</text>
+          <text class="svg-badge code" x="338" y="1304" text-anchor="end">CODE</text>
+        </g>
+
+        <!-- summary -->
+        <g>
+          <rect class="svg-box" x="90" y="1376" width="260" height="58" rx="10"/>
+          <text class="node-name" x="104" y="1395">summary</text>
+          <text class="svg-desc" x="104" y="1412">本节结束 · 写 lesson_summary</text>
+          <text class="svg-desc" x="104" y="1425">不是章节结束；章节状态读视图</text>
+          <text class="svg-badge code" x="338" y="1390" text-anchor="end">CODE</text>
+        </g>
+
+        <!-- END -->
+        <g>
+          <rect class="svg-box terminal" x="175" y="1462" width="90" height="30" rx="15"/>
+          <text class="node-name" x="220" y="1481" text-anchor="middle">END</text>
+        </g>
+      </svg>
+    </div>
+    <figcaption>纵向主线是一节课的真实推进。<code>review</code> / <code>worked_example</code> 只负责 <code>interrupt</code> 收输入；<code>review_grade</code> / <code>example_grade</code> 是独立判分节点，分别写 <code>answer(source=2)</code> 和只算结果。绿色回边是三个循环：同 KP 下一题、换策略重讲、进入下一 KP。红色虚线是唯一的正常提前结束路径：<code>time_check()</code> 到点后进 <code>summary</code>。复习和例题的作答不计入 mastery（掌握度）；<code>summary</code> 只结束本节，下一节从同一 thread（会话线程）重入 <code>START</code>。</figcaption>
+  </figure>
+
+  <figure class="figure">
+    <div class="figure-head">
+      <p class="figure-title">图 2 · 5 个提问入口，共用 1 个 student_turn</p>
+      <p class="figure-meta">question / answer / return_to</p>
+    </div>
+    <p class="scroll-hint">图较宽，左右滑动查看完整追问回路。</p>
+    <div class="svg-wrap side">
+      <svg viewBox="0 0 720 350" role="img" aria-label="学生提问路由：review、explain_kp、worked_example、practice、grade 的 question 事件进入同一个 student_turn，再由 followup_agent 回答，按 return_to 回到原节点。">
+        <defs>
+          <marker id="arrow2" viewBox="0 0 8 8" refX="7.4" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto">
+            <path d="M0,0 L8,4 L0,8 z" fill="var(--line-strong)"/>
+          </marker>
+          <marker id="arrow2-interrupt" viewBox="0 0 8 8" refX="7.4" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto">
+            <path d="M0,0 L8,4 L0,8 z" fill="var(--interrupt)"/>
+          </marker>
+          <marker id="arrow2-loop" viewBox="0 0 8 8" refX="7.4" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto">
+            <path d="M0,0 L8,4 L0,8 z" fill="var(--loop)"/>
+          </marker>
+        </defs>
+
+        <text class="svg-label" x="20" y="22">question 来源 · 任何交互节点</text>
+
+        <!-- source boxes -->
+        <g>
+          <rect class="svg-box" x="20" y="40" width="170" height="38" rx="8"/>
+          <text class="node-name" x="32" y="64">review</text>
+          <text class="svg-badge" x="180" y="53" text-anchor="end">INTERRUPT</text>
+        </g>
+        <g>
+          <rect class="svg-box agent" x="20" y="88" width="170" height="38" rx="8"/>
+          <text class="node-name" x="32" y="112">explain_kp</text>
+          <text class="svg-badge agent" x="180" y="101" text-anchor="end">AGENT</text>
+        </g>
+        <g>
+          <rect class="svg-box interrupt" x="20" y="136" width="170" height="38" rx="8"/>
+          <text class="node-name" x="32" y="160">worked_example</text>
+          <text class="svg-badge interrupt" x="180" y="149" text-anchor="end">INTERRUPT</text>
+        </g>
+        <g>
+          <rect class="svg-box interrupt" x="20" y="184" width="170" height="38" rx="8"/>
+          <text class="node-name" x="32" y="208">practice</text>
+          <text class="svg-badge interrupt" x="180" y="197" text-anchor="end">INTERRUPT</text>
+        </g>
+        <g>
+          <rect class="svg-box llm" x="20" y="232" width="170" height="38" rx="8"/>
+          <text class="node-name" x="32" y="256">grade</text>
+          <text class="svg-badge llm" x="180" y="245" text-anchor="end">feedback</text>
+        </g>
+
+        <!-- bracket -->
+        <path class="svg-edge question" d="M190 59 H220 M190 107 H220 M190 155 H220 M190 203 H220 M190 251 H220 M220 59 V251"/>
+        <path class="svg-edge question" d="M220 157 H280" marker-end="url(#arrow2-interrupt)"/>
+        <text class="svg-label interrupt" x="224" y="116">event.type = question</text>
+
+        <!-- student_turn -->
+        <g>
+          <rect class="svg-box interrupt" x="280" y="125" width="170" height="64" rx="10"/>
+          <text class="node-name" x="294" y="145">student_turn</text>
+          <text class="svg-desc" x="294" y="162">同一节点 · 5 个入口</text>
+          <text class="svg-desc" x="294" y="176">按 type 分流 · 不改 answer</text>
+          <text class="svg-badge interrupt" x="438" y="139" text-anchor="end">ROUTER</text>
+        </g>
+
+        <!-- followup_agent -->
+        <g>
+          <rect class="svg-box agent" x="530" y="125" width="170" height="64" rx="10"/>
+          <text class="node-name" x="544" y="145">followup_agent</text>
+          <text class="svg-desc" x="544" y="162">有界 agent · 只读工具</text>
+          <text class="svg-desc" x="544" y="176">作答前不给答案 / 解法</text>
+          <text class="svg-badge agent" x="688" y="139" text-anchor="end">AGENT</text>
+        </g>
+
+        <path class="svg-edge" d="M450 149 H530" marker-end="url(#arrow2)"/>
+        <text class="svg-label" x="458" y="142">question</text>
+
+        <path class="svg-edge" d="M530 167 H450" marker-end="url(#arrow2)"/>
+        <text class="svg-label" x="458" y="184">answer</text>
+
+        <!-- return_to -->
+        <g>
+          <rect class="svg-box memory" x="280" y="280" width="170" height="48" rx="10"/>
+          <text class="node-name" x="294" y="300">return_to</text>
+          <text class="svg-desc" x="294" y="317">continue 后回 return_to</text>
+        </g>
+        <path class="svg-edge" d="M340 189 V280" marker-end="url(#arrow2)"/>
+        <text class="svg-label" x="348" y="240">continue</text>
+
+        <!-- retry -->
+        <g>
+          <rect class="svg-box memory" x="530" y="280" width="170" height="48" rx="10"/>
+          <text class="node-name" x="544" y="300">retry</text>
+          <text class="svg-desc" x="544" y="317">回 practice · 同一题</text>
+        </g>
+        <path class="svg-edge loop" d="M410 189 L615 280" marker-end="url(#arrow2-loop)"/>
+        <text class="svg-label loop" x="505" y="248">retry</text>
+      </svg>
+    </div>
+    <figcaption><code>student_turn</code> 是共享追问闸门，不是每个阶段各建一个 <code>wait_*</code> 节点。它只读 <code>event.type</code>：<code>question</code> 进 <code>followup_agent</code>，<code>continue</code> 按 <code>return_to</code> 回原阶段；feedback 后的 <code>return_to</code> 是 <code>decide</code>，<code>retry</code> 回 <code>practice</code> 复用同一道题。复习作答前的提问回 <code>review</code>，不是 <code>review_grade</code>；<code>review_grade</code> 只在 <code>submit</code> 后运行。作答前 <code>turn_kind=before_answer</code>，提示词里不能出现解答；feedback 之后才允许讲错因。追问不设次数上限，由 40 分钟和成本兜底。</figcaption>
+    <div class="entry-row" aria-label="student_turn 的五个进入点">
+      <span class="entry-label">进入点</span>
+      <span class="entry-chip">review 作答中</span>
+      <span class="entry-chip">explain_kp 后</span>
+      <span class="entry-chip">worked_example 后</span>
+      <span class="entry-chip">practice 中</span>
+      <span class="entry-chip">feedback 后</span>
+      <span class="entry-arrow">→</span>
+      <span class="entry-chip accent">同一个 student_turn</span>
+    </div>
+  </figure>
+
+  <section class="section" aria-labelledby="loops">
+    <div class="section-head">
+      <h2 id="loops">三个循环，三种退出</h2>
+      <p class="section-note">所有回边都回到 <code>prepare</code> 或 <code>practice</code>，不绕过主路径。</p>
+    </div>
+    <div class="grid-3">
+      <article class="card">
+        <h3>同 KP 练习</h3>
+        <p>答错或还有题时，换下一道，不重新讲解。</p>
+        <span class="path">practice → grade<br>→ student_turn → decide<br>→ practice</span>
+      </article>
+      <article class="card">
+        <h3>换策略重讲</h3>
+        <p>证据不够时换一个讲法，<code>cycle + 1</code>，仍然只讲当前 KP。</p>
+        <span class="path">decide → prepare<br>(strategy+1, cycle+1)<br>→ explain_kp</span>
+      </article>
+      <article class="card">
+        <h3>进入下一 KP</h3>
+        <p>达标、无题 KP 或放弃后，先收口当前 KP，再找下一个。</p>
+        <span class="path">decide → finish_kp<br>→ next_kp → prepare<br>→ explain_kp</span>
+      </article>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="decide">
+    <div class="section-head">
+      <h2 id="decide">decide 的判定顺序</h2>
+      <p class="section-note">纯代码，不调用 LLM；<code>partial</code> 按错处理，只有首次作答算证据。</p>
+    </div>
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>优先级</th>
+            <th>条件</th>
+            <th>下一步</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>1</td>
+            <td><code>remaining_s &lt;= 0</code></td>
+            <td><code>summary</code> → END</td>
+          </tr>
+          <tr>
+            <td>2</td>
+            <td><code>assessment_mode == explanation_only</code></td>
+            <td><code>finish_kp(passed)</code> → <code>next_kp</code></td>
+          </tr>
+          <tr>
+            <td>3</td>
+            <td><code>verdict == needs_judge</code></td>
+            <td>最多重试 1 次；不计 evidence；不 abandon</td>
+          </tr>
+          <tr>
+            <td>4</td>
+            <td><code>correct</code> 且 <code>level ≥ threshold</code>、<code>evidence ≥ min</code></td>
+            <td><code>finish_kp</code> → <code>next_kp</code></td>
+          </tr>
+          <tr>
+            <td>5</td>
+            <td><code>incorrect / partial</code> 且还有题、<code>attempts &lt; MAX</code></td>
+            <td><code>practice</code> 下一题</td>
+          </tr>
+          <tr>
+            <td>6</td>
+            <td><code>replans &lt; MAX_REPLANS</code></td>
+            <td><code>prepare(strategy+1)</code> → <code>explain_kp</code></td>
+          </tr>
+          <tr>
+            <td>7</td>
+            <td>以上都不成立</td>
+            <td><code>finish_kp(abandoned)</code> → <code>next_kp</code></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="inventory">
+    <div class="section-head">
+      <h2 id="inventory">节点分类与边界</h2>
+      <p class="section-note">只有两个 agent；其余是代码、interrupt 或单次 LLM 调用。</p>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <h3>节点清单</h3>
+        <p><strong>代码：</strong><code>begin</code>, <code>prepare</code>, <code>review_prev</code>, <code>example_solution</code>, <code>decide</code>, <code>finish_kp</code>, <code>next_kp</code><br>
+        <strong>agent：</strong><code>explain_kp</code>, <code>followup_agent</code><br>
+        <strong>interrupt：</strong><code>review</code>, <code>worked_example</code>, <code>practice</code>, <code>student_turn</code><br>
+        <strong>判分：</strong><code>review_grade</code>, <code>example_grade</code>, <code>grade</code>；都调 <code>grade_item()</code><br>
+        <strong>单次 LLM：</strong>short_text 的 judge；<code>summary</code> 可选总结<br>
+        <strong>函数：</strong><code>time_check()</code>，不是节点<br>
+        <strong>不是节点：</strong><code>hint</code> 是 UI 事件；<code>wait_*</code> 不建，<code>interrupt</code> 放在交互节点内部。</p>
+      </div>
+      <div class="card">
+        <h3>时间与记忆</h3>
+        <p><code>begin</code> 只读或恢复 active 课次，扣课时在 API 的 begin-lesson 事务里，不在图里。<br><br>
+        <code>prepare</code> 读 <code>memory_pack</code>（当前 KP + 最近 1–2 条 <code>lesson_summary</code> + confirmed 偏好）。<br><br>
+        <code>finish_kp</code> 写 <code>strategy_effect</code> / <code>misconception</code>；<code>summary</code> 写 <code>lesson_summary</code>；不每轮写。</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="grading">
+    <div class="section-head">
+      <h2 id="grading">判分路径：三个薄节点，共享一个函数</h2>
+      <p class="section-note"><code>review</code> / <code>worked_example</code> 只收输入；判分节点负责写库与 mastery 边界。</p>
+    </div>
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>判分节点</th>
+            <th>判分方式</th>
+            <th>写 DB</th>
+            <th>影响 mastery</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>review_grade</td>
+            <td><code>grade_item(source=2)</code>，反馈用模板</td>
+            <td><code>answer(source=2)</code>；不写 <code>kp_progress</code></td>
+            <td>否</td>
+          </tr>
+          <tr>
+            <td>example_grade</td>
+            <td><code>grade_item(source=example)</code>，用于调整解答</td>
+            <td>不写 <code>answer</code> / <code>kp_progress</code></td>
+            <td>否</td>
+          </tr>
+          <tr>
+            <td>grade</td>
+            <td><code>grade_item(source=practice)</code> + <code>commit_step()</code></td>
+            <td><code>answer</code> + <code>kp_progress</code> + <code>event</code></td>
+            <td>是，仅首次作答计 evidence</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="section-note grading-note">共享的是 <code>grade_item()</code> 这个纯函数：输入 item、submission、source，输出 verdict/score/detail。图节点负责“写不写库、走哪条边”；领域函数只负责“对不对”。当前主图已经按拆出版画：<code>review</code> / <code>worked_example</code> 只做 <code>interrupt</code>，判分交给 <code>review_grade</code> / <code>example_grade</code>。</p>
+    <div class="grid-2 compare">
+      <article class="card">
+        <h3>合并版（少节点）</h3>
+        <p>交互和判分在同一个节点里，节点少，但 <code>interrupt</code> 恢复时会连同判分一起重跑。</p>
+        <span class="path">review（interrupt + grade）<br>→ explain_kp<br><br>worked_example（interrupt + grade）<br>→ practice<br><br>practice（interrupt）→ grade<br>→ student_turn → decide</span>
+      </article>
+      <article class="card">
+        <h3>拆出版（当前主图，推荐）</h3>
+        <p><code>interrupt</code> 节点只收输入；判分节点只算结果，可独立重试、独立测试。</p>
+        <span class="path">review（interrupt）<br>→ review_grade → explain_kp<br><br>worked_example（interrupt）<br>→ example_grade<br>→ example_solution → practice<br><br>practice（interrupt）→ grade<br>→ student_turn → decide</span>
+      </article>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="guards">
+    <aside class="callout">
+      <p class="callout-title" id="guards">四个必须守住的边界</p>
+      <ol>
+        <li><strong>不建重复的 wait 节点。</strong>同一个 <code>student_turn</code> 处理所有 <code>question</code>；节点名唯一，LangGraph 不会接受两个 <code>wait_feedback</code>。</li>
+        <li><strong>主循环必须闭合。</strong><code>decide</code> 要有 <code>finish_kp → next_kp → prepare</code>，也要有 <code>time_check()</code> 到 <code>summary</code> 的出口，否则讲完一个 KP 就卡住。</li>
+        <li><strong>追问必须能回来。</strong>用 <code>return_to</code> 记录原节点，用 <code>turn_kind</code> 区分作答前和 feedback 后；<code>followup_agent</code> 不改 verdict 或 mastery。</li>
+        <li><strong>interrupt 前只做幂等读。</strong>LangGraph 恢复时会从节点开头重跑：不要提前写 DB、扣课时或推进 <code>step_index</code>；<code>practice</code> 用 <code>current_item_version_id</code> 复用同一道题。</li>
+      </ol>
+    </aside>
+  </section>
+
+  <p class="footer">M1a 版本：单学科、单章节、真实 LLM、可恢复 interrupt。M2 再把 <code>explain_kp</code> 扩成完整 <code>explain_agent</code>，并加入 <code>LessonPlan</code> / <code>dispatch</code> 与内容审题流水线；教学主图的阶段顺序不变。</p>
+</main>

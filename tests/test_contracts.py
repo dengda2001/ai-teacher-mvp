@@ -17,6 +17,8 @@ class ContractsTest(unittest.TestCase):
             "strategy", "cycle", "attempts", "replans", "current_item_id",
             "context_pack", "memory_pack", "student_state", "messages",
             "turn_kind", "followup_count", "return_to", "last_verdict",
+            "review_items", "review_submission", "review_results",
+            "example_submission", "example_result", "example_skipped",
             "time_budget_s", "ends_at_ms", "remaining_s",
             "pending_commit_id", "state_version", "chapter_complete",
         ):
@@ -75,10 +77,10 @@ class ContractsTest(unittest.TestCase):
 
     def test_node_signatures_exist(self):
         for name in (
-            "begin", "prepare", "review_prev", "review_check", "review_feedback",
-            "explain_kp", "worked_example", "practice", "grade", "student_turn",
-            "followup_agent", "decide", "finish_kp", "next_kp", "summary",
-            "time_check",
+            "begin", "prepare", "review_prev", "review", "review_grade",
+            "explain_kp", "worked_example", "example_grade", "example_solution",
+            "practice", "grade", "student_turn", "followup_agent", "decide",
+            "finish_kp", "next_kp", "summary", "time_check",
         ):
             self.assertTrue(callable(getattr(nodes, name)), name)
 

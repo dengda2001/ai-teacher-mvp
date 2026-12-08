@@ -19,7 +19,7 @@
 ### dd 写（graph 核心）
 
 - `runtime/teaching/graph.py`：节点、边、条件路由。
-- `runtime/teaching/nodes/*`：`begin/prepare/review/explain/worked_example/practice/grade/student_turn/decide/summary` 的核心逻辑。
+- `runtime/teaching/nodes/*`：`begin/prepare/review_prev/review/review_grade/explain_kp/worked_example/example_grade/example_solution/practice/grade/student_turn/decide/finish_kp/next_kp/summary` 的核心逻辑。
 - 状态转移、掌握度决策、追问返回、时间盒收尾。
 - graph 转移测试（Claude 提供 fixture 和测试表格）。
 - review Claude 的基础层代码（契约层，不逐行看 UI）。

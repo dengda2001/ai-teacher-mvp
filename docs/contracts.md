@@ -211,7 +211,7 @@ numeric 多字段 `answer_spec`：
 
 interrupt payload 带 `fields: [{key,label,unit,kind}]`；提交 `{"R":"4.0","P":"36","W":"8640"}`。
 
-**学生提问**：在 `explain` / `worked_example` / `practice` / `feedback` 后都允许 `question` 事件，**先不设次数上限**；由 40 分钟时间预算和成本上限兜底。作答前的追问不能给答案/完整解法；feedback 后的追问可以讲错因，但不能改 verdict/mastery。
+**学生提问**：在 `review` / `explain` / `worked_example` / `practice` / `feedback` 后都允许 `question` 事件，**先不设次数上限**；由 40 分钟时间预算和成本上限兜底。作答前的追问不能给答案/完整解法；feedback 后的追问可以讲错因，但不能改 verdict/mastery。`return_to` 不指向 `review_grade` / `example_grade` / `grade` 这类判分节点。
 
 ### `answer_spec` JSON 示例
 

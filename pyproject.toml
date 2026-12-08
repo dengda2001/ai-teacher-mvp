@@ -3,6 +3,9 @@ name = "ai-teacher-mvp"
 version = "0.1.0"
 description = "Single-chapter teaching agent: outline-driven loop, external student state, evals"
 requires-python = ">=3.10"
+dependencies = [
+    "langgraph>=1.2.25",
+]
 
 [tool.setuptools.packages.find]
 include = ["agent*", "domain*", "runtime*"]

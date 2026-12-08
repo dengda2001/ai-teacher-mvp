@@ -50,12 +50,27 @@
 - **验收**：无上节跳过；有上节 2 题；复习作答不写 mastery。
 - **提示**：先找最近一条 lesson_summary；从它的 weak KPs 里选题；没有就跳过，不要为了回顾而回顾。
 
-### `review_check` / `review_feedback`
+### `review`
 
-- **review_check**：`interrupt`（中断/等输入）出 2 题；`answer.source=2`；可给 hint；**不计 mastery**。
-- **review_feedback**：显示对错；如果明显薄弱，做 1 句简短补讲；然后进入 `explain_kp`。
-- **不变量**：复习不阻塞本节；不写 `mastery`；不写 memory。
-- **验收**：答错也能进入本节；复习记录 `source=2`。
+- **目的**：`interrupt` 出 2 道复习题，只收学生答案；不判分、不写库。
+- **输入**：`review_items`、item、`answer_spec`、本次作答。
+- **输出**：复习提交（`review_submission`），下一节点 `review_grade`。
+- **DB**：只读；写 event；**不写 answer/mastery**。
+- **不变量**：最多 2 题；5 分钟；复习不阻塞本节。
+- **失败**：学生提问 → `student_turn`，`return_to="review"`；超时 → 跳过；不要卡住本节。
+- **不要做**：不要在 `review` 里判分；不要把 `return_to` 指向 `review_grade`（还没提交）。
+- **验收**：答错也能进入本节；resume 后能拿到 2 题答案；`review` 本身不产生 mastery。
+
+### `review_grade`
+
+- **目的**：对复习提交调用 `grade_item(source=2)`，写 `answer(source=2)`，生成简短反馈；不计 mastery。
+- **输入**：`review_items`、`review_submission`。
+- **输出**：`review_results`、`last_verdict`；反馈文本。
+- **DB**：写 `answer(source=2)`；写 event；**不写 `kp_progress`/mastery/memory**。
+- **不变量**：`source=2`；反馈用模板或单次 LLM，不用 agent；答错不阻塞本节。
+- **失败**：判分异常 → `needs_judge`/跳过反馈；不要卡住。
+- **不要做**：不是交互节点，不接收 `question`；只在 `review` 收到 `submit` 后运行，不能作为 `return_to`。
+- **验收**：`answer(source=2)` 幂等；mastery 不变；反馈能显示。
 
 ### `explain_kp`
 
@@ -71,13 +86,32 @@
 
 ### `worked_example`
 
-- **目的**：讲完给 1 道例题；学生可以先想、提交、或看解答。
+- **目的**：`interrupt` 出 1 道例题；学生可以提交、跳过或提问；解答在提交/跳过后才显示。
 - **输入**：当前 KP 的 example item、context、memory。
-- **输出**：例题 action；提交/跳过后才放 solution；**不计 mastery**。
-- **DB**：只读；写 event；不写 `answer`/`mastery`。
+- **输出**：例题提交或 skip；下一节点 `example_grade` 或 `example_solution`。
+- **DB**：只读；写 event；**不写 `answer`/`mastery`**。
 - **不变量**：解答在提交/跳过前不可见；例题不计分。
-- **失败**：没有例题 → 直接 `practice`。
-- **验收**：解答隐藏；不计 mastery；可跳过。
+- **失败**：没有例题 → 直接 `practice`；学生提问 → `student_turn`。
+- **验收**：解答隐藏；`skip` 直接进 `example_solution`；不写 mastery。
+
+### `example_grade`
+
+- **目的**：对例题提交调用 `grade_item(source=example)`，只算结果，用于调整解答讲解；不写库。
+- **输入**：example item、`example_submission`。
+- **输出**：`example_result`；下一节点 `example_solution`。
+- **DB**：不写 `answer`/`kp_progress`；可写 event。
+- **不变量**：不计 mastery；不是 agent；文本题可用单次 judge。
+- **失败**：判分异常 → 仍然进 `example_solution`，不要卡住。
+- **验收**：结果只影响讲解，不产生 evidence。
+
+### `example_solution`
+
+- **目的**：展示例题解答/对照讲解；不计 mastery。
+- **输入**：example item、`example_result`、context。
+- **输出**：解答文本；下一节点 `practice`。
+- **DB**：只读；写 event；不写 answer/mastery。
+- **不变量**：提交/跳过后才进入；可以引用学生答案讲错因。
+- **验收**：解答可见；不改变 verdict/mastery。
 
 ### `practice` / `ask_check`
 
@@ -104,14 +138,14 @@
 
 ### `student_turn` / `followup_agent`
 
-- **目的**：学生随时提问；不设次数上限；作答前/feedback 后规则不同。
-- **输入**：question、context、memory、`turn_kind`。
+- **目的**：共享追问闸门；5 个入口（review 作答中 / explain_kp 后 / worked_example 后 / practice 中 / grade feedback 后）；不设次数上限。
+- **输入**：`event.type`、question、context、memory、`turn_kind`、`return_to`。
 - **输出**：回答文本；`return_to`；`followup_count` 增加。
 - **DB**：只读；写 trace；M2 可产出 candidate memory。
-- **不变量**：作答前不给答案/完整解法；feedback 后可讲错因；**不改 verdict/mastery**；时间/成本兜底。
-- **失败**：模型超时/超步 → 模板回答；然后回到原环节。
+- **不变量**：作答前不给答案/完整解法；feedback 后可讲错因；**不改 verdict/mastery**；`return_to` 不指向 `review_grade`/`example_grade`/`grade`；`retry` 复用 `current_item_version_id`。
+- **失败**：模型超时/超步 → 模板回答；然后回到 `return_to`。
 - **验收**：作答前不泄漏；feedback 后 grounded；不设硬上限；不改分数。
-- **提示**：先判断 `turn_kind`；before_answer 的 prompt 不含 solution；after_feedback 可带 feedback/错答；回答后回到 `return_to`。
+- **提示**：先判断 `turn_kind`；before_answer 的 prompt 不含 solution；after_feedback 可带反馈/错答；review 作答中的 `question` 回 `return_to="review"`；feedback 后回 `decide`。
 
 ### `decide`
 
@@ -158,14 +192,21 @@
 | 40 分钟到点 | summary，章节 in_progress |
 | resume active | 同一 `lesson_session` |
 | 作答前提问 | 不泄漏答案 |
+| review 作答中提问 | `return_to="review"`，不进入 `review_grade` |
+| review_grade | 写 `answer(source=2)`；mastery 不变 |
+| worked_example skip | 直接进 `example_solution`；不写 `answer` |
+| example_grade | 只算结果；不写 `answer`/`kp_progress` |
 | feedback 后追问 | verdict/mastery 不变 |
+| `return_to` | 不指向 `review_grade`/`example_grade`/`grade` |
 | 下节 prepare | 能读到上节 lesson_summary |
 
 ## 3. dd 的实现顺序
 
 1. 先读 `TeachingState` / protocols / 节点签名。
 2. 实现 `begin` + `prepare` + `decide` 的最小闭环，用 StubTeacher/规则 grader。
-3. 加 `explain` + `practice` + `grade`，跑 4 个转移测试。
-4. 加 `student_turn`/`followup_agent`、review、worked example。
-5. 加 memory 读/写、hint、time_check。
-6. 每完成一个节点，向 Claude 讲输入/输出/失败路径；Claude review，不代写。
+3. 加 `explain_kp` + `practice` + `grade`，跑 4 个转移测试。
+4. 加 `review` + `review_grade`：先测“作答中 `question` → `student_turn` → `return_to="review"`”，再测 `source=2` 不写 mastery。
+5. 加 `worked_example` + `example_grade` + `example_solution`：测解答在提交/跳过前不可见；`skip` 直接进 solution。
+6. 加 `student_turn`/`followup_agent`；测 5 个入口、`return_to` 不指向判分节点、`retry` 复用同一题。
+7. 加 memory 读/写、hint、time_check。
+8. 每完成一个节点，向 Claude 讲输入/输出/失败路径；Claude review，不代写。

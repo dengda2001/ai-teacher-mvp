@@ -10,8 +10,10 @@ from __future__ import annotations
 
 from typing import Any, TypedDict
 
+from langgraph.graph import MessagesState
 
-class TeachingState(TypedDict, total=False):
+
+class TeachingState(MessagesState, total=False):
     """教学图状态；所有字段可选，节点按需读写。"""
 
     # ---------------- 身份 / 会话 ----------------
@@ -40,10 +42,15 @@ class TeachingState(TypedDict, total=False):
     # ---------------- 学生回合 ----------------
     turn_kind: int                 # 0=before_answer,1=after_feedback
     followup_count: int            # 追问次数（指标用；先不设硬上限）
-    return_to: str | None          # 追问后回到哪个 phase
+    return_to: str | None          # 追问后回到哪个节点；不指向判分节点
     last_verdict: dict[str, Any] | None  # 最近一次 grade 结果
     last_feedback: str | None      # 最近一次 feedback 文本（不改 verdict）
     review_items: list[int]        # 上节回顾的 item_version_id 列表（最多 2）
+    review_submission: dict[str, Any] | None  # review 收到的 2 题答案
+    review_results: list[dict[str, Any]] | None  # review_grade 的 2 题判分结果
+    example_submission: dict[str, Any] | None  # worked_example 的提交；skip 时为空
+    example_result: dict[str, Any] | None  # example_grade 的自检结果；不写 DB
+    example_skipped: bool          # 例题是否跳过
     hint_level: int                # 当前提示等级；0=未使用
 
     # ---------------- 时间 ----------------
