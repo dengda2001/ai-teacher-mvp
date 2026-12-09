@@ -565,7 +565,7 @@
     <h1>教学主图</h1>
     <p class="dek">固定的 LangGraph（图编排框架）教学流程：代码控制教学阶段与路由，LLM（大语言模型）只在当前 KP（知识点）内讲解和答疑。学生可以随时提问，但答案只在提交后出现。</p>
     <div class="run-strip" aria-label="运行参数">
-      <span>thread（会话线程） <b>student_id:chapter_id</b></span>
+      <span>thread（会话线程） <b>student_id:chapter_id:lesson_session</b></span>
       <span>time budget（时间预算） <b>40:00</b></span>
       <span>scope（范围） <b>1 chapter / lesson</b></span>
       <span>checkpoint（检查点） <b>interrupt 可恢复</b></span>
@@ -620,7 +620,7 @@
         <path class="svg-edge" d="M220 1348 V1376" marker-end="url(#arrow)"/>
         <path class="svg-edge" d="M220 1434 V1462" marker-end="url(#arrow)"/>
 
-        <text class="svg-label" x="228" y="322">有上节 · 2 题</text>
+        <text class="svg-label" x="228" y="322">有上节 · 2 题（逐题）</text>
         <text class="svg-label" x="228" y="408">resume 答案</text>
         <text class="svg-label" x="228" y="494">source=2 · 不计 mastery</text>
         <text class="svg-label" x="228" y="580">continue</text>
@@ -641,6 +641,10 @@
         <!-- skip example grade -->
         <path class="svg-edge skip" d="M350 611 H470 V783 H350" marker-end="url(#arrow)"/>
         <text class="svg-label" x="478" y="688">skip → 解答</text>
+
+        <!-- review next item -->
+        <path class="svg-edge loop" d="M350 455 H560 V353 H350" marker-end="url(#arrow-loop)"/>
+        <text class="svg-label loop" x="568" y="390">还有题</text>
 
         <!-- loops -->
         <path class="svg-edge loop" d="M350 1137 H540 V869 H350" marker-end="url(#arrow-loop)"/>
@@ -708,7 +712,7 @@
         <g>
           <rect class="svg-box interrupt" x="90" y="324" width="260" height="58" rx="10"/>
           <text class="node-name" x="104" y="343">review</text>
-          <text class="svg-desc" x="104" y="360">interrupt 2 题 · 可提问</text>
+          <text class="svg-desc" x="104" y="360">interrupt 第 review_index 题 · 可提问</text>
           <text class="svg-desc" x="104" y="373">只收答案；不判分、不写库</text>
           <text class="svg-badge interrupt" x="338" y="338" text-anchor="end">INTERRUPT</text>
         </g>
@@ -718,7 +722,7 @@
           <rect class="svg-box llm" x="90" y="410" width="260" height="58" rx="10"/>
           <text class="node-name" x="104" y="429">review_grade</text>
           <text class="svg-desc" x="104" y="446">grade_item(source=2) · 可 LLM judge</text>
-          <text class="svg-desc" x="104" y="459">写 answer(source=2) · 不计 mastery</text>
+          <text class="svg-desc" x="104" y="459">写 answer(source=2) · index+1</text>
           <text class="svg-badge llm" x="338" y="424" text-anchor="end">GRADE</text>
         </g>
 
@@ -781,7 +785,7 @@
           <rect class="svg-box interrupt" x="90" y="1012" width="260" height="58" rx="10"/>
           <text class="node-name" x="104" y="1031">student_turn</text>
           <text class="svg-desc" x="104" y="1048">feedback 后 · continue / question / retry</text>
-          <text class="svg-desc" x="104" y="1061">5 个入口共用 · return_to / turn_kind</text>
+          <text class="svg-desc" x="104" y="1061">5 个入口 · last_node 静态表</text>
           <text class="svg-badge interrupt" x="338" y="1026" text-anchor="end">INTERRUPT</text>
         </g>
 
@@ -829,17 +833,17 @@
         </g>
       </svg>
     </div>
-    <figcaption>纵向主线是一节课的真实推进。<code>review</code> / <code>worked_example</code> 只负责 <code>interrupt</code> 收输入；<code>review_grade</code> / <code>example_grade</code> 是独立判分节点，分别写 <code>answer(source=2)</code> 和只算结果。绿色回边是三个循环：同 KP 下一题、换策略重讲、进入下一 KP。红色虚线是唯一的正常提前结束路径：<code>time_check()</code> 到点后进 <code>summary</code>。复习和例题的作答不计入 mastery（掌握度）；<code>summary</code> 只结束本节，下一节从同一 thread（会话线程）重入 <code>START</code>。</figcaption>
+    <figcaption>纵向主线是一节课的真实推进。<code>review</code> / <code>worked_example</code> 只负责 <code>interrupt</code> 收输入；<code>review_grade</code> / <code>example_grade</code> 是独立判分节点，分别写 <code>answer(source=2)</code> 和只算结果。绿色回边是三个循环：同 KP 下一题、换策略重讲、进入下一 KP；复习本身还有“下一题”回边。红色虚线是唯一的正常提前结束路径：<code>time_check()</code> 到点后进 <code>summary</code>。复习和例题的作答不计入 mastery（掌握度）；<code>summary</code> 只结束本节，下一节新 thread。</figcaption>
   </figure>
 
   <figure class="figure">
     <div class="figure-head">
       <p class="figure-title">图 2 · 5 个提问入口，共用 1 个 student_turn</p>
-      <p class="figure-meta">question / answer / return_to</p>
+      <p class="figure-meta">question / answer / last_node</p>
     </div>
     <p class="scroll-hint">图较宽，左右滑动查看完整追问回路。</p>
     <div class="svg-wrap side">
-      <svg viewBox="0 0 720 350" role="img" aria-label="学生提问路由：review、explain_kp、worked_example、practice、grade 的 question 事件进入同一个 student_turn，再由 followup_agent 回答，按 return_to 回到原节点。">
+      <svg viewBox="0 0 720 350" role="img" aria-label="学生提问路由：review、explain_kp、worked_example、practice、grade 的 question 事件进入同一个 student_turn，再由 followup_agent 回答；last_node 静态表决定回到哪个节点。">
         <defs>
           <marker id="arrow2" viewBox="0 0 8 8" refX="7.4" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto">
             <path d="M0,0 L8,4 L0,8 z" fill="var(--line-strong)"/>
@@ -910,11 +914,11 @@
         <path class="svg-edge" d="M530 167 H450" marker-end="url(#arrow2)"/>
         <text class="svg-label" x="458" y="184">answer</text>
 
-        <!-- return_to -->
+        <!-- last_node -->
         <g>
           <rect class="svg-box memory" x="280" y="280" width="170" height="48" rx="10"/>
-          <text class="node-name" x="294" y="300">return_to</text>
-          <text class="svg-desc" x="294" y="317">continue 后回 return_to</text>
+          <text class="node-name" x="294" y="300">last_node</text>
+          <text class="svg-desc" x="294" y="317">静态表决定落点</text>
         </g>
         <path class="svg-edge" d="M340 189 V280" marker-end="url(#arrow2)"/>
         <text class="svg-label" x="348" y="240">continue</text>
@@ -929,7 +933,7 @@
         <text class="svg-label loop" x="505" y="248">retry</text>
       </svg>
     </div>
-    <figcaption><code>student_turn</code> 是共享追问闸门，不是每个阶段各建一个 <code>wait_*</code> 节点。它只读 <code>event.type</code>：<code>question</code> 进 <code>followup_agent</code>，<code>continue</code> 按 <code>return_to</code> 回原阶段；feedback 后的 <code>return_to</code> 是 <code>decide</code>，<code>retry</code> 回 <code>practice</code> 复用同一道题。复习作答前的提问回 <code>review</code>，不是 <code>review_grade</code>；<code>review_grade</code> 只在 <code>submit</code> 后运行。作答前 <code>turn_kind=before_answer</code>，提示词里不能出现解答；feedback 之后才允许讲错因。追问不设次数上限，由 40 分钟和成本兜底。</figcaption>
+    <figcaption><code>student_turn</code> 是共享追问闸门，不是每个阶段各建一个 <code>wait_*</code> 节点。它只读 <code>event.type</code> 和 <code>last_node</code>：<code>question</code> 进 <code>followup_agent</code>，<code>continue</code> 按静态表去下一节点，<code>retry</code> 回 <code>practice</code> 复用同一道题。复习作答中的提问回 <code>review</code>，不是 <code>review_grade</code>；<code>review_grade</code> 只在 <code>submit</code> 后运行。可见性由 <code>last_node</code> 推导：<code>grade</code> 是 after_feedback，其余是 before_answer；作答前提示词不能出现解答。</figcaption>
     <div class="entry-row" aria-label="student_turn 的五个进入点">
       <span class="entry-label">进入点</span>
       <span class="entry-chip">review 作答中</span>
@@ -1003,12 +1007,12 @@
           </tr>
           <tr>
             <td>5</td>
-            <td><code>incorrect / partial</code> 且还有题、<code>attempts &lt; MAX</code></td>
+            <td><code>incorrect / partial</code> 且还有题、<code>answer_attempt &lt; MAX</code></td>
             <td><code>practice</code> 下一题</td>
           </tr>
           <tr>
             <td>6</td>
-            <td><code>replans &lt; MAX_REPLANS</code></td>
+            <td><code>cycle &lt; MAX_CYCLES</code></td>
             <td><code>prepare(strategy+1)</code> → <code>explain_kp</code></td>
           </tr>
           <tr>
@@ -1093,7 +1097,7 @@
       <article class="card">
         <h3>拆出版（当前主图，推荐）</h3>
         <p><code>interrupt</code> 节点只收输入；判分节点只算结果，可独立重试、独立测试。</p>
-        <span class="path">review（interrupt）<br>→ review_grade → explain_kp<br><br>worked_example（interrupt）<br>→ example_grade<br>→ example_solution → practice<br><br>practice（interrupt）→ grade<br>→ student_turn → decide</span>
+        <span class="path">review（interrupt）<br>→ review_grade<br>→ review（还有题）/ explain_kp<br><br>worked_example（interrupt）<br>→ example_grade<br>→ example_solution → practice<br><br>practice（interrupt）→ grade<br>→ student_turn → decide</span>
       </article>
     </div>
   </section>
@@ -1104,7 +1108,7 @@
       <ol>
         <li><strong>不建重复的 wait 节点。</strong>同一个 <code>student_turn</code> 处理所有 <code>question</code>；节点名唯一，LangGraph 不会接受两个 <code>wait_feedback</code>。</li>
         <li><strong>主循环必须闭合。</strong><code>decide</code> 要有 <code>finish_kp → next_kp → prepare</code>，也要有 <code>time_check()</code> 到 <code>summary</code> 的出口，否则讲完一个 KP 就卡住。</li>
-        <li><strong>追问必须能回来。</strong>用 <code>return_to</code> 记录原节点，用 <code>turn_kind</code> 区分作答前和 feedback 后；<code>followup_agent</code> 不改 verdict 或 mastery。</li>
+        <li><strong>追问必须能回来。</strong>用 <code>last_node</code> 记录入口，静态表决定 question/continue/retry 落点；可见性由 <code>last_node</code> 推导；<code>followup_agent</code> 不改 verdict 或 mastery。</li>
         <li><strong>interrupt 前只做幂等读。</strong>LangGraph 恢复时会从节点开头重跑：不要提前写 DB、扣课时或推进 <code>step_index</code>；<code>practice</code> 用 <code>current_item_version_id</code> 复用同一道题。</li>
       </ol>
     </aside>

@@ -15,7 +15,7 @@
 - **threshold/min_evidence 按 KP 可用题量**：`n=0` explanation_only；`n=1` 0.667/1；`n=2` 0.75/2；`n>=3` 0.8/3；加可达性测试。
 - **M1a 输入**：numeric 多字段 + short_text；mc/symbolic/visual/multi_part M2。
 - **M1a 加有界 tool 切片**：`lookup_formula` + `max_steps=2` + 工具选择 eval；不改变主图节点。
-- **END 语义**：`summary` = 本节结束；下一节同 thread 重入 START；W2 做 1h spike；不行改 per-lesson thread。
+- **END 语义（2026-12-09 更新）**：`summary` = 本节结束；每节课一个 thread（`student_id:chapter_id:lesson_session_id`），下一节新 thread，从 `kp_progress`/`answer`/`student_memory` 恢复；不再需要同 thread 重入的 W2 spike。
 - **扣费移出图**：API begin-lesson 事务扣课时；graph `begin` 只读/恢复；`ux_credit_txn_lesson`。
 
 ## 0.2 完整教学流程（2026-12-08）
@@ -27,8 +27,9 @@ START
  → begin
  → prepare（memory 读 + context pack）
  → review_prev（有上节才做；选 2 题）
-     → review（interrupt 收 2 题答案；不判分、不写库）
-     → review_grade（grade_item(source=2) → feedback；不计 mastery）
+     → review（interrupt 第 review_index 题；只收答案）
+     → review_grade（判当前题，source=2，反馈）
+     → 还有题？→ review；否则 → explain_kp
  → explain_kp（慢讲当前 KP；分段/流式；可点 hint）
  → worked_example（interrupt：提交/跳过/提问；解答先藏）
      → example_grade（grade_item(source=example)；不写 DB）
@@ -43,8 +44,9 @@ START
 ```
 
 - **判分拆成薄节点**：`review_grade` / `example_grade` / `grade` 共享 `grade_item()`；`review` / `worked_example` 只做 `interrupt` 收输入，不在 resume 前写库。
-- **review 的追问回 review**：学生在复习作答前提问 → `student_turn` → `return_to="review"`，继续等同一组题；`review_grade` 只在 `submit` 之后运行，不能作为 `return_to`。`review_grade` 反馈后若要提问，应在它后面加 `student_turn`，`return_to="explain_kp"`。
-- 学生随时提问：`student_turn` interrupt 在 review/explain/example/practice/feedback 后；`question` → `followup_agent` → return_to；**先不设次数上限**，由 40 分钟时间/成本兜底。
+- **复习一题一题出**：`review` 只问 `review_items[review_index]`；答完 `review_grade` 判当前题 → 下一题或 `explain_kp`；`review_done` 在两题问完/超时后才 True。
+- **review 的追问回 review**：`question` → `student_turn`，`last_node="review"`；回答完回 `review`，继续当前 `review_index`，不推进、不进入 `review_grade`。
+- 学生随时提问：`student_turn` 是共享闸门；`last_node` 记录入口，代码静态表决定 question/continue/retry 落点；**先不设次数上限**，由 40 分钟时间/成本兜底。
 - 作答前不泄漏答案/解法；feedback 后可讲错因；follow-up 不改 verdict/mastery。
 - hint 按钮：预生成 hint ladder；UI 取下一级，不推进图、不判分。
 - 40 分钟现实覆盖 3–5 KP；summary=本节结束，章节可能 `in_progress`。
@@ -99,55 +101,52 @@ START
 ## 3. State schema
 
 ```python
-class TeachingState(TypedDict):
-    # 身份/会话
+class TeachingState(MessagesState, total=False):
+    # 身份 / 会话锚点（ID 类不再展开）
     tenant_id: int
     student_id: int
     chapter_id: int
     kp_id: int | None
-    lesson_session_id: int
+    lesson_session_id: int          # thread_id = student:chapter:lesson_session
+    current_item_version_id: int | None
 
-    # 执行态
-    phase: int                     # 0=start,1=explain,2=check,3=grade,4=summary
-    lesson_plan: LessonPlan | None
-    step_index: int
-    strategy: int
-    cycle: int
-    attempts: int
-    replans: int
-    current_item_id: int | None
+    # 讲解 / 重讲控制
+    strategy: int                   # M1a: 0=default,1=worked_example,4=step_by_step
+    cycle: int                      # 当前 KP 重讲周期；0=首轮
+    answer_attempt: int             # 当前题第几次作答；默认 1，retry +1
 
-    # 上下文/记忆
-    context_pack: dict
-    student_state: dict
-    memory_pack: dict              # 当前 KP + 最近 lesson_summary + confirmed 偏好
-    messages: list                 # 只保留本节最近几轮 + 摘要
+    # 复习（一题一题出）
+    review_done: bool               # 两题问完/超时后才 True
+    review_items: list[int]         # 预选 2 个 review item_version_id
+    review_index: int               # 当前第几题：0/1
+    review_deadline_ms: int         # 复习 5 分钟截止时间
 
-    # 学生回合
-    turn_kind: int                 # 0=before_answer,1=after_feedback
-    followup_count: int            # 指标用；先不设硬上限
-    return_to: str | None          # 追问后回到哪个节点；不指向判分节点
-    last_verdict: dict | None
-    last_feedback: str | None
-    review_items: list[int]        # 上节回顾的 item_version_id 列表（最多 2）
-    review_submission: dict | None # review interrupt 收到的 2 题答案
-    review_results: list[dict] | None  # review_grade 的 2 题判分结果
-    example_submission: dict | None    # worked_example 的提交；skip 时为空
-    example_result: dict | None        # example_grade 的自检结果；不写 DB
-    example_skipped: bool              # 例题是否跳过
-    hint_level: int
+    # student_turn / 反馈
+    last_node: str | None           # 入口节点；查表决定 question/continue 落点
+    last_verdict: dict | None       # {verdict, level, evidence_n}；decide 用
+    last_feedback: str | None       # 最近反馈文本
+    hint_level: int                 # 当前题提示等级
+
+    # 一次性 payload
+    submission: dict | None         # review/example/practice 共用；判分后清空
+    example_result: dict | None     # 例题自检结果；example_solution 用
 
     # 时间
-    time_budget_s: int
-    remaining_s: int
+    ends_at_ms: int
+    time_budget_s: int              # remaining_s 现算，不存
 
-    # 提交/对账
-    pending_commit_id: str | None
-    state_version: int
+    # 路由阈值（当前 KP）
+    assessment_mode: int            # 0=evidence,1=explanation_only
+    threshold: float
+    min_evidence: int
 
-    # 最近结果
-    last_grade: dict | None
+    # 上下文 / 记忆
+    context_pack: dict              # 当前 KP；换 KP 清空；不含 solution
+    memory_pack: dict               # prepare 刷新；finish/summary 后清空
+    # messages 由 MessagesState 提供；per-lesson thread，不跨 lesson 清空
 ```
+
+**State 最小原则**：能从 `answer` / `kp_progress` / `v_chapter_progress` 重算的不进 state；只放“跨 interrupt 必须稳定 + 路由必须用”的锚点和控制值。`messages` 靠 per-lesson thread 隔离，prompt 层只取窗口，不回写压缩结果。
 
 **Domain state** 仍在 DB：`kp_progress`、`answer`、`lesson_session`、`credit_txn`、`event`。图状态只放执行态和投影。
 
@@ -197,9 +196,9 @@ steps = [EXPLAIN(group) for group in groups]
 ### 5.1 `start_lesson`（代码）
 
 - **API begin-lesson 事务**：查余额 ≥ `product.credit_cost` → 建 `lesson_session` → 插 `credit_txn(-cost, reason=2, lesson_session_id)` → 提交。
-- 图里的 `begin` 只读/恢复 active session；**不扣费**；注入 `lesson_session_id / time_budget_s / remaining_s`。
+- 图里的 `begin` 只读/恢复 active session；**不扣费**；注入 `lesson_session_id / time_budget_s / ends_at_ms`；`remaining_s` 现算。
 - 清理 stale active：`started_at + time_budget_s + grace < now → expired`。
-- **`summary → END` 只表示本节结束**；下一节同 thread 重入 START；`chapter_complete` 从 `v_chapter_progress` 读。
+- **`summary → END` 只表示本节结束**；每节课一个 thread；下一节新 thread，`chapter_complete` 从 `v_chapter_progress` 读。
 - W2 1h spike 验证 END 重入/stale interrupt；不行改 per-lesson thread。
 
 ### 5.2 `load_context`（代码 + 检索）
@@ -207,7 +206,7 @@ steps = [EXPLAIN(group) for group in groups]
 - 选当前 KP：`kp_progress.status=current`；没有则第一个 `pending`；全 done → `summary`。
 - 读：KP 标题/anchor、lesson blocks、equations、visuals、approved items、学生 kp_progress。
 - 拼 `context_pack`：**只当前 KP**，不塞整章；相邻 KP 只在需要前置时取。
-- 初始化 `strategy`/`cycle`/`attempts`/`replans`。
+- 初始化 `strategy`/`cycle`/`answer_attempt`；`review_done=False`（若本节已有 review answer 则 True）。
 
 ### 5.3 `plan_segments`（M2 LLM；M1a 确定性）
 
@@ -287,14 +286,14 @@ if verdict == correct:
     if 还有 segment:                  → dispatch（下一个 step）
     if KP level >= threshold & evidence >= min:
         → finish_kp → next_kp
-    elif replans < MAX_REPLANS:
+    elif cycle < MAX_CYCLES:
         → prepare(strategy+1, cycle+1) → explain
     else:
         → mark_abandoned → next_kp
 if verdict in (incorrect, partial):   # partial 按 wrong 计
-    if 还有题且 attempts < MAX:
+    if 还有题且 answer_attempt < MAX_ATTEMPTS:
         → ask_check（同一 segment/KP 下一题）
-    elif replans < MAX_REPLANS:
+    elif cycle < MAX_CYCLES:
         → prepare(strategy+1, cycle+1) → explain
     else:
         → mark_abandoned → next_kp
@@ -321,7 +320,7 @@ if verdict in (incorrect, partial):   # partial 按 wrong 计
 - M1a：模板化 + 数字；M2：LLM 总结 + source refs。
 - 写 `event`；结束 lesson_session（`ended_reason=completed/timeout`）。
 - **`summary` 只表示本节结束**，不代表章节完成；`chapter_complete` 从 `v_chapter_progress` 读。
-- 下一节同 thread 重新进入 START；`begin` 注入新 session/time。
+- 下一节新 thread；`begin` 注入新 session/time；上一节 summary 从 `student_memory` 读。
 - 写 `student_memory(kind=3, lesson_summary)`；`MemoryExtractor` 产出 candidate（M2）。
 - 记忆读在 `prepare`，写在 `finish_kp`/`summary`；不每步写。
 
@@ -333,36 +332,37 @@ if verdict in (incorrect, partial):   # partial 按 wrong 计
 
 ### 5.12 `review` / `review_grade`
 
-**`review`（interrupt，只收输入）**
+**`review`（interrupt，只收输入；一题一题出）**
 
-- 目的：`interrupt` 出 2 道复习题，等 `submit` 或 `question`。
-- 输入：`review_items`、item、`answer_spec`。
-- 输出：`review_submission`；下一节点 `review_grade`。
+- 目的：`interrupt` 出 `review_items[review_index]` 这一道复习题，等 `submit` 或 `question`。
+- 输入：`review_items`、`review_index`、item、`answer_spec`、`review_deadline_ms`。
+- 输出：`submission`（当前题答案）；下一节点 `review_grade`。
 - DB：只读；写 event；**不写 `answer`/`kp_progress`/mastery**。
-- 追问：`question` → `student_turn` → `followup_agent` → `return_to="review"`；不要回 `review_grade`。
-- 不变量：最多 2 题、5 分钟；答错不阻塞本节；`interrupt` 前不判分、不写库。
+- 追问：`question` → `student_turn`，`last_node="review"`；回答完回 `review`，继续当前 `review_index`，不进入判分。
+- 不变量：每题一次 interrupt；`review_items` 预选后不重选；`interrupt` 前不判分、不写库；5 分钟到 → 跳过剩余题，`review_done=True`。
 
-**`review_grade`（判分，不等待）**
+**`review_grade`（判当前题，不等待）**
 
-- 目的：对 `review_submission` 调 `grade_item(source=2)`，写 `answer(source=2)`，生成简短反馈。
-- 输出：`review_results`、`last_verdict`；下一节点 `explain_kp`。
+- 目的：对 `submission` 调 `grade_item(source=2)`，写 `answer(source=2)`，生成当前题反馈。
+- 输出：`last_verdict`、`last_feedback`；`review_index+1`；还有题 → `review`，否则 `review_done=True` → `explain_kp`。
 - DB：写 `answer(source=2)`；写 event；**不写 `kp_progress`/mastery**。
-- 不变量：不是交互节点，不接收 `question`；不能作为 `return_to`；`submission_id` 幂等。
-- 失败：判分异常 → `needs_judge`/跳过反馈；不要卡住。
+- 不变量：不是交互节点，不接收 `question`；`submission` 用后清空；`submission_id` 幂等。
+- 失败：判分异常 → `needs_judge`/跳过反馈；仍然推进下一题或结束复习。
 
 ### 5.13 `worked_example` / `example_grade` / `example_solution`
 
 **`worked_example`（interrupt，只收输入）**
 
 - 目的：出 1 道例题；学生可 `submit`、`skip` 或 `question`；解答在提交/跳过后才显示。
-- 输出：`example_submission` 或 `skip`；`submit` → `example_grade`，`skip` → `example_solution`。
+- 输出：`submission` 或 `skip`；`submit` → `example_grade`，`skip` → `example_solution`。
 - DB：只读；写 event；**不写 `answer`/mastery**。
-- 追问：`question` → `student_turn` → `return_to="worked_example"`。
+- 追问：`question` → `student_turn`，`last_node="worked_example"`；回答完回 `worked_example`。
 - 不变量：解答先藏；例题不计 mastery；没有例题 → 直接 `practice`。
 
 **`example_grade`（可选判分）**
 
-- 目的：对例题提交调 `grade_item(source=example)`，只算结果，用于调整解答讲解。
+- 目的：对 `submission` 调 `grade_item(source=example)`，只算结果，用于调整解答讲解。
+- 输出：`example_result`；下一节点 `example_solution`。
 - DB：不写 `answer`/`kp_progress`；可写 event。
 - 不变量：不计 mastery；不是 agent；文本题可用单次 judge。
 - 失败：判分异常 → 仍然进 `example_solution`。
@@ -371,7 +371,8 @@ if verdict in (incorrect, partial):   # partial 按 wrong 计
 **`example_solution`（展示解答）**
 
 - 目的：展示解答/对照讲解；提交或跳过后才进入。
-- 输出：解答文本；下一节点 `practice`。
+- 输入：example item、`submission`、`example_result`。
+- 输出：解答文本；下一节点 `practice`；清空 `submission`/`example_result`。
 - DB：只读；写 event；不写 answer/mastery。
 - 不变量：可以引用学生答案讲错因，但不改 verdict/mastery。
 
@@ -379,14 +380,20 @@ if verdict in (incorrect, partial):   # partial 按 wrong 计
 
 - `student_turn`：共享追问闸门（gate），不是每个阶段各建一个 `wait_*` 节点。
 - 入口：`review` 作答中、`explain_kp` 后、`worked_example` 后、`practice` 中、`grade` feedback 后；共 5 个入口，同一个节点被多次进入。
-- 输入：`event.type`、`return_to`、`turn_kind`。
+- 输入：`event.type`、`last_node`。
+- `last_node` 静态表：
+  - `review`：question → review；continue → review
+  - `explain_kp`：question → student_turn；continue → worked_example
+  - `worked_example`：question → worked_example；continue → worked_example
+  - `practice`：question → practice；continue → practice
+  - `grade`：question → student_turn；continue → decide
+- 可见性由 `last_node` 推导：`grade` 是 after_feedback，其余是 before_answer；不再单独存 `turn_kind`。
 - 分流：
-  - `question` → `followup_agent` → `student_turn`；回答完按 `return_to` 回原阶段。
-  - `continue` → `return_to` 或下一阶段（feedback 后是 `decide`）。
+  - `question` → `followup_agent` → `student_turn`；回答完按静态表回原阶段。
+  - `continue` → 静态表的下一节点。
   - `retry` → `practice`，复用 `current_item_version_id`，不重新选题。
-- 不变量：不改 `verdict`/mastery；不写 `answer`；`return_to` **不指向** `review_grade`/`example_grade`/`grade` 这类判分节点。
-- `turn_kind`：`before_answer` 时 prompt 不含 solution；`after_feedback` 才可讲错因。
-- `followup_agent`：有界 agent，只读工具；超时/超步 → 模板回答，然后回 `return_to`。
+- 不变量：不改 `verdict`/mastery；不写 `answer`；`last_node` 只由 5 个交互节点写，判分节点不能写。
+- `followup_agent`：有界 agent，只读工具；超时/超步 → 模板回答，然后回 `student_turn`。
 - 追问不设次数上限；由 40 分钟和成本兜底。
 
 ## 6. 边与路由
@@ -397,30 +404,34 @@ if verdict in (incorrect, partial):   # partial 按 wrong 计
 START → begin → prepare → review_prev
 
 review_prev:
-  无上节 / 无题 → explain_kp
-  有上节         → review → review_grade → explain_kp
+  无上节 / 无题 → review_done=True → explain_kp
+  有上节         → review（review_index=0）
 
 review:
   submit   → review_grade
-  question → student_turn → return_to="review"
+  question → student_turn（last_node="review"）→ review
+
+review_grade:
+  还有题（review_index+1 < len(review_items)）→ review
+  没有题 → review_done=True → explain_kp
 
 explain_kp:
   continue → worked_example
-  question → student_turn → return_to="student_turn"（继续问/继续）
+  question → student_turn（last_node="explain_kp"）
 
 worked_example:
   submit   → example_grade → example_solution
   skip     → example_solution
-  question → student_turn → return_to="worked_example"
+  question → student_turn（last_node="worked_example"）
 
 example_solution → practice
 
 practice:
   submit   → grade
-  question → student_turn → return_to="practice"
+  question → student_turn（last_node="practice"）
   hint     → practice（hint_level+1）
 
-grade → student_turn → decide
+grade → student_turn（last_node="grade"）→ decide
 
 decide:
   remaining_s <= 0       → summary
@@ -434,10 +445,13 @@ next_kp → prepare | summary
 summary → END
 ```
 
-- `return_to` 只指向等待/继续节点，不指向 `review_grade` / `example_grade` / `grade`。
+- `last_node` 只由 5 个交互节点写（review/explain_kp/worked_example/practice/grade）；判分节点不能写。
+- `student_turn` 用 `last_node` 静态表决定 question/continue/retry 的落点；不再使用 `return_to`/`turn_kind`。
+- `review` 一题一题出；`review_grade` 判当前题后决定回 `review` 还是进 `explain_kp`。
 - `prepare` 首次进入 → `review_prev`；回边（重讲/下一 KP）→ `explain_kp`，不重复复习。
 - `time_check()` 在 `decide` / `next_kp` 前调用，不是节点。
 - 记忆读在 `prepare`；写在 `finish_kp` / `summary`，不每轮写。
+- thread：`student_id:chapter_id:lesson_session_id`；每节课新 thread，messages 不跨节。
 
 ### 6.2 M2（后续 dispatch）
 
@@ -471,7 +485,7 @@ summary → END
 
 | 位置 | 用途 | resume |
 |---|---|---|
-| `review` | 2 道复习题答案 / question | `{answers, think_s}` |
+| `review` | 当前复习题答案 / question | `{answer, think_s}` |
 | `worked_example` | 例题 submit / skip / question | `{action, answer?, think_s?}` |
 | `practice` / `ask_check` | 学生作答 / question / hint | `{submission_id, answer, think_s}` |
 | `student_turn` | continue / question / retry | `{type, text?}` |
@@ -479,17 +493,17 @@ summary → END
 | `ToolInterceptor`（M2） | 敏感工具审批 | `{approved: bool}` |
 | 内容流水线（M2） | 管理员审题 | `{action: approve/edit/reject}` |
 
-`review_grade` / `example_grade` / `grade` 不是 interrupt（中断等待）节点，不接收 `question`，也不作为 `return_to`。
+`review_grade` / `example_grade` / `grade` 不是 interrupt（中断等待）节点，不接收 `question`；`last_node` 只由 5 个交互节点写。
 
 ## 8. Checkpoint / 对账
 
-- `thread_id = student_id:chapter_id`。
+- `thread_id = student_id:chapter_id:lesson_session_id`；每节课一个 thread。
 - `submission_id` 服务端派生：`hash(thread_id, superstep, item_version_id, attempt_no)`；客户端不生成。
 - `commit_step()`：checkpoint → `answer`（幂等 `submission_id`）→ `kp_progress`（从 answer 重算）→ `event`。
-- resume：checkpoint 为主；`answer` 缺当前 superstep 的 `submission_id` → 重放 DB 写；`kp_progress` 落后 → 从 answer 重算；`pending_commit_id` 仅 debug。
-- 新 lesson：同 thread；`start_lesson` 注入新 session/time；清 stale interrupt。
-- `summary → END` 只表示本节结束；下一节同 thread 重入 START；`chapter_complete` 从 `v_chapter_progress` 读。
-- W2 1h spike 验证 END 重入/stale interrupt；不行改 `thread_id=student:chapter:lesson_session` + 从 `kp_progress/answer` 重建。
+- resume：checkpoint 为主；`answer` 缺当前 superstep 的 `submission_id` → 重放 DB 写；`kp_progress` 落后 → 从 answer 重算。
+- 新 lesson：新 `lesson_session_id` → 新 thread；`begin` 注入新 session/time；上一节 summary 从 `student_memory` 读；不会带入上一节 interrupt。
+- `summary → END` 只表示本节结束；下一节新 thread；`chapter_complete` 从 `v_chapter_progress` 读。
+- 每节 checkpoint 需保留/清理策略；不要依赖同 thread 重入。
 - 故障测试：checkpoint 后、DB 写前 kill；resume 后必须补写且不重复计 evidence。
 
 ## 9. Context 管理
@@ -525,7 +539,8 @@ summary → END
 ```text
 START → begin → prepare（memory 读）
       → review_prev（可选）
-      → review（interrupt）→ review_grade（source=2）
+      → review（interrupt 第 0 题）→ review_grade
+      → 还有题？ review：explain_kp
       → explain_kp（LLM + 有界 tool 切片）
       → worked_example（interrupt）
       → example_grade → example_solution
@@ -533,6 +548,7 @@ START → begin → prepare（memory 读）
       → grade → student_turn → decide → ...
 ```
 
+- `thread_id = student_id:chapter_id:lesson_session_id`；每节课新 thread，上一节 summary 从 `student_memory` 读。
 - 无 LessonPlan；`explain` 内加一个有界 tool 切片：`lookup_formula` + `max_steps=2` + 工具选择 eval。
 - 输入：numeric 多字段 + short_text；mc/symbolic/visual/multi_part M2。
 - 先做稳：状态、checkpoint、interrupt、eval、时间盒。
@@ -593,7 +609,7 @@ domain/
 - follow-up：作答前不泄漏答案；feedback 后 grounded；无硬上限但时间/成本可控。
 - review：2 道复习题不计 mastery；`review_grade` 写 `answer(source=2)` 幂等；`review` 中的 `question` 回 `review`。
 - example：`example_grade` 不写 `answer`/`kp_progress`；`skip` 直接进 `example_solution`。
-- student_turn：5 个入口；`return_to` 不指向判分节点；`retry` 复用同一题。
+- student_turn：5 个入口；`last_node` 不指向判分节点；`retry` 复用同一题。
 - M2 agent case：strategy 多样性、完整 explain_agent。
 - `LessonPlan` 可快照进 checkpoint/eval，保证可复现。
 

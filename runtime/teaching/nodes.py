@@ -60,7 +60,7 @@ def review(
     ctx: RunContext,
     event: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """interrupt 出 2 道复习题；只收答案，不判分、不写库。"""
+    """interrupt 出第 review_index 道复习题；只收答案，不判分、不写库。"""
     _todo("review")
 
 
@@ -71,7 +71,7 @@ def review_grade(
     ctx: RunContext,
     grader: Grader,
 ) -> dict[str, Any]:
-    """对复习提交调用 grade_item(source=2)；写 answer(source=2)；不计 mastery。"""
+    """判当前复习题：grade_item(source=2)，写 answer(source=2)，反馈；不计 mastery。"""
     _todo("review_grade")
 
 
@@ -148,7 +148,7 @@ def student_turn(
     ctx: RunContext,
     event: dict[str, Any],
 ) -> dict[str, Any]:
-    """学生回合：continue / question / retry；不设追问次数上限。"""
+    """共享追问闸门：按 last_node 查表决定 question/continue/retry 的落点。"""
     _todo("student_turn")
 
 
@@ -160,7 +160,7 @@ def followup_agent(
     teacher: Teacher,
     event: dict[str, Any],
 ) -> dict[str, Any]:
-    """回答学生追问；作答前不泄漏答案；不改 verdict/mastery；回到 return_to。"""
+    """回答学生追问；按 last_node 判断可见性；不改 verdict/mastery；回到 student_turn。"""
     _todo("followup_agent")
 
 

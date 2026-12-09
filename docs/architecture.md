@@ -124,7 +124,7 @@ Student (web)                 Admin (web)
 
 ```text
 START
-  → start_lesson            # 新/续课：注入 lesson_session_id、time_budget、remaining；清 stale interrupt
+  → start_lesson            # 新/续课：注入 lesson_session_id、time_budget、ends_at；新 lesson 新 thread
   → load_context            # student, kp_progress, lesson, item bank
   → enter_node
   → explain                 # LLM；可流式
@@ -146,14 +146,14 @@ START
 
 ### 6.2 状态与线程
 
-- `thread_id = student_id:chapter_id`（跨 40 分钟课）。
-- **LangGraph state（执行态）**：`session_id`、`lesson_session_id`、`student_id`、`tenant_id`、`subject_id`、`chapter_id`、`seq`、`kp_id`、`phase`、`current_item_id`、`attempts`、`replans`、`cycle`、`strategy`、`time_budget_s`、`remaining_s`、`context_pack`、`last_result`、`messages`、`state_version`。
-- **DB（领域态）**：`kp_progress`、`answer`、`lesson_session`、`credit_txn`。
-- **一致性**：`commit_step()` 唯一写入口；checkpoint 主、`kp_progress` 投影；`state_version` 检测落后；resume 时对账。
+- `thread_id = student_id:chapter_id:lesson_session_id`（每节课一个 thread）。
+- **LangGraph state（执行态，最小集）**：`tenant_id`、`student_id`、`chapter_id`、`kp_id`、`lesson_session_id`、`current_item_version_id`、`strategy`、`cycle`、`answer_attempt`、`review_done`、`review_items`、`review_index`、`review_deadline_ms`、`last_node`、`last_verdict`、`last_feedback`、`hint_level`、`submission`、`example_result`、`ends_at_ms`、`time_budget_s`、`assessment_mode`、`threshold`、`min_evidence`、`context_pack`、`memory_pack`、`messages`。
+- **DB（领域态）**：`kp_progress`、`answer`、`lesson_session`、`credit_txn`、`student_memory`。
+- **一致性**：`commit_step()` 唯一写入口；checkpoint 主、`kp_progress` 投影；`submission_id` 幂等；resume 时对账。
 
 ### 6.3 节点边界
 
-- `start_lesson`：API begin-lesson 事务负责扣课时/建课次；图里的 begin 只读/恢复 active session、注入新时间预算、清 stale interrupt；`summary→END` 只表示本节结束，下一节同 thread 重入。
+- `start_lesson`：API begin-lesson 事务负责扣课时/建课次；图里的 begin 只读/恢复 active session、注入新时间预算；`summary→END` 只表示本节结束，下一节新 thread。
 - `load_context`：一个节点，读 DB 拼 context pack；不要每查询一个节点。
 - `explain`：LLM；输入 = KP 材料 + 学生状态 + strategy。
 - `select_item`：确定性选题（KP、难度、排除最近做过、≥N 独立题）。
@@ -396,7 +396,7 @@ draft → validated → evaluated → pending_review
 - **阈值可达**：按 KP 可用题量设 threshold/min_evidence；seed 必须跑可达性测试，否则章节永远不 mastered。
 - **没有 enrollment**：M1 单次章节学习；整章重学 M2；重讲只到 KP 级。
 - **checkpoint 丢失**：从 `kp_progress+answer` 重建；丢 messages/interrupt。
-- **双写漂移**：`commit_step` + `state_version`；resume 对账。
+- **双写漂移**：`commit_step` + `submission_id` 幂等；resume 对账。
 - **记忆质量**：LLM 推断的 misconception/preference 可能错；用 proposed/confirmed、evidence/confidence、人工否定；不能覆盖当前证据。
 - **合规**：K-12 + EU AI Act；真实数据前 DPIA/同意。
 - **成本/延迟**：LLM 讲解 + 审核；预算与降级。

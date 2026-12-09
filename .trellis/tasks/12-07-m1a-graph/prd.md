@@ -9,7 +9,7 @@
 - 按 `docs/graph-handoff.md` 实现节点：`begin`、`prepare`、`review_prev`、`review`、`review_grade`、`explain_kp`、`worked_example`、`example_grade`、`example_solution`、`practice/ask_check`、`grade`、`student_turn/followup_agent`、`decide`、`finish_kp`、`next_kp`、`summary`。
 - 外层 LangGraph 固定图；`decide` 是纯代码，不调用 LLM。
 - `explain` 可使用 `create_agent` + middleware；`grade`/`feedback` 用 `LLMGateway`。
-- 学生随时提问：`question` 事件 → `student_turn` → `followup_agent` → `return_to`；先不设次数上限。
+- 学生随时提问：`question` 事件 → `student_turn` → `followup_agent` → `student_turn`；`last_node` 静态表决定落点；先不设次数上限。
 - 4 个转移测试：首题对也问完；首题错重讲后能过；全错两次 abandoned；needs_judge 不计证据。
 - `summary` 只表示本节结束；下一节同 thread 重入 START。
 

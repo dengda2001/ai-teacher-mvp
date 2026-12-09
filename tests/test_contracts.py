@@ -14,13 +14,12 @@ class ContractsTest(unittest.TestCase):
         ann = TeachingState.__annotations__
         for key in (
             "tenant_id", "student_id", "chapter_id", "kp_id", "lesson_session_id",
-            "strategy", "cycle", "attempts", "replans", "current_item_id",
-            "context_pack", "memory_pack", "student_state", "messages",
-            "turn_kind", "followup_count", "return_to", "last_verdict",
-            "review_items", "review_submission", "review_results",
-            "example_submission", "example_result", "example_skipped",
-            "time_budget_s", "ends_at_ms", "remaining_s",
-            "pending_commit_id", "state_version", "chapter_complete",
+            "current_item_version_id", "strategy", "cycle", "answer_attempt",
+            "review_done", "review_items", "review_index", "review_deadline_ms",
+            "last_node", "last_verdict", "last_feedback", "hint_level",
+            "submission", "example_result", "ends_at_ms", "time_budget_s",
+            "assessment_mode", "threshold", "min_evidence",
+            "context_pack", "memory_pack", "messages",
         ):
             self.assertIn(key, ann)
 
