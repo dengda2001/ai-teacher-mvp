@@ -202,14 +202,16 @@ steps = [EXPLAIN(group) for group in groups]
 - 图里的 `begin` 只读/恢复 active session；**不扣费**；注入 `lesson_session_id / ends_at_ms`；`time_budget_s` 从 `lesson_session` 读，`remaining_s` 现算。
 - 清理 stale active：`started_at + time_budget_s + grace < now → expired`。
 - **`summary → END` 只表示本节结束**；每节课一个 thread；下一节新 thread，`chapter_complete` 从 `v_chapter_progress` 读。
-- W2 1h spike 验证 END 重入/stale interrupt；不行改 per-lesson thread。
+- per-lesson thread 已替代同 thread 重入；W2 spike 不再阻塞主路径。
 
-### 5.2 `load_context`（代码 + 检索）
+### 5.2 `prepare` / `load_context`（代码 + 检索）
 
-- 选当前 KP：`kp_progress.status=current`；没有则第一个 `pending`；全 done → `summary`。
-- 读：KP 标题/anchor、lesson blocks、equations、visuals、approved items、学生 kp_progress。
-- 拼 `context_pack`：**只当前 KP**，不塞整章；相邻 KP 只在需要前置时取。
-- 初始化 `strategy`/`cycle`/`answer_attempt`；`review_done=False`（若本节已有 review answer 则 True）。
+- 选当前 KP：先看 state 的 `kp_id`（next_kp/re-explain 已选好）；否则 `kp_progress.status=current`；再否则第一个 `pending`；没有可选 → `kp_id=None`，图去 `summary`。
+- 读：KP 标题/anchor、lesson blocks、equations、visuals、approved items、学生 kp_progress、memory。
+- 拼 `context_pack`：`kp` / `blocks` / `equations` / `visuals` / `examples` / `practice_items`；**只当前 KP，不塞整章，不含 answer/answer_spec/solution**。
+- 拼 `memory_pack`：`{"kp_id", "entries"}`；只取当前 KP + 最近 1–2 条 lesson_summary + confirmed 偏好。
+- 初始化/保留 `strategy`/`cycle`：同一个 KP 重讲保留；新 KP 重置为 0。`answer_attempt` 每题从 1 开始。
+- 首次进入章节时 `seed_for_chapter` 补 `kp_progress` pending 行；没有 approved item → `explanation_only`。
 
 ### 5.3 `plan_segments`（M2 LLM；M1a 确定性）
 
@@ -406,7 +408,14 @@ if verdict in (incorrect, partial):   # partial 按 wrong 计
 ```text
 START → begin
   chapter_complete → summary
-  else → prepare → review_prev
+  time_check false → summary
+  else → prepare
+
+prepare:
+  kp_id is None → summary
+  time_check false → summary
+  review_done → explain_kp
+  else → review_prev
 
 review_prev:
   无上节 / 无题 → review_done=True → explain_kp
@@ -575,6 +584,7 @@ START → begin → prepare（memory 读）
 ```text
 runtime/teaching/
 ├── graph.py            # build_graph、节点注册、边
+├── edges.py            # 条件边：route_after_begin / route_after_prepare
 ├── state.py            # TeachingState
 ├── plan.py             # LessonPlan/LessonStep + validator + deterministic fallback
 ├── nodes/
@@ -596,6 +606,7 @@ runtime/teaching/
     └── readonly.py       # get_kp_context/lookup_formula/...
 
 domain/
+├── enums.py            # KPStatus / ChapterStatus / ItemPurpose / AssessmentMode
 ├── teaching.py          # 纯函数：mastery、routing、gate
 ├── commit.py            # commit_step + 对账
 └── repositories.py      # DB 访问，无框架依赖

@@ -4,9 +4,10 @@ from __future__ import annotations
 import unittest
 from typing import Any
 
+from domain.enums import ChapterStatus
 from domain.repositories import Repos
 from runtime.teaching.contracts import RunContext
-from runtime.teaching.nodes import begin
+from runtime.teaching.nodes import begin, time_check
 
 
 class FakeSessionRepo:
@@ -69,7 +70,7 @@ class BeginTest(unittest.TestCase):
             "time_budget_s": 2400,
         }
         sessions = FakeSessionRepo(session)
-        progress = FakeProgressRepo({"status": 1})
+        progress = FakeProgressRepo({"status": ChapterStatus.IN_PROGRESS})
         state = {"student_id": 2, "chapter_id": 1}
 
         out = begin(
@@ -108,7 +109,7 @@ class BeginTest(unittest.TestCase):
     def test_chapter_complete_and_resume_keeps_existing_state(self) -> None:
         session = {"id": 10, "ends_at": 1_700_000_000_000, "time_budget_s": 2400}
         sessions = FakeSessionRepo(session)
-        progress = FakeProgressRepo({"status": 2})
+        progress = FakeProgressRepo({"status": ChapterStatus.MASTERED})
         state = {
             "student_id": 2,
             "chapter_id": 1,
@@ -136,7 +137,7 @@ class BeginTest(unittest.TestCase):
             "time_budget_s": 2400,
         }
         sessions = FakeSessionRepo(session)
-        progress = FakeProgressRepo({"status": 1})
+        progress = FakeProgressRepo({"status": ChapterStatus.IN_PROGRESS})
 
         out = begin(
             {"student_id": 2, "chapter_id": 1},  # type: ignore[arg-type]
@@ -158,6 +159,18 @@ class BeginTest(unittest.TestCase):
                 ctx=make_ctx(),
                 now_ms=1_700_000_000_000,
             )
+
+
+class TimeCheckTest(unittest.TestCase):
+    def test_no_deadline_means_has_time(self) -> None:
+        self.assertTrue(time_check({}, now_ms=100))  # type: ignore[arg-type]
+
+    def test_has_time_before_deadline(self) -> None:
+        self.assertTrue(time_check({"ends_at_ms": 1000}, now_ms=999))  # type: ignore[arg-type]
+
+    def test_time_up_at_or_after_deadline(self) -> None:
+        self.assertFalse(time_check({"ends_at_ms": 1000}, now_ms=1000))  # type: ignore[arg-type]
+        self.assertFalse(time_check({"ends_at_ms": 1000}, now_ms=1001))  # type: ignore[arg-type]
 
 
 if __name__ == "__main__":

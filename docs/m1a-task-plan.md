@@ -69,7 +69,7 @@
 
 | ID | 任务 | 交付物 | 验收 | 估算 |
 |---|---|---|---|---:|
-| D1 | 骨架 + 课次级入口 | `graph.py`、`begin`、`prepare`、`review_prev`、state 默认值、per-lesson thread | 新 thread 能初始化；resume 同一 lesson；章节完成能跳 summary | 2–3h |
+| D1 | 骨架 + 课次级入口 | `graph.py`、`edges.py`、`begin`、`prepare`、`review_prev`、state 默认值、per-lesson thread | 新 thread 能初始化；resume 同一 lesson；章节完成能跳 summary | 2–3h |
 | D2 | 复习逐题循环 | `review`、`review_grade`、`review_items/index/deadline` | 两题逐题出；resume 不重选；source=2 不计 mastery | 2–3h |
 | D3 | 讲解 + 例题 | `explain_kp`、`worked_example`、`example_grade`、`example_solution` | 解答先藏；skip 直接 solution；不写 answer | 3–4h |
 | D4 | 练习 + 判分 | `practice`、`grade`、`submission`、`answer_attempt` | 多字段提交；首次作答才计 evidence；重复提交幂等 | 2–3h |

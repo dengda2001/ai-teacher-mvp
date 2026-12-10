@@ -85,11 +85,11 @@ class ContractsTest(unittest.TestCase):
 
     def test_node_stubs_raise(self):
         with self.assertRaises(NotImplementedError):
-            nodes.prepare({}, repos=None, ctx=None)  # type: ignore[arg-type]
+            nodes.review({}, repos=None, ctx=None)  # type: ignore[arg-type]
         with self.assertRaises(NotImplementedError):
             nodes.decide({}, repos=None, ctx=None)  # type: ignore[arg-type]
         with self.assertRaises(NotImplementedError):
-            nodes.time_check({}, now_ms=0)
+            nodes.explain_kp({}, repos=None, ctx=None, teacher=None)  # type: ignore[arg-type]
 
 
 if __name__ == "__main__":

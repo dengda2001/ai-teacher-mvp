@@ -29,26 +29,29 @@
 
 ### `prepare`
 
-- **目的**：选当前 KP；装配基础上下文 + memory pack（记忆包）；首次进入章节时补齐 `kp_progress` 行。
+- **目的**：选当前 KP；装配 context_pack + memory_pack；首次进入章节时补齐 `kp_progress` 行。
 - **输入**：`student_id`、`chapter_id`、进度/内容/记忆 repo。
-- **输出**：`kp_id`、`context_pack`、`memory_pack`、`strategy`/`cycle`/`answer_attempt`、`review_done`。
+- **输出**：`kp_id`、`context_pack`、`memory_pack`、`strategy`/`cycle`/`answer_attempt`、`assessment_mode`/`threshold`/`min_evidence`。
+  - `context_pack`：`kp`、`blocks`、`equations`、`visuals`、`examples`、`practice_items`；**不含 answer/answer_spec/solution**。
+  - `memory_pack`：`{"kp_id", "entries"}`。
 - **DB 读**：`kp_progress`、`lesson_block`、`equation`、`visual`、`item/item_version`、`student_memory`。
+- **DB 写**：只在首次进入章节时 `seed_for_chapter` 补 pending 行。
 - **不变量**：只当前 KP；memory 取 5–10 条；不塞整章；练习前不把答案塞进 context。
-- **失败**：没有 KP → `summary`；没有 approved item → explanation_only。
-- **验收**：有 current 选 current；否则第一个 pending；全 done → summary；context 大小可控。
-- **提示**：先看 `kp_progress.status=current`；没有就找第一个 pending；只装当前 KP；memory 只取当前 KP + 最近 1–2 条 lesson_summary + confirmed 偏好。
-- **不要做**：写 DB、查整章、把 memory 全量塞入。
+- **失败**：没有可选 KP → `kp_id=None`（图去 summary）；超时 → 路由到 summary；没有 approved item → explanation_only；KP 内容缺失 → 报错。
+- **验收**：有 current 选 current；否则第一个 pending；全 done/passed → `kp_id=None`；context 不含答案。
+- **提示**：先看 state 的 `kp_id`（next_kp/re-explain 已选好）；否则 current；再否则 pending。同一个 KP 重讲保留 `strategy/cycle`；新 KP 重置。
+- **不要做**：查整章、把 memory 全量塞入、把答案塞进 context_pack。
 
 ### `review_prev`
 
-- **目的**：如果有上一节 lesson_summary，抽 2 道复习题；没有就跳过。
-- **输入**：`student_memory(kind=3)`、weak KPs、item repo。
-- **输出**：`review_items`、`review_done=False`；下一节点 `review`。
+- **目的**：读最近一条 lesson_summary，从 `structured.weak_kp_ids` 抽最多 2 道 approved practice；没有就跳过。
+- **输入**：`student_memory(kind=3)`、`structured.weak_kp_ids`、item repo。
+- **输出**：有题 → `review_items`、`review_index=0`、`review_done=False`；没题 → `review_done=True`、`review_items=[]`。
 - **DB 读**：`student_memory`、`item/item_version`。
-- **不变量**：最多 2 题；最多 5 分钟；**不计 mastery**。
-- **失败**：没有上节/没有题 → 直接 `explain_kp`。
-- **验收**：无上节跳过；有上节 2 题；复习作答不写 mastery。
-- **提示**：先找最近一条 lesson_summary；从它的 weak KPs 里选题；没有就跳过，不要为了回顾而回顾。
+- **不变量**：最多 2 题；按 weak KP 顺序；同一 version 不重复；**不计 mastery**；不随机复习。
+- **失败**：没有上节 / 没有 weak KPs / 没有可用题 → 直接 `explain_kp`。
+- **验收**：无上节跳过；有 weak KPs 时选 1–2 题；没有 weak 信息不硬凑。
+- **提示**：先找最近一条 lesson_summary（按 `last_seen_at`）；`structured` 支持 `weak_kp_ids` / `weak_kps` / `weak_points`；`weak_points` 里的 dict 取 `kp_id`。
 
 ### `review`
 
@@ -204,6 +207,8 @@
 | 下节 prepare | 新 thread；能读到上节 lesson_summary |
 
 ## 3. dd 的实现顺序（对应 T2 D1–D8）
+
+> 条件边统一放 `runtime/teaching/edges.py`：节点只准备 state，边只读 state 返回下一节点名。
 
 1. 先读 `TeachingState` / protocols / 节点签名；确认 `Command` vs conditional edge 的选择。
 2. **D1**：`graph.py` 骨架 + `begin` + `prepare` + `review_prev`；per-lesson thread、state 默认值。

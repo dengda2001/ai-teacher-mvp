@@ -7,8 +7,16 @@
 """
 from __future__ import annotations
 
+import json
 from typing import Any
 
+from domain.enums import (
+    AssessmentMode,
+    ChapterStatus,
+    ItemPurpose,
+    KPStatus,
+    MemoryKind,
+)
 from domain.repositories import Repos
 
 from .contracts import Decision, Grader, RunContext, Teacher
@@ -30,7 +38,9 @@ def _state_int(state: TeachingState, key: str) -> int:
     """从 state 读取必填整数；缺失或类型不对时给出明确错误。"""
     value = state.get(key)
     if not isinstance(value, int):
-        raise ValueError(f"begin 需要 state['{key}'] 为 int，实际是 {type(value).__name__}")
+        raise ValueError(
+            f"state['{key}'] 需要 int，实际是 {type(value).__name__}"
+        )
     return value
 
 
@@ -57,6 +67,15 @@ def _session_end_ms(session: dict[str, Any], now_ms: int) -> int:
     started_at_ms = _as_epoch_ms(session.get("started_at")) or now_ms
     budget_s = int(session.get("time_budget_s") or 0)
     return started_at_ms + budget_s * 1000
+
+
+# context 只给 LLM 看题干/材料，不能带答案/解法。
+_SECRET_ITEM_KEYS = {"answer", "answer_spec", "solution", "solution_spec"}
+
+
+def _public_item(row: dict[str, Any]) -> dict[str, Any]:
+    """复制 item 行，并去掉答案/解法字段，避免进入 context_pack。"""
+    return {key: value for key, value in row.items() if key not in _SECRET_ITEM_KEYS}
 
 
 def begin(
@@ -98,10 +117,10 @@ def begin(
 
     ends_at_ms = _session_end_ms(session, now_ms)
 
-    # 4. 章节是否已经掌握：status=2 表示 mastered（见 v_chapter_progress）。
+    # 4. 章节是否已经掌握：ChapterStatus.MASTERED（见 v_chapter_progress）。
     #    这个标记只用于 begin 之后选择 summary 还是 prepare。
     progress = repos.progress.chapter_progress(student_id, chapter_id)
-    chapter_complete = bool(progress and progress.get("status") == 2)
+    chapter_complete = bool(progress and progress.get("status") == ChapterStatus.MASTERED)
 
     # 5. 新 thread 的默认值：只在字段不存在时写入，避免 resume 时覆盖已有进度。
     defaults: dict[str, Any] = {
@@ -139,8 +158,135 @@ def prepare(
     repos: Repos,
     ctx: RunContext,
 ) -> dict[str, Any]:
-    """选当前 KP；装配 context_pack + memory_pack；首次进入章节时补齐 kp_progress。"""
-    _todo("prepare")
+    """选当前 KP；装配 context_pack + memory_pack；首次进入章节时补齐 kp_progress。
+
+    返回的关键字段：
+    - kp_id / context_pack / memory_pack
+    - strategy / cycle / answer_attempt
+    - assessment_mode / threshold / min_evidence
+
+    如果章节已经没有可选 KP，返回 kp_id=None，让图路由到 summary。
+    """
+    _ = ctx  # ctx 目前只用于 trace；prepare 不直接写 trace 表
+
+    student_id = _state_int(state, "student_id")
+    chapter_id = _state_int(state, "chapter_id")
+
+    # 1. 取本章所有 KP 进度；第一次进入章节时补 pending 行。
+    rows = repos.progress.list_for_chapter(student_id, chapter_id)
+    if not rows:
+        repos.progress.seed_for_chapter(student_id, chapter_id)
+        rows = repos.progress.list_for_chapter(student_id, chapter_id)
+
+    if not rows:
+        # 没有 KP 进度，通常表示章节没有可教内容；交给上层 summary/错误处理。
+        return {"kp_id": None, "context_pack": {}, "memory_pack": {}}
+
+    # 2. 选 KP：
+    #    - 优先使用 state 里已有的 kp_id（next_kp/re-explain 已经选好）；
+    #    - 否则用 status=current；
+    #    - 再否则用第一个 pending。
+    wanted_kp_id = state.get("kp_id")
+    wanted_row = next(
+        (row for row in rows if row.get("kp_id") == wanted_kp_id),
+        None,
+    )
+    current_row = next(
+        (row for row in rows if row.get("status") == KPStatus.CURRENT),
+        None,
+    )
+    pending_row = next(
+        (row for row in rows if row.get("status") == KPStatus.PENDING),
+        None,
+    )
+
+    if wanted_row is not None and wanted_row.get("status") == KPStatus.CURRENT:
+        # next_kp/re-explain 已经明确指定了当前 KP，优先使用。
+        selected_row = wanted_row
+    elif current_row is not None:
+        # 否则以 DB 中的 current 为准。
+        selected_row = current_row
+    elif wanted_row is not None and wanted_row.get("status") == KPStatus.PENDING:
+        # 指定了一个 pending KP（例如 next_kp 还没来得及 mark current）。
+        selected_row = wanted_row
+    else:
+        selected_row = pending_row
+
+    if selected_row is None:
+        # 全部 passed/abandoned，或没有可教的 KP。
+        return {"kp_id": None, "context_pack": {}, "memory_pack": {}}
+
+    selected_kp_id = int(selected_row["kp_id"])
+
+    # 3. 只读当前 KP 的内容；不要塞整章。
+    kp = repos.content.kp(selected_kp_id)
+    if kp is None:
+        raise RuntimeError(f"knowledge_point 不存在：kp_id={selected_kp_id}")
+
+    blocks = repos.content.blocks(selected_kp_id)
+    equations = repos.content.equations(selected_kp_id)
+    visuals = repos.content.visuals(selected_kp_id)
+    items = repos.items.approved_for_kp(selected_kp_id) or []
+
+    # 4. 分成例题/练习题，并去掉答案/解法，避免 context_pack 泄漏答案。
+    examples = [
+        _public_item(row)
+        for row in items
+        if row.get("purpose") == ItemPurpose.EXAMPLE
+    ]
+    practice_items = [
+        _public_item(row)
+        for row in items
+        if row.get("purpose") == ItemPurpose.PRACTICE
+    ]
+
+    # 5. memory pack 只取当前 KP + 最近 summary + confirmed 偏好。
+    memory_entries = repos.memory.load_pack(student_id, selected_kp_id)
+
+    # 6. 同一个 KP 的重讲保留 strategy/cycle；新 KP 或首次进入重置。
+    same_kp = state.get("kp_id") == selected_kp_id
+    if same_kp and "strategy" in state:
+        strategy = int(state["strategy"])
+        cycle = int(state.get("cycle", 0))
+    else:
+        strategy = 0
+        cycle = 0
+
+    context_pack: dict[str, Any] = {
+        "kp": kp,
+        "blocks": blocks,
+        "equations": equations,
+        "visuals": visuals,
+        "examples": examples,
+        "practice_items": practice_items,
+    }
+    memory_pack: dict[str, Any] = {
+        "kp_id": selected_kp_id,
+        "entries": memory_entries,
+    }
+
+    # 7. 每次进入 KP 都清空上一次交互的临时 payload；当前题由 practice/example 再选。
+    return {
+        "kp_id": selected_kp_id,
+        "context_pack": context_pack,
+        "memory_pack": memory_pack,
+        "strategy": strategy,
+        "cycle": cycle,
+        "answer_attempt": 1,
+        "assessment_mode": int(
+            kp.get("assessment_mode", AssessmentMode.EVIDENCE)
+        ),
+        "threshold": float(kp.get("threshold", 0.8)),
+        "min_evidence": int(kp.get("min_evidence", 0)),
+        "current_item_version_id": None,
+        "submission": None,
+        "example_result": None,
+        "last_node": None,
+        "pending_question": None,
+        "last_verdict": None,
+        "last_feedback": None,
+        "hint_level": 0,
+    }
 
 
 def review_prev(
@@ -149,8 +295,94 @@ def review_prev(
     repos: Repos,
     ctx: RunContext,
 ) -> dict[str, Any]:
-    """有上节 lesson_summary 时抽 2 道复习题；没有则跳过。不计 mastery。"""
-    _todo("review_prev")
+    """有上节 lesson_summary 时，从 weak_kp_ids 抽最多 2 道复习题；没有则跳过。
+
+    不随机复习：没有上节 summary、没有 weak KPs、或没有可用题时，
+    直接 review_done=True，让图去 explain_kp。
+    """
+    _ = ctx  # ctx 目前只用于 trace
+
+    student_id = _state_int(state, "student_id")
+    chapter_id = _state_int(state, "chapter_id")
+
+    # 1. 取最近的 lesson_summary（kind=3）。
+    entries = repos.memory.load_pack(student_id, None, limit=20)
+    summaries = [
+        entry
+        for entry in entries
+        if entry.get("kind") == MemoryKind.LESSON_SUMMARY
+    ]
+    if not summaries:
+        return {"review_done": True, "review_items": [], "review_index": 0}
+
+    summaries.sort(
+        key=lambda entry: int(entry.get("last_seen_at") or 0),
+        reverse=True,
+    )
+    latest = summaries[0]
+
+    # 2. structured 是 JSON；优先找 weak_kp_ids，兼容 weak_kps/weak_points。
+    structured = latest.get("structured")
+    if isinstance(structured, str):
+        try:
+            structured = json.loads(structured)
+        except json.JSONDecodeError:
+            structured = {}
+    if not isinstance(structured, dict):
+        structured = {}
+
+    raw_weak = (
+        structured.get("weak_kp_ids")
+        or structured.get("weak_kps")
+        or structured.get("weak_points")
+        or []
+    )
+    weak_kp_ids: list[int] = []
+    for value in raw_weak:
+        if isinstance(value, dict):
+            value = value.get("kp_id")
+        try:
+            kp_id = int(value)
+        except (TypeError, ValueError):
+            continue
+        if kp_id not in weak_kp_ids:
+            weak_kp_ids.append(kp_id)
+
+    if not weak_kp_ids:
+        # 上节没有记录薄弱 KP：不要为了回顾而回顾。
+        return {"review_done": True, "review_items": [], "review_index": 0}
+
+    # 3. 只从 approved practice 里选；按 weak KPs 顺序，最多 2 题。
+    items = repos.items.approved_for_chapter(
+        chapter_id, purpose=ItemPurpose.PRACTICE
+    ) or []
+
+    by_kp: dict[int, list[int]] = {}
+    for item in items:
+        kp_id = item.get("knowledge_point_id", item.get("kp_id"))
+        version_id = item.get("item_version_id")
+        if kp_id is None or version_id is None:
+            continue
+        by_kp.setdefault(int(kp_id), []).append(int(version_id))
+
+    selected: list[int] = []
+    for kp_id in weak_kp_ids:
+        for version_id in by_kp.get(kp_id, []):
+            if version_id not in selected:
+                selected.append(version_id)
+            if len(selected) >= 2:
+                break
+        if len(selected) >= 2:
+            break
+
+    if not selected:
+        return {"review_done": True, "review_items": [], "review_index": 0}
+
+    return {
+        "review_done": False,
+        "review_items": selected,
+        "review_index": 0,
+    }
 
 
 def review(
@@ -310,5 +542,12 @@ def time_check(
     *,
     now_ms: int,
 ) -> bool:
-    """返回 True 表示还有时间；False 表示到点。函数/条件边，不是节点。"""
-    _todo("time_check")
+    """返回 True 表示还有时间；False 表示到点。
+
+    这是条件边/纯函数，不是节点。`ends_at_ms <= now_ms` 即到点；
+    没设置 ends_at_ms 时视为不限制时间（测试/早期 stub 方便）。
+    """
+    ends_at_ms = state.get("ends_at_ms")
+    if not ends_at_ms:
+        return True
+    return now_ms < int(ends_at_ms)

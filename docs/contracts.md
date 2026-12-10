@@ -315,6 +315,7 @@ SELECT * FROM answer WHERE student_id = ? ORDER BY created_at DESC LIMIT 20;
 - `llm_inferred` 默认 `proposed`，不能直接当事实用；`confirmed` 才强使用；`rejected/expired` 不用。
 - 写时机：`finish_kp` 更新 strategy_effect/misconception evidence；`summary` 写 lesson_summary；**不每轮写**。
 - 读时机：`prepare` 读 memory pack（当前 KP + 最近 1–2 条 lesson_summary + confirmed 偏好）；不全量注入。
+- `lesson_summary.structured` 最小契约：`{"weak_kp_ids": [..], "covered_kp_ids": [..], "next_review_kp_ids": [..]}`；`review_prev` 只从 `weak_kp_ids` 选复习题，没有就跳过。
 - 隐私：不写原始聊天/PII；不推断敏感特征；真实学生前做 redaction（脱敏）/DPIA（数据保护影响评估）。
 - M1a 最小：lesson_summary + 从 `answer.strategy` 聚合的 strategy_effect + misconception 标签；不做 LLM extractor。
 - M2 完整：`student_memory` + `MemoryExtractor` + `MemoryRead/MemoryWrite middleware`（读写中间件）+ 管理员确认。

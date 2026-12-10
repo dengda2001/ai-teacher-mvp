@@ -8,7 +8,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Protocol, Sequence
+from typing import Any, Protocol
+
+from .enums import ItemPurpose, KPStatus
 
 Row = dict[str, Any]
 
@@ -61,17 +63,19 @@ class ProgressRepo(Protocol):
     def upsert(self, student_id: int, kp_id: int, **fields: Any) -> None:
         """插入/更新进度字段。"""
 
-    def mark(self, student_id: int, kp_id: int, status: int) -> None:
-        """设置 status：0=pending,1=current,2=passed,3=abandoned。"""
+    def mark(self, student_id: int, kp_id: int, status: KPStatus) -> None:
+        """设置 KP 状态：KPStatus.PENDING/CURRENT/PASSED/ABANDONED。"""
 
 
 class ItemRepo(Protocol):
     """item / item_version（题库）。"""
 
-    def approved_for_kp(self, kp_id: int, purpose: int | None = None) -> list[Row]:
-        """取当前 approved（已审核）版本；purpose: 0=example,1=practice。"""
+    def approved_for_kp(self, kp_id: int, purpose: ItemPurpose | None = None) -> list[Row]:
+        """取当前 approved（已审核）版本；purpose=EXAMPLE/PRACTICE。"""
 
-    def approved_for_chapter(self, chapter_id: int, purpose: int | None = None) -> list[Row]:
+    def approved_for_chapter(
+        self, chapter_id: int, purpose: ItemPurpose | None = None
+    ) -> list[Row]:
         """取整章 approved 题（用于上节回顾/章节 checkpoint）。"""
 
     def by_version_id(self, item_version_id: int) -> Row | None:
