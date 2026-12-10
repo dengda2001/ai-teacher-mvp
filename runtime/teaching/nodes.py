@@ -7,20 +7,23 @@
 """
 from __future__ import annotations
 
+import hashlib
 import json
 from typing import Any
 
 from domain.enums import (
+    AnswerSource,
     AssessmentMode,
     ChapterStatus,
     ItemPurpose,
     KPStatus,
     MemoryKind,
+    Verdict,
 )
 from domain.repositories import Repos
 from langgraph.types import Command, interrupt
 
-from .contracts import Decision, Grader, RunContext, Teacher
+from .contracts import Decision, GradeResult, Grader, RunContext, Teacher
 from .state import TeachingState
 
 
@@ -94,6 +97,17 @@ def _fields_from_spec(value: Any) -> list[dict[str, Any]]:
     if isinstance(value, list):
         return value
     return []
+
+
+def _submission_id(
+    thread_id: str,
+    item_version_id: int,
+    cycle: int,
+    attempt_no: int,
+) -> str:
+    """确定性 submission_id：同一 thread/item/cycle/attempt 得到同一个值。"""
+    raw = f"{thread_id}:{item_version_id}:{cycle}:{attempt_no}"
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
 def begin(
@@ -613,9 +627,125 @@ def grade(
     ctx: RunContext,
     grader: Grader,
     event: dict[str, Any],
+    now_ms: int,
 ) -> dict[str, Any]:
-    """practice 专用判分；写 answer，更新 kp_progress；生成 feedback 内容。"""
-    _todo("grade")
+    """practice 专用判分；写 answer，更新 kp_progress；生成 feedback 内容。
+
+    只把首次作答（attempt_no=1、source=practice）计入 evidence。
+    partial 按 wrong 计；needs_judge 不计 evidence。
+    """
+    student_id = _state_int(state, "student_id")
+    tenant_id = _state_int(state, "tenant_id")
+    lesson_session_id = _state_int(state, "lesson_session_id")
+    kp_id = _state_int(state, "kp_id")
+    item_version_id = _state_int(state, "current_item_version_id")
+
+    cycle = int(state.get("cycle", 0) or 0)
+    attempt_no = int(state.get("answer_attempt", 1) or 1)
+    strategy = int(state.get("strategy", 0) or 0)
+
+    # practice 的 interrupt 结果应已写入 state.submission；event 作为兜底。
+    submission = state.get("submission") or event
+    if not isinstance(submission, dict):
+        raise ValueError("grade 需要 state['submission'] 或 event 为 dict")
+
+    item = repos.items.by_version_id(item_version_id)
+    if item is None:
+        raise RuntimeError(f"item_version 不存在：{item_version_id}")
+
+    answer = submission.get("answer", submission.get("submitted"))
+    if isinstance(answer, str):
+        submitted = answer
+    else:
+        submitted = json.dumps(answer, ensure_ascii=False, sort_keys=True)
+
+    # Grader 抛错时不让图崩：按 needs_judge 记录，不计 evidence。
+    try:
+        result = grader(item, submitted)
+    except Exception as exc:  # noqa: BLE001 - 这里必须兜底
+        result = GradeResult(
+            verdict=Verdict.NEEDS_JUDGE,
+            score=None,
+            detail=f"判分服务暂时不可用：{exc}",
+        )
+
+    verdict = int(result.verdict)
+    score = result.score
+    detail = result.detail or ""
+
+    submission_id = _submission_id(
+        ctx.thread_id, item_version_id, cycle, attempt_no
+    )
+    repos.answers.insert(
+        submission_id=submission_id,
+        tenant_id=tenant_id,
+        student_id=student_id,
+        lesson_session_id=lesson_session_id,
+        item_version_id=item_version_id,
+        cycle=cycle,
+        attempt_no=attempt_no,
+        strategy=strategy,
+        submitted=submitted,
+        verdict=verdict,
+        score=score,
+        source=int(AnswerSource.PRACTICE),
+        time_s=float(submission.get("think_s") or 0),
+        trace_id=ctx.trace_id,
+        created_at=now_ms,
+    )
+
+    # kp_progress 是投影：从首次作答重算，不信任增量。
+    first_attempts = repos.answers.first_attempts(student_id, kp_id, cycle)
+    practice_first = [
+        row
+        for row in first_attempts
+        if row.get("source") == AnswerSource.PRACTICE
+    ]
+    correct_n = sum(
+        1 for row in practice_first if row.get("verdict") == Verdict.CORRECT
+    )
+    wrong_n = sum(
+        1
+        for row in practice_first
+        if row.get("verdict") in (Verdict.INCORRECT, Verdict.PARTIAL)
+    )
+    evidence_n = correct_n + wrong_n
+    level = (
+        (1 + correct_n) / (2 + correct_n + wrong_n)
+        if evidence_n > 0
+        else 0.0
+    )
+
+    progress_fields: dict[str, Any] = {
+        "cycle": cycle,
+        "strategy": strategy,
+        "correct_n": correct_n,
+        "wrong_n": wrong_n,
+        "evidence_n": evidence_n,
+        "level": level,
+        "updated_at": now_ms,
+    }
+    if item.get("item_id") is not None:
+        progress_fields["current_item_id"] = item["item_id"]
+    repos.progress.upsert(student_id, kp_id, **progress_fields)
+
+    if detail:
+        feedback = detail
+    elif verdict == Verdict.CORRECT:
+        feedback = "答对了，继续下一题。"
+    else:
+        feedback = "这次还没完全正确，我们看一下关键步骤。"
+
+    return {
+        "last_verdict": {
+            "verdict": verdict,
+            "level": level,
+            "evidence_n": evidence_n,
+        },
+        "last_feedback": feedback,
+        "last_node": "grade",
+        "submission": None,
+    }
 
 
 def student_turn(

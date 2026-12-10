@@ -179,6 +179,12 @@ START
 - `ask_check`：`interrupt()` 等学生；段后检查题需要 section↔item 映射（M2）。
 - 外层代码控制段落顺序、时间盒、pass/abandon；LLM 只决定“这一段怎么讲”。
 
+### 6.6 Prompt 管理
+
+- 所有 LLM prompt 统一放 `prompts/`，按 `system/explain/followup/feedback/eval` 分子目录。
+- 节点只引用 prompt 文件，不内联长 prompt；`strategy` 对应 `prompts/explain/strategies/*.md`。
+- before_answer 的 prompt 不得包含 solution/完整解法；答案可见性由 `last_node` 推导。
+
 ## 7. 内容流水线
 
 ### 7.0 现成语料（2026-12-03 实测）

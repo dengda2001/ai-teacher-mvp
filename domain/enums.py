@@ -58,3 +58,23 @@ class MemoryKind(IntEnum):
     LESSON_SUMMARY = 3   # 每节总结（review_prev 读）
     GOAL = 4             # 学习目标
 
+
+class AnswerSource(IntEnum):
+    """answer.source：这条作答来自哪个教学环节。"""
+
+    PRACTICE = 0     # 练习题
+    EXAMPLE = 1      # 例题
+    DIAGNOSTIC = 2   # 复习/诊断题
+
+
+class Verdict(IntEnum):
+    """answer.verdict：判分结论。"""
+
+    INCORRECT = 0
+    CORRECT = 1
+    NEEDS_JUDGE = 2
+    PARTIAL = 3
+    ERROR = 4
+    NOT_GRADED = 5
+
+

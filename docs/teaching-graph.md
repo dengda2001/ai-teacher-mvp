@@ -276,9 +276,10 @@ resume = Command(resume={
 ### 5.6 `grade`（代码 + LLM judge）
 
 - 按 `answer_type`：numeric（多字段）→ 逐字段规则，全对 `correct` / 部分对 `partial` / 全错 `incorrect`；short_text → LLM judge；`needs_judge` 不计分。M1a 不做 mc。
-- 写 `answer`：`submission_id` 确定性/幂等；`cycle`、`attempt_no`、`strategy`。
-- 更新 `kp_progress`：首次作答、`correct_n/wrong_n/evidence_n/level`（从 answer 重算）。
-- `commit_step()`：checkpoint → answer → kp_progress → event。
+- 写 `answer`：`source=0 (practice)`；`submission_id = hash(thread_id, item_version_id, cycle, answer_attempt)`；`cycle`、`attempt_no=answer_attempt`、`strategy`。
+- 更新 `kp_progress`：首次作答、`correct_n/wrong_n/evidence_n/level`（从 `first_attempts` 重算）；`partial` 按 wrong；`needs_judge` 不计 evidence。
+- 输出 `last_verdict={verdict, level, evidence_n}`、`last_feedback`、`last_node="grade"`；不写 memory。
+- `commit_step()`：T3a adapter 负责 checkpoint → answer → kp_progress → event 的事务/幂等。
 
 ### 5.7 `decide`（纯代码）
 
@@ -612,6 +613,13 @@ domain/
 ├── teaching.py          # 纯函数：mastery、routing、gate
 ├── commit.py            # commit_step + 对账
 └── repositories.py      # DB 访问，无框架依赖
+
+prompts/                 # 所有 LLM prompt；节点只引用文件
+├── system/
+├── explain/strategies/
+├── followup/
+├── feedback/
+└── eval/
 ```
 
 - `domain/` 不 import LangGraph；`runtime/` 只做编排。

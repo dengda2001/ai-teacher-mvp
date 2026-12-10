@@ -130,15 +130,15 @@
 
 ### `grade`
 
-- **目的**：判对错；写 `answer`；更新 `kp_progress`；生成 feedback 内容。
-- **输入**：item、submission、`answer_spec`、`cycle`、`attempt_no`、`strategy`。
-- **输出**：`verdict`/`score`/`detail`；`last_verdict`；`kp_progress` 更新。
-- **DB 写**：`answer`、`kp_progress`、`commit_step`。
-- **不变量**：只首次作答进 mastery；`partial` 按 wrong；`needs_judge` 不计证据；`submission_id` 服务端派生/幂等。
-- **失败**：判分异常 → `needs_judge`，不崩图。
-- **验收**：4 个转移测试通过；重复提交不重复计分。
-- **提示**：先按 `answer_type` 走规则；text 走 LLM judge；partial/needs_judge 按 contracts；写库用 `commit_step`。
-- **不要做**：让 feedback 改 verdict；在 grade 里写 memory。
+- **目的**：practice 判分；写 `answer`；更新 `kp_progress` 投影；生成 feedback 内容。
+- **输入**：item、`submission`、`answer_spec`、`cycle`、`answer_attempt`、`strategy`、`now_ms`。
+- **输出**：`last_verdict`（verdict/level/evidence_n）、`last_feedback`；`last_node="grade"`。
+- **DB 写**：`answer`（source=0 practice，submission_id 确定性幂等）、`kp_progress`（从首次作答重算）。
+- **不变量**：只首次作答（attempt_no=1）进 mastery；`partial` 按 wrong；`needs_judge` 不计 evidence；重复提交不重复计分；不写 memory。
+- **失败**：判分异常 → `needs_judge`，不崩图；仍然写 answer，但 evidence 不变。
+- **验收**：4 个转移测试通过；重复提交幂等；level = (1+correct)/(2+correct+wrong)。
+- **提示**：先把 answer 序列化成字符串；source=0；写库后从 `first_attempts` 重算，不信任增量。T3a 的 adapter 负责事务/`commit_step`。
+- **不要做**：让 feedback 改 verdict；在 grade 里写 memory；把 review/example 的 source 混进 practice 统计。
 
 ### `student_turn` / `followup_agent`
 
