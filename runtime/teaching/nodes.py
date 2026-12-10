@@ -18,6 +18,7 @@ from domain.enums import (
     MemoryKind,
 )
 from domain.repositories import Repos
+from langgraph.types import Command, interrupt
 
 from .contracts import Decision, Grader, RunContext, Teacher
 from .state import TeachingState
@@ -78,6 +79,23 @@ def _public_item(row: dict[str, Any]) -> dict[str, Any]:
     return {key: value for key, value in row.items() if key not in _SECRET_ITEM_KEYS}
 
 
+def _fields_from_spec(value: Any) -> list[dict[str, Any]]:
+    """从 answer_spec 里取出 UI 字段，不返回答案本身。"""
+    if not value:
+        return []
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except json.JSONDecodeError:
+            return []
+    if isinstance(value, dict):
+        fields = value.get("fields", [])
+        return fields if isinstance(fields, list) else []
+    if isinstance(value, list):
+        return value
+    return []
+
+
 def begin(
     state: TeachingState,
     *,
@@ -126,6 +144,7 @@ def begin(
     defaults: dict[str, Any] = {
         "current_item_version_id": None,
         "review_done": False,
+        "review_timeout": False,
         "review_items": [],
         "review_index": 0,
         "review_deadline_ms": 0,
@@ -294,16 +313,27 @@ def review_prev(
     *,
     repos: Repos,
     ctx: RunContext,
+    now_ms: int | None = None,
 ) -> dict[str, Any]:
     """有上节 lesson_summary 时，从 weak_kp_ids 抽最多 2 道复习题；没有则跳过。
 
     不随机复习：没有上节 summary、没有 weak KPs、或没有可用题时，
     直接 review_done=True，让图去 explain_kp。
+    `now_ms` 只用于设置 5 分钟复习截止时间；不传则交给 review 设置。
     """
     _ = ctx  # ctx 目前只用于 trace
 
     student_id = _state_int(state, "student_id")
     chapter_id = _state_int(state, "chapter_id")
+
+    def skip() -> dict[str, Any]:
+        return {
+            "review_done": True,
+            "review_timeout": False,
+            "review_items": [],
+            "review_index": 0,
+            "review_deadline_ms": 0,
+        }
 
     # 1. 取最近的 lesson_summary（kind=3）。
     entries = repos.memory.load_pack(student_id, None, limit=20)
@@ -313,7 +343,7 @@ def review_prev(
         if entry.get("kind") == MemoryKind.LESSON_SUMMARY
     ]
     if not summaries:
-        return {"review_done": True, "review_items": [], "review_index": 0}
+        return skip()
 
     summaries.sort(
         key=lambda entry: int(entry.get("last_seen_at") or 0),
@@ -350,7 +380,7 @@ def review_prev(
 
     if not weak_kp_ids:
         # 上节没有记录薄弱 KP：不要为了回顾而回顾。
-        return {"review_done": True, "review_items": [], "review_index": 0}
+        return skip()
 
     # 3. 只从 approved practice 里选；按 weak KPs 顺序，最多 2 题。
     items = repos.items.approved_for_chapter(
@@ -376,12 +406,18 @@ def review_prev(
             break
 
     if not selected:
-        return {"review_done": True, "review_items": [], "review_index": 0}
+        return skip()
+
+    deadline_ms = 0
+    if now_ms is not None:
+        deadline_ms = int(now_ms) + 5 * 60 * 1000
 
     return {
         "review_done": False,
+        "review_timeout": False,
         "review_items": selected,
         "review_index": 0,
+        "review_deadline_ms": deadline_ms,
     }
 
 
@@ -390,10 +426,116 @@ def review(
     *,
     repos: Repos,
     ctx: RunContext,
+    now_ms: int,
     event: dict[str, Any] | None = None,
-) -> dict[str, Any]:
-    """interrupt 出第 review_index 道复习题；只收答案，不判分、不写库。"""
-    _todo("review")
+) -> Command:
+    """interrupt 出第 review_index 道复习题；只收答案，不判分、不写库。
+
+    超时处理：不直接结束本节，也不继续做题；设置 review_done=True、
+    review_timeout=True，跳到 explain_kp。后续 explain_kp 可以根据
+    review_timeout 先做一段薄弱点回顾，再进入本章讲解。
+    """
+    _ = ctx  # ctx 目前只用于 trace
+
+    review_items = [int(value) for value in state.get("review_items", [])]
+    index = int(state.get("review_index", 0) or 0)
+
+    # 没有题、或复习已经完成：直接进入本章讲解。
+    if state.get("review_done", False) or not review_items:
+        return Command(
+            goto="explain_kp",
+            update={
+                "review_done": True,
+                "review_timeout": False,
+                "submission": None,
+            },
+        )
+
+    if index < 0 or index >= len(review_items):
+        return Command(
+            goto="explain_kp",
+            update={
+                "review_done": True,
+                "review_timeout": False,
+                "submission": None,
+            },
+        )
+
+    deadline_ms = int(state.get("review_deadline_ms") or 0)
+    if deadline_ms <= 0:
+        # 正常路径由 review_prev 设置；这里兜底，方便单测/直接调用。
+        deadline_ms = int(now_ms) + 5 * 60 * 1000
+
+    # 到点：跳过剩余复习题，但不结束本节；让 explain_kp 先回顾再讲本章。
+    if now_ms >= deadline_ms:
+        return Command(
+            goto="explain_kp",
+            update={
+                "review_done": True,
+                "review_timeout": True,
+                "review_deadline_ms": deadline_ms,
+                "submission": None,
+                "last_feedback": "复习时间到，接下来先回顾薄弱点，再进行本章讲解。",
+            },
+        )
+
+    version_id = review_items[index]
+    item = repos.items.by_version_id(version_id)
+    if item is None:
+        return Command(
+            goto="explain_kp",
+            update={
+                "review_done": True,
+                "review_timeout": False,
+                "review_deadline_ms": deadline_ms,
+                "submission": None,
+                "last_feedback": "复习题暂时不可用，先进入本章讲解。",
+            },
+        )
+
+    payload = {
+        "type": "review_question",
+        "q_id": version_id,
+        "stem": item.get("stem", ""),
+        "answer_type": int(item.get("answer_type", 3)),
+        "fields": _fields_from_spec(item.get("answer_spec")),
+        "index": index,
+        "total": len(review_items),
+        "deadline_ms": deadline_ms,
+    }
+
+    # interrupt 会暂停；resume 时节点从头重跑，event 为 resume 值。
+    if event is None:
+        event = interrupt(payload)
+    if not isinstance(event, dict):
+        raise ValueError("review 的 resume 值必须是 dict")
+
+    event_type = event.get("type")
+    if event_type == "question":
+        text = str(event.get("text", "")).strip()
+        if not text:
+            raise ValueError("question 事件缺少 text")
+        return Command(
+            goto="student_turn",
+            update={
+                "last_node": "review",
+                "pending_question": text,
+                "review_deadline_ms": deadline_ms,
+                "review_timeout": False,
+            },
+        )
+
+    if event_type == "submit":
+        return Command(
+            goto="review_grade",
+            update={
+                "submission": event,
+                "review_deadline_ms": deadline_ms,
+                "review_timeout": False,
+            },
+        )
+
+    raise ValueError(f"review 不接受 event.type={event_type!r}")
 
 
 def review_grade(
@@ -414,7 +556,10 @@ def explain_kp(
     ctx: RunContext,
     teacher: Teacher,
 ) -> dict[str, Any]:
-    """按当前 KP 慢讲；用 memory_pack/strategy；输出 Explanation；不写 DB。"""
+    """按当前 KP 慢讲；用 memory_pack/strategy；输出 Explanation；不写 DB。
+
+    review_timeout=True 时，先用一小段回顾 weak KPs，再进入当前 KP 讲解。
+    """
     _todo("explain_kp")
 
 

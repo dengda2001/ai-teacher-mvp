@@ -147,7 +147,7 @@ START
 ### 6.2 状态与线程
 
 - `thread_id = student_id:chapter_id:lesson_session_id`（每节课一个 thread）。
-- **LangGraph state（执行态，最小集）**：`tenant_id`、`student_id`、`chapter_id`、`kp_id`、`lesson_session_id`、`current_item_version_id`、`strategy`、`cycle`、`answer_attempt`、`review_done`、`review_items`、`review_index`、`review_deadline_ms`、`last_node`、`pending_question`、`last_verdict`、`last_feedback`、`hint_level`、`submission`、`example_result`、`ends_at_ms`、`assessment_mode`、`threshold`、`min_evidence`、`chapter_complete`、`context_pack`、`memory_pack`、`messages`。
+- **LangGraph state（执行态，最小集）**：`tenant_id`、`student_id`、`chapter_id`、`kp_id`、`lesson_session_id`、`current_item_version_id`、`strategy`、`cycle`、`answer_attempt`、`review_done`、`review_timeout`、`review_items`、`review_index`、`review_deadline_ms`、`last_node`、`pending_question`、`last_verdict`、`last_feedback`、`hint_level`、`submission`、`example_result`、`ends_at_ms`、`assessment_mode`、`threshold`、`min_evidence`、`chapter_complete`、`context_pack`、`memory_pack`、`messages`。
 - **DB（领域态）**：`kp_progress`、`answer`、`lesson_session`、`credit_txn`、`student_memory`。
 - **一致性**：`commit_step()` 唯一写入口；checkpoint 主、`kp_progress` 投影；`submission_id` 幂等；resume 时对账。
 

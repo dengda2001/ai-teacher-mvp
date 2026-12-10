@@ -15,7 +15,7 @@ class ContractsTest(unittest.TestCase):
         for key in (
             "tenant_id", "student_id", "chapter_id", "kp_id", "lesson_session_id",
             "current_item_version_id", "strategy", "cycle", "answer_attempt",
-            "review_done", "review_items", "review_index", "review_deadline_ms",
+            "review_done", "review_timeout", "review_items", "review_index", "review_deadline_ms",
             "last_node", "pending_question", "last_verdict", "last_feedback", "hint_level",
             "submission", "example_result", "ends_at_ms",
             "assessment_mode", "threshold", "min_evidence", "chapter_complete",
@@ -85,7 +85,7 @@ class ContractsTest(unittest.TestCase):
 
     def test_node_stubs_raise(self):
         with self.assertRaises(NotImplementedError):
-            nodes.review({}, repos=None, ctx=None)  # type: ignore[arg-type]
+            nodes.summary({}, repos=None, ctx=None)  # type: ignore[arg-type]
         with self.assertRaises(NotImplementedError):
             nodes.decide({}, repos=None, ctx=None)  # type: ignore[arg-type]
         with self.assertRaises(NotImplementedError):

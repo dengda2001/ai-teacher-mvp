@@ -96,10 +96,12 @@ class ReviewPrevTest(unittest.TestCase):
             {"student_id": 2, "chapter_id": 1},  # type: ignore[arg-type]
             repos=make_repos(memory, items),
             ctx=make_ctx(),
+            now_ms=1000,
         )
         self.assertFalse(out["review_done"])
         self.assertEqual(out["review_items"], [21, 11])
         self.assertEqual(out["review_index"], 0)
+        self.assertEqual(out["review_deadline_ms"], 1000 + 5 * 60 * 1000)
 
     def test_parses_structured_json_and_dict_weak_points(self) -> None:
         memory = FakeMemoryRepo(

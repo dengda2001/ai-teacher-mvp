@@ -34,6 +34,7 @@ class TeachingState(MessagesState, total=False):
 
     # ---------------- 复习（一题一题出） ----------------
     review_done: bool              # 本节复习是否完成；两题问完/超时后 True
+    review_timeout: bool           # 复习是否因超时跳过剩余题（explain 先做回顾）
     review_items: list[int]        # 预选的 2 个 review item_version_id
     review_index: int              # 当前复习第几题：0 或 1
     review_deadline_ms: int        # 复习 5 分钟截止时间（epoch ms）

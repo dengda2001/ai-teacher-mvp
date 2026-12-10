@@ -45,7 +45,7 @@
 ### `review_prev`
 
 - **目的**：读最近一条 lesson_summary，从 `structured.weak_kp_ids` 抽最多 2 道 approved practice；没有就跳过。
-- **输入**：`student_memory(kind=3)`、`structured.weak_kp_ids`、item repo。
+- **输入**：`student_memory(kind=3)`、`structured.weak_kp_ids`、item repo、`now_ms`（用于 5 分钟 deadline）。
 - **输出**：有题 → `review_items`、`review_index=0`、`review_done=False`；没题 → `review_done=True`、`review_items=[]`。
 - **DB 读**：`student_memory`、`item/item_version`。
 - **不变量**：最多 2 题；按 weak KP 顺序；同一 version 不重复；**不计 mastery**；不随机复习。
@@ -56,13 +56,13 @@
 ### `review`
 
 - **目的**：`interrupt` 出 `review_items[review_index]` 这一道复习题，只收学生答案；不判分、不写库。
-- **输入**：`review_items`、`review_index`、item、`answer_spec`、`review_deadline_ms`。
+- **输入**：`review_items`、`review_index`、item、`now_ms`、`review_deadline_ms`。
 - **输出**：`submission`（当前题答案）；下一节点 `review_grade`。
 - **DB**：只读；写 event；**不写 answer/mastery**。
 - **不变量**：一题一题出；`review_items` 预选后不重选；5 分钟；复习不阻塞本节。
-- **失败**：学生提问 → `student_turn`，`last_node="review"`；超时 → 跳过剩余题，`review_done=True`。
+- **失败**：学生提问 → `student_turn`，`last_node="review"`；超时 → `review_done=True`、`review_timeout=True` → `explain_kp`（先做薄弱点回顾，不结束本节）。
 - **不要做**：不要在 `review` 里判分；不要重新选 `review_items`。
-- **验收**：resume 后回到同一 `review_index`；答错也能进入本节；`review` 本身不产生 mastery。
+- **验收**：resume 后回到同一 `review_index`；超时不直接 summary；`review` 本身不产生 mastery。
 
 ### `review_grade`
 
@@ -78,6 +78,7 @@
 ### `explain_kp`
 
 - **目的**：按当前 KP 慢讲；分段/流式；用 memory/strategy；允许随时提问；可点 hint。
+- **review_timeout**：如果 `review_timeout=True`，先用一小段回顾 weak KPs，再进入当前 KP 讲解；不要重新出复习题。
 - **输入**：`context_pack`、`memory_pack`、`strategy`。
 - **输出**：讲解文本/流、`strategy`、`source_refs`、`visual_ids`、`hint_level`。
 - **DB**：只读；写 trace/event；**不写 memory**。

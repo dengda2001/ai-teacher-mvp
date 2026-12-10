@@ -118,6 +118,7 @@ class TeachingState(MessagesState, total=False):
 
     # 复习（一题一题出）
     review_done: bool               # 两题问完/超时后才 True
+    review_timeout: bool            # 超时跳过剩余题；explain 先做薄弱点回顾
     review_items: list[int]         # 预选 2 个 review item_version_id
     review_index: int               # 当前第几题：0/1
     review_deadline_ms: int         # 复习 5 分钟截止时间
@@ -344,7 +345,7 @@ if verdict in (incorrect, partial):   # partial 按 wrong 计
 - 输出：`submission`（当前题答案）；下一节点 `review_grade`。
 - DB：只读；写 event；**不写 `answer`/`kp_progress`/mastery**。
 - 追问：`question` → `student_turn`，`last_node="review"`；回答完回 `review`，继续当前 `review_index`，不进入判分。
-- 不变量：每题一次 interrupt；`review_items` 预选后不重选；`interrupt` 前不判分、不写库；5 分钟到 → 跳过剩余题，`review_done=True`。
+- 不变量：每题一次 interrupt；`review_items` 预选后不重选；`interrupt` 前不判分、不写库；5 分钟到 → `review_done=True`、`review_timeout=True` → `explain_kp`（先回顾薄弱点，不结束本节）。
 
 **`review_grade`（判当前题，不等待）**
 
@@ -424,6 +425,7 @@ review_prev:
 review:
   submit   → review_grade
   question → student_turn（last_node="review"）→ review
+  timeout  → explain_kp（review_done=True, review_timeout=True；先回顾再讲本章）
 
 review_grade:
   还有题（review_index+1 < len(review_items)）→ review
