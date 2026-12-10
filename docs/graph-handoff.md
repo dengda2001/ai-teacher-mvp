@@ -19,7 +19,7 @@
 
 - **目的**：读取/恢复当前 active（进行中）课次；注入时间预算；检查章节是否已完成。
 - **输入**：`student_id`、`chapter_id`、`lesson_session` repo、`v_chapter_progress`。
-- **输出**：`lesson_session_id`、`time_budget_s`、`ends_at_ms`；`remaining_s` 现算；章节完成由 `v_chapter_progress` 判断。
+- **输出**：`lesson_session_id`、`ends_at_ms`、`chapter_complete`；`time_budget_s` 从 `lesson_session` 读，`remaining_s` 现算；章节完成由 `v_chapter_progress` 判断。
 - **DB**：只读 `lesson_session`；清理 stale（过期）active。
 - **不变量**：一个学生同章最多一个 active；`chapter_id` 非空；**不扣课时**。
 - **失败**：没有 active → 让 API 建；stale → 标记 expired；章节完成 → 去 `summary`。
@@ -139,10 +139,10 @@
 ### `student_turn` / `followup_agent`
 
 - **目的**：共享追问闸门；5 个入口（review 作答中 / explain_kp 后 / worked_example 后 / practice 中 / grade feedback 后）；不设次数上限。
-- **输入**：`event.type`、`last_node`、question、context、memory。
-- **输出**：回答文本；`last_node` 静态表决定下一节点；`messages` 按需追加。
+- **输入**：`event.type`、`last_node`、`pending_question`、question、context、memory。
+- **输出**：回答文本；`last_node` 静态表决定下一节点；`pending_question` 用后清空；`messages` 按需追加。
 - **DB**：只读；写 trace；M2 可产出 candidate memory。
-- **不变量**：`last_node` 只由 5 个交互节点写；判分节点不能写；`retry` 复用 `current_item_version_id`；不改 verdict/mastery。
+- **不变量**：`last_node` 由 review/explain_kp/worked_example/practice/grade 写，`review_grade`/`example_grade` 不写；`retry` 复用 `current_item_version_id`；不改 verdict/mastery。
 - **可见性**：`last_node=="grade"` → after_feedback；其余 → before_answer。before_answer 不给答案/完整解法；after_feedback 可讲错因。
 - **失败**：模型超时/超步 → 模板回答；然后按 `last_node` 回原阶段。
 - **提示**：review 作答中的 `question` 回 `review`，继续当前 `review_index`；explain 的 continue → `worked_example`；grade 的 continue → `decide`。
@@ -179,7 +179,8 @@
 ### `time_check` / `hint`
 
 - **time_check**：函数/条件边，不是节点；`remaining_s <= 0` → summary。
-- **hint**：UI 事件，不是节点；预生成 hint ladder，取下一级，不推进图、不判分。
+- **hint**：事件，不是新节点；回到当前交互节点重新 `interrupt`，只改 `hint_level`，不进入下一阶段、不判分。
+- **路由方式**：交互节点优先用 `Command(goto=...)`；若改用 conditional edge，需要额外存 `last_action`。
 
 ## 2. Claude 提供的测试 fixture（dd 写断言）
 
@@ -199,16 +200,17 @@
 | worked_example skip | 直接进 `example_solution`；不写 `answer` |
 | example_grade | 只算结果；不写 `answer`/`kp_progress` |
 | feedback 后追问 | verdict/mastery 不变 |
-| `last_node` | 只由 5 个交互节点写；判分节点不写 |
+| `last_node` | 由 review/explain_kp/worked_example/practice/grade 写；review_grade/example_grade 不写 |
 | 下节 prepare | 新 thread；能读到上节 lesson_summary |
 
-## 3. dd 的实现顺序
+## 3. dd 的实现顺序（对应 T2 D1–D8）
 
-1. 先读 `TeachingState` / protocols / 节点签名。
-2. 实现 `begin` + `prepare` + `decide` 的最小闭环，用 StubTeacher/规则 grader。
-3. 加 `explain_kp` + `practice` + `grade`，跑 4 个转移测试。
-4. 加 `review` + `review_grade`：先测“一题一题出、resume 不重选”，再测“作答中 `question` → `student_turn` → `last_node="review"`”，最后测 `source=2` 不写 mastery。
-5. 加 `worked_example` + `example_grade` + `example_solution`：测解答在提交/跳过前不可见；`skip` 直接进 solution；`submission` 共用。
-6. 加 `student_turn`/`followup_agent`；测 5 个入口、`last_node` 静态表、`retry` 复用同一题。
-7. 加 memory 读/写、hint、time_check。
-8. 每完成一个节点，向 Claude 讲输入/输出/失败路径；Claude review，不代写。
+1. 先读 `TeachingState` / protocols / 节点签名；确认 `Command` vs conditional edge 的选择。
+2. **D1**：`graph.py` 骨架 + `begin` + `prepare` + `review_prev`；per-lesson thread、state 默认值。
+3. **D2**：`review` + `review_grade`：一题一题出、resume 不重选、`source=2` 不写 mastery。
+4. **D3**：`explain_kp` + `worked_example` + `example_grade` + `example_solution`：解答先藏、skip 直接 solution。
+5. **D4**：`practice` + `grade`：`submission`、`answer_attempt`、首次作答计 evidence、幂等。
+6. **D5**：`student_turn` + `followup_agent`：`last_node` 静态表、`pending_question`、5 个入口。
+7. **D6**：`decide` + `finish_kp` + `next_kp` + `summary` + `time_check`：四条出口。
+8. **D7/D8**：interrupt 重跑/恢复、per-lesson checkpoint、转移测试与 graph eval case。
+9. 每完成一个节点，向 Claude 讲输入/输出/失败路径；Claude review，不代写。

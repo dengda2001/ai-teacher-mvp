@@ -16,9 +16,9 @@ class ContractsTest(unittest.TestCase):
             "tenant_id", "student_id", "chapter_id", "kp_id", "lesson_session_id",
             "current_item_version_id", "strategy", "cycle", "answer_attempt",
             "review_done", "review_items", "review_index", "review_deadline_ms",
-            "last_node", "last_verdict", "last_feedback", "hint_level",
-            "submission", "example_result", "ends_at_ms", "time_budget_s",
-            "assessment_mode", "threshold", "min_evidence",
+            "last_node", "pending_question", "last_verdict", "last_feedback", "hint_level",
+            "submission", "example_result", "ends_at_ms",
+            "assessment_mode", "threshold", "min_evidence", "chapter_complete",
             "context_pack", "memory_pack", "messages",
         ):
             self.assertIn(key, ann)
@@ -28,13 +28,13 @@ class ContractsTest(unittest.TestCase):
         self.assertEqual(g.verdict, 1)
         e = Explanation(text="hello", strategy=2, source_refs=[{"anchor": "heat"}])
         self.assertEqual(e.text, "hello")
-        d = Decision(next="summary", updates={"phase": 5})
+        d = Decision(next="summary", updates={"review_done": True})
         self.assertEqual(d.next, "summary")
         ctx = RunContext(
-            trace_id="t1", thread_id="2:1", lesson_session_id=1,
+            trace_id="t1", thread_id="2:1:1", lesson_session_id=1,
             kp_id=1, step="explain", purpose="explain",
         )
-        self.assertEqual(ctx.thread_id, "2:1")
+        self.assertEqual(ctx.thread_id, "2:1:1")
 
     def test_plan_valid(self):
         step = LessonStep(StepType.EXPLAIN, "heat:s1", [10], strategy=0)
@@ -85,7 +85,7 @@ class ContractsTest(unittest.TestCase):
 
     def test_node_stubs_raise(self):
         with self.assertRaises(NotImplementedError):
-            nodes.begin({}, repos=None, ctx=None, now_ms=0)  # type: ignore[arg-type]
+            nodes.prepare({}, repos=None, ctx=None)  # type: ignore[arg-type]
         with self.assertRaises(NotImplementedError):
             nodes.decide({}, repos=None, ctx=None)  # type: ignore[arg-type]
         with self.assertRaises(NotImplementedError):

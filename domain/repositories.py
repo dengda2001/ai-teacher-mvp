@@ -52,6 +52,9 @@ class ProgressRepo(Protocol):
     def list_for_chapter(self, student_id: int, chapter_id: int) -> list[Row]:
         """取该学生该章所有 KP 进度，按 kp ordinal 排序。"""
 
+    def chapter_progress(self, student_id: int, chapter_id: int) -> Row | None:
+        """读 v_chapter_progress：status/coverage/avg_level；没有进度返回 None。"""
+
     def seed_for_chapter(self, student_id: int, chapter_id: int) -> None:
         """为章节所有 KP 建 pending 行（幂等）。"""
 

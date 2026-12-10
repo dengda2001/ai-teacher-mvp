@@ -10,7 +10,7 @@ class RunContext:
     """一次运行/调用的上下文，用于串 trace。"""
 
     trace_id: str                  # 一次 run 的 trace id
-    thread_id: str                 # student_id:chapter_id
+    thread_id: str                 # student_id:chapter_id:lesson_session_id
     lesson_session_id: int         # 当前课次
     kp_id: int | None              # 当前知识点
     step: str                      # explain/example/practice/grade/feedback/judge/tool

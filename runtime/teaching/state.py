@@ -25,7 +25,7 @@ class TeachingState(MessagesState, total=False):
     chapter_id: int                # 当前章节 id
     kp_id: int | None              # 当前知识点 id；None 表示未进入 KP
     lesson_session_id: int         # 当前 40 分钟课次 id；thread_id 的最后一段
-    current_item_version_id: int | None  # 当前题目版本 id（answer 指向它）
+    current_item_version_id: int | None  # 当前交互 item_version（review/example/practice）；interrupt 前写入
 
     # ---------------- 讲解 / 重讲控制 ----------------
     strategy: int                  # 当前讲法：M1a 只用 0=default,1=worked_example,4=step_by_step
@@ -40,6 +40,7 @@ class TeachingState(MessagesState, total=False):
 
     # ---------------- student_turn / 反馈 ----------------
     last_node: str | None          # 哪个节点进入 student_turn；查表决定 question/continue 落点
+    pending_question: str | None   # 当前学生问题原文；student_turn → followup_agent 用
     last_verdict: dict[str, Any] | None  # {verdict, level, evidence_n}；decide 用
     last_feedback: str | None      # 最近一次给学生看的反馈文本
     hint_level: int                # 当前题提示等级；0=未使用
@@ -50,13 +51,14 @@ class TeachingState(MessagesState, total=False):
 
     # ---------------- 时间 ----------------
     ends_at_ms: int                # 本节结束时间（UTC epoch ms）
-    time_budget_s: int             # 本节总预算，通常 2400
 
     # ---------------- 路由阈值（当前 KP） ----------------
     assessment_mode: int           # 0=evidence, 1=explanation_only
     threshold: float               # 当前 KP 的掌握阈值
     min_evidence: int              # 当前 KP 的最少证据数
+    chapter_complete: bool         # 从 v_chapter_progress 读；begin → summary 的路由标记
 
     # ---------------- 上下文 / 记忆 ----------------
+    # 只在prepare/grade等节点从db刷新
     context_pack: dict[str, Any]   # 当前 KP 的讲义/公式/图示；换 KP 清空；不含 solution
     memory_pack: dict[str, Any]    # 当前 KP 记忆包；prepare 刷新，finish/summary 后清空

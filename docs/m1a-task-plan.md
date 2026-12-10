@@ -1,6 +1,6 @@
 # M1a 任务计划 · 协作分工
 
-> v0.1 · 2026-12-07
+> v0.2 · 2026-12-10
 > 目标：2027-02-01 前拿到可公开展示的教学内核；graph 核心由 dd 练手，Claude 写外壳与基础层。
 > 配套：`docs/teaching-graph.md`、`docs/graph-handoff.md`、`docs/contracts.md`、`db/schema.sql`
 
@@ -53,53 +53,70 @@
 | ID | Owner | 任务 | 交付物 | 验收 | 估算 | 依赖 |
 |---|---|---|---|---|---|---:|---|
 | T0 | Claude | 基线与契约 | git 提交；schema/contracts | 工作树干净 | 2h | ✅ |
-| T1 | Claude | 基础定义 | `runtime/teaching/state.py`、`contracts.py`、`plan.py`、`domain/repositories.py`、节点签名 | 类型可 import；字段中文注释；无节点逻辑 | 4–6h | T0 |
-| T2 | **dd** | graph 核心 | `runtime/teaching/graph.py` + `nodes/*` | 走通 ≥3 KP；4 个转移测试；resume；能讲清每步 | 12–18h | T1 |
+| T1 | Claude | 基础定义 | `state.py`、`contracts.py`、`plan.py`、`domain/repositories.py`、节点签名 | 类型可 import；字段中文注释；无节点逻辑 | 4–6h | T0 |
+| T1b | Claude | message meta + 文档/测试清理（可选） | `messages.py`、`MessageKind`、过滤 helper、测试/文档同步 | metadata 可过滤；不影响 graph 逻辑 | 2h | T1 |
+| T2 | **dd** | graph 核心 | `graph.py` + `nodes/*` + D1–D8 | 见 §2.1；≥3 KP；6 个转移测试；resume；能讲清每步 | 19–27h | T1 |
 | T3 | Claude | seed/import | `python -m app.seed ch23` | 17 表 + 1 视图；58 blocks；按 KP 阈值；多值 answer_spec；幂等 | 6–8h | T1 |
+| T3a | Claude | SQLite repository adapters | `infra/sqlite/*.py`；7 个 Protocol 实现；`commit_step()` | 真实 CRUD；事务/幂等；duplicate submission 不重复；无 SQL 泄漏到 domain | 6–8h | T3 |
 | T4 | Claude | LLM 边界 | `llm/types.py`、`llm/gateway.py`、`tools/readonly.py`、`runtime/obs.py` | Observe/Reliability/ToolPermission；4 类失败测试 | 6–9h | T1 |
-| T5 | Claude | API/BFF | FastAPI：session/step/resume/state/hint/trace | 冒烟通过；SSE/JSON 契约；dev 登录 | 6–8h | T1 |
-| T6 | Claude | 前端 | 学生端：讲解/例题/练习/反馈/提示/追问/回顾/计时/续学 | Playwright 跑通；多字段 numeric | 8–12h | T5 |
+| T5 | Claude | API/BFF | FastAPI：session/step/resume/state/hint/trace | per-lesson thread；事件协议 submit/question/hint/continue/retry；SSE/JSON 契约 | 6–8h | T3a |
+| T6 | Claude | 前端 | 学生端：讲解/例题/练习/反馈/提示/追问/回顾/计时/续学 | Playwright 跑通；多字段 numeric；复习逐题 | 8–12h | T5 |
 | T7 | Claude + dd | Eval | `app/eval.py`、`evals/cases/*.yaml`、4 类失败 case | 一条命令出 pass rate/成本/延迟；dd 补 graph case | 6–8h + 2–3h | T2/T4 |
-| T8 | Claude + dd | 集成/可靠性 | kill→resume、timeout→fallback、cost cap | 3 个数字；本地 demo | 4–6h | T2/T4/T5 |
+| T8 | Claude + dd | 集成/可靠性 | kill→resume、timeout→fallback、cost cap | 3 个数字；本地 demo；per-lesson thread 验证 | 4–6h | T2/T4/T5 |
 | T9 | Claude | 作品集 | 公开 repo、README 数字、3 分钟录屏、一页报告 | 能讲 3 分钟；有数字 | 3h | T6/T7/T8 |
 
-**总估算**：Claude 约 39–54h；dd 约 14–21h（graph + 测试 + review）。dd 的 35–50h 主要花在 graph 核心与理解上。
+### 2.1 T2 graph 核心子任务（dd）
+
+| ID | 任务 | 交付物 | 验收 | 估算 |
+|---|---|---|---|---:|
+| D1 | 骨架 + 课次级入口 | `graph.py`、`begin`、`prepare`、`review_prev`、state 默认值、per-lesson thread | 新 thread 能初始化；resume 同一 lesson；章节完成能跳 summary | 2–3h |
+| D2 | 复习逐题循环 | `review`、`review_grade`、`review_items/index/deadline` | 两题逐题出；resume 不重选；source=2 不计 mastery | 2–3h |
+| D3 | 讲解 + 例题 | `explain_kp`、`worked_example`、`example_grade`、`example_solution` | 解答先藏；skip 直接 solution；不写 answer | 3–4h |
+| D4 | 练习 + 判分 | `practice`、`grade`、`submission`、`answer_attempt` | 多字段提交；首次作答才计 evidence；重复提交幂等 | 2–3h |
+| D5 | 追问闸门 | `student_turn`、`followup_agent`、`last_node` 表、`pending_question` | 5 个入口 continue 落点正确；作答前不泄漏；retry 同题 | 3–4h |
+| D6 | 路由 + 收尾 | `decide`、`finish_kp`、`next_kp`、`summary`、time_check | 达标/重讲/下一 KP/超时四条路径；summary 只结束本节 | 3–4h |
+| D7 | 恢复与幂等 | interrupt 重跑、`submission_id`、per-lesson checkpoint、review/practice 重入 | kill→resume 不重复计 evidence；不重选/不重复判分 | 2–3h |
+| D8 | 转移测试 + graph eval | 转移测试、graph case、失败路径 fixture | ≥6 个转移 case；能讲清每个节点输入/输出/失败 | 2–3h |
+
+**T2 合计：19–27h。** D1 是入口；D2/D3/D4 可以按顺序做，D5 依赖 D2–D4 的事件形状；D6 依赖 D2–D5；D7/D8 收尾。
 
 ## 3. 关键路径
 
 ```text
 T0 ✅
- → T1（Claude 基础定义）
-     ├→ T2（dd graph 核心）──────────────┐
-     ├→ T3（Claude seed）                 │
-     ├→ T4（Claude LLM 边界）             │
-     └→ T5（Claude API）                  │
-          → T6（Claude 前端）             │
-                 → T7（eval）             │
-                        → T8（可靠性）    │
-                               → T9（作品集）
+ → T1 ✅（Claude 基础定义）
+     → T1b（Claude：message meta + 文档/测试清理，可选）
+     ├→ D1 → D2 → D3 → D4 → D5 → D6 → D7 → D8   （dd graph 核心）
+     ├→ T3（Claude seed）→ T3a（Claude SQLite adapters）
+     ├→ T4（Claude LLM 边界）
+     └→ T5（Claude API，依赖 T3a）→ T6（Claude 前端）
+T7（eval）依赖 D8/T4；T8（可靠性）依赖 D7/T5/T6；T9 最后。
 ```
 
-T2 与 T3/T4/T5 可并行：dd 写 graph，Claude 写外壳。T6 依赖 T5；T7 依赖 T2/T4。
+D1 是 graph 入口；D2/D3/D4 可按顺序做，D5 依赖 D2–D4 的事件形状；D6 依赖 D2–D5；D7/D8 收尾。T3/T4/T5 与 D1–D4 并行。
 
 ## 4. 每个任务的交接物
 
-### T1 · 基础定义（Claude）
+### T1 · 基础定义（Claude，已完成）
 
-- `runtime/teaching/state.py`：`TeachingState` TypedDict，每个字段中文注释。
+- `runtime/teaching/state.py`：`TeachingState` 最小字段 + 中文注释；`messages` 由 `MessagesState` 提供。
 - `runtime/teaching/contracts.py`：`Teacher` / `Grader` / `MemoryStore` / `SessionRepo` / `ProgressRepo` / `ItemRepo` / `EventRepo` 协议。
 - `runtime/teaching/plan.py`：`LessonPlan` / `LessonStep` + 校验函数（不写节点逻辑）。
 - `domain/repositories.py`：接口签名（SQL 在 Claude 的 adapter 里）。
-- `runtime/teaching/nodes/__init__.py`：节点函数签名 + `NotImplementedError` + 中文 docstring。
+- `runtime/teaching/nodes.py`：节点函数签名 + `NotImplementedError` + 中文 docstring。
 - `tests/test_contracts.py`：类型/签名 import 测试。
 - **不给**：节点内部逻辑、边/路由、`decide` 实现。
 
+### T1b · message meta（Claude，可选）
+
+- `runtime/teaching/messages.py`：`MessageKind`、`Visibility`、`make_message()`、`filter_messages()`。
+- `response_metadata["meta"]` 存 kind/node/visibility/stage/kp_id/item_version_id；不塞 content。
+- 稳定 `id`，避免 interrupt 重跑重复追加。
+- 不写 graph 逻辑；dd 在节点里调用。
+
 ### T2 · graph 核心（dd）
 
-- 按 `docs/graph-handoff.md` 的提示实现。
-- 先用 StubTeaacher/规则 grader 跑通，再接 T4 的真 LLM。
-- 4 个转移测试：首题对也问完；首题错重讲后能过；全错两次 abandoned；needs_judge 不计证据。
-- Claude 只 review，不代写。
+按 §2.1 的 D1–D8 做；每完成一项，向 Claude 讲输入/输出/DB 写入/失败路径/路由理由。先用 StubTeacher/规则 grader，再接 T4 真 LLM。Claude 只 review，不代写。
 
 ### T3 · seed/import（Claude）
 
@@ -107,6 +124,14 @@ T2 与 T3/T4/T5 可并行：dd 写 graph，Claude 写外壳。T6 依赖 T5；T7 
 - 按 KP 可用题量设 threshold/min_evidence；grid/rcd explanation_only；加可达性测试。
 - 多值 numeric `answer_spec`；`item_version.status=4, is_current=1`。
 - 记忆最小版：lesson_summary/strategy_effect/misconception 的写入函数（不写 graph 调用）。
+
+### T3a · SQLite repository adapters（Claude）
+
+- `infra/sqlite/`：实现 `SessionRepo` / `ProgressRepo` / `ItemRepo` / `ContentRepo` / `AnswerRepo` / `MemoryRepo` / `EventRepo`。
+- `commit_step()`：checkpoint → `answer`（submission_id 幂等）→ `kp_progress` 重算 → `event`。
+- 事务边界、rollback、duplicate submission、stale active 清理。
+- 不在 domain 层写 SQL；graph 只依赖 Protocol。
+- 验收：用内存 SQLite 跑真实 CRUD；重复插入不重复计 evidence；kill→resume 能补写。
 
 ### T4 · LLM 边界（Claude）
 
@@ -118,19 +143,21 @@ T2 与 T3/T4/T5 可并行：dd 写 graph，Claude 写外壳。T6 依赖 T5；T7 
 ### T5 · API/BFF（Claude）
 
 - `POST /api/session`、`POST /api/step`、`POST /api/resume`、`GET /api/state`、`GET /api/hint`、`GET /api/trace`。
+- per-lesson thread：返回 `thread_id = student:chapter:lesson_session`；下一节新 thread。
+- 事件协议：`submit / question / hint / continue / retry`；`pending_question` 透传。
 - dev 登录/seed 用户；`sid`；SSE 可选。
 - 不写 graph 逻辑；只调用 dd 的 graph。
 
 ### T6 · 前端（Claude）
 
 - 学生端：讲解、例题、练习、反馈、提示按钮、追问输入、上节回顾、计时/续学。
-- 多字段 numeric 输入；short_text；不提前显示答案。
+- 复习逐题显示；多字段 numeric 输入；short_text；不提前显示答案。
 - Playwright 跑通“回顾→讲解→例题→练习→反馈→追问→下一 KP”。
 
 ### T7 · Eval（Claude + dd）
 
 - Claude：runner、YAML schema、4 类失败 case、汇总 JSON。
-- dd：graph 行为 case（例如首题对也问第二题、首题错重讲后通过、needs_judge 不计数）。
+- dd：graph 行为 case（首题对也问第二题；复习逐题；5 个追问入口；needs_judge 不计数；per-lesson resume）。
 - 指标：pass rate、成本、延迟、失败分类。
 
 ### T8 · 可靠性（Claude + dd）
@@ -146,14 +173,15 @@ T2 与 T3/T4/T5 可并行：dd 写 graph，Claude 写外壳。T6 依赖 T5；T7 
 
 ## 5. 时间与砍线
 
-- M1a 总估算 **58–78h**；dd 的 35–50h 可用时间足够覆盖 graph + review，但 Claude 的外壳也要在日历内并行完成。
-- 如果滑：先砍 Docker → context 压缩 → M1.4b tool 切片（挪 M2）→ 部分 eval case。
-- **不砍**：eval、trace/gateway、multi-value numeric、memory v0、END spike。
+- M1a 总估算 **66–91h**：Claude 约 47–64h；dd 约 19–27h（graph + 测试 + review）。
+- dd 的 35–50h 可用时间足够，额外时间用于理解、调试和写转移测试。
+- 如果滑：先砍 Docker → context 压缩 → 部分 eval case → M1.4b tool 切片（挪 M2）。
+- **不砍**：eval、trace/gateway、repository adapters、multi-value numeric、memory v0、per-lesson thread 测试。
 - 产假不是保底；2027-02-01 前必须有可独立展示的 M1a。
 
 ## 6. 下一步
 
-1. Claude 做 T1（基础定义）。
-2. dd 读 `docs/graph-handoff.md`，开始 T2。
-3. Claude 并行 T3/T4/T5。
+1. Claude 做 T1b（message meta，可选）并继续 T3/T4/T5。
+2. dd 从 D1 开始：`graph.py` 骨架 + `begin`/`prepare` + per-lesson thread。
+3. D1 跑通后按 D2 → D3 → D4 → D5 → D6 → D7 → D8 推进；每完成一个向 Claude 讲一遍。
 4. 每周一个可运行终点物；不把时间花在纯读文档上。

@@ -166,12 +166,12 @@ WHERE i.knowledge_point_id = ?
 
 - `thread_id = student_id:chapter_id:lesson_session_id`（每节课一个 thread）。
 - **checkpoint 是本节执行真相**；`kp_progress` 是跨课投影/查询态。
-- `submission_id` 由服务端派生：`hash(thread_id, superstep, item_version_id, attempt_no)`；客户端不生成。
+- `submission_id` 由服务端派生：`hash(thread_id, item_version_id, cycle, answer_attempt)`；客户端不生成；不要用易变的 superstep。
 - DB 写幂等：`answer.submission_id` UNIQUE；`kp_progress` 从 `answer` 当前 cycle 重算，不信任增量。
 - `pending_commit_id` 不进 state；仅 debug/replay 时用日志。
 - 新 lesson：
   - API 的 begin-lesson 事务扣课时、建 `lesson_session`；图里的 `begin` 只读/恢复；
-  - `begin` 注入 `lesson_session_id / time_budget_s / ends_at_ms`；`remaining_s` 现算；
+  - `begin` 注入 `lesson_session_id / ends_at_ms`；`time_budget_s` 从 session 读，`remaining_s` 现算；
   - 新 lesson 新 thread，不会带入上一节 interrupt；
   - stale active 清理：`started_at + time_budget_s + grace < now` → `expired`；
   - **`summary → END` 只表示本节结束**；下一节新 thread；
@@ -211,7 +211,7 @@ numeric 多字段 `answer_spec`：
 
 interrupt payload 带 `fields: [{key,label,unit,kind}]`；提交 `{"R":"4.0","P":"36","W":"8640"}`。
 
-**学生提问**：在 `review` / `explain` / `worked_example` / `practice` / `feedback` 后都允许 `question` 事件，**先不设次数上限**；由 40 分钟时间预算和成本上限兜底。作答前的追问不能给答案/完整解法；feedback 后的追问可以讲错因，但不能改 verdict/mastery。`last_node` 只由 5 个交互节点写，判分节点不能写；落点由静态表决定。
+**学生提问**：在 `review` / `explain` / `worked_example` / `practice` / `feedback` 后都允许 `question` 事件，**先不设次数上限**；由 40 分钟时间预算和成本上限兜底。作答前的追问不能给答案/完整解法；feedback 后的追问可以讲错因，但不能改 verdict/mastery。`last_node` 由 review/explain_kp/worked_example/practice/grade 写，`review_grade`/`example_grade` 不写；落点由静态表决定。
 
 ### `answer_spec` JSON 示例
 

@@ -111,7 +111,7 @@ Student (web)                 Admin (web)
 - **内容全局，学习/交易带 tenant_id**：`subject`/`chapter`/`knowledge_point`/`item` 等共享；`app_user`/`lesson_session`/`credit_txn`/`kp_progress`/`answer`/`event` 带 `tenant_id`。
 - **一题一版本**：`item.status=0/1 (active/retired)`；`item_version.status` 是审核状态；`is_current=1` 最多一个且必须 `approved`。
 - **课时账本**：余额 = `SUM(credit_txn.delta)`；现金购买正数、上课 -1、退款负数并关联 `refund_of_txn_id`；试听只能一次（partial unique）；扣费在 API begin-lesson 事务，图只读 session；同一课次只能扣一次（`ux_credit_txn_lesson`）。
-- **40 分钟课**：`lesson_session` 快照 `time_budget_s` / `credits_charged`；一个学生同章同时只能一个 `active` 课次；`summary→END` 只表示本节结束，下一节同 thread 重入 START；`chapter_complete` 从 `v_chapter_progress` 读。
+- **40 分钟课**：`lesson_session` 快照 `time_budget_s` / `credits_charged`；一个学生同章同时只能一个 `active` 课次；`summary→END` 只表示本节结束，下一节新 thread；`chapter_complete` 从 `v_chapter_progress` 读。
 - **掌握阈值**：按 KP 可用题量 n：`n=0` explanation_only；`n=1` 0.667/1；`n=2` 0.75/2；`n>=3` 0.8/3；seed 加可达性测试。
 - **教学状态**：checkpoint 是执行真相；`kp_progress` 是投影（status/cycle/strategy/current_item/phase/attempts/mastery）。
 - **学生记忆**：`student_memory` 存 misconception / preference / strategy_effect / lesson_summary / goal；`prepare` 读、`finish_kp`/`summary` 写；`llm_inferred` 默认 `proposed`，`confirmed` 才强使用；不存原始聊天/PII。
@@ -147,7 +147,7 @@ START
 ### 6.2 状态与线程
 
 - `thread_id = student_id:chapter_id:lesson_session_id`（每节课一个 thread）。
-- **LangGraph state（执行态，最小集）**：`tenant_id`、`student_id`、`chapter_id`、`kp_id`、`lesson_session_id`、`current_item_version_id`、`strategy`、`cycle`、`answer_attempt`、`review_done`、`review_items`、`review_index`、`review_deadline_ms`、`last_node`、`last_verdict`、`last_feedback`、`hint_level`、`submission`、`example_result`、`ends_at_ms`、`time_budget_s`、`assessment_mode`、`threshold`、`min_evidence`、`context_pack`、`memory_pack`、`messages`。
+- **LangGraph state（执行态，最小集）**：`tenant_id`、`student_id`、`chapter_id`、`kp_id`、`lesson_session_id`、`current_item_version_id`、`strategy`、`cycle`、`answer_attempt`、`review_done`、`review_items`、`review_index`、`review_deadline_ms`、`last_node`、`pending_question`、`last_verdict`、`last_feedback`、`hint_level`、`submission`、`example_result`、`ends_at_ms`、`assessment_mode`、`threshold`、`min_evidence`、`chapter_complete`、`context_pack`、`memory_pack`、`messages`。
 - **DB（领域态）**：`kp_progress`、`answer`、`lesson_session`、`credit_txn`、`student_memory`。
 - **一致性**：`commit_step()` 唯一写入口；checkpoint 主、`kp_progress` 投影；`submission_id` 幂等；resume 时对账。
 
@@ -167,7 +167,7 @@ START
 - 同课刷新：checkpoint 直接 resume。
 - 下一节：同 thread；`start_lesson` 注入新 session/time；继续。
 - checkpoint 丢失：从 `kp_progress` + `answer` 重建；丢 messages/interrupt，从当前 phase/item 继续。
-- **对账**：`submission_id` 服务端派生；DB 写幂等；resume 时若 `answer` 缺当前 superstep 的 `submission_id`，重放 DB 写；`kp_progress` 从 `answer` 当前 cycle 重算，不信任增量；`pending_commit_id` 仅 debug；补“kill between checkpoint and DB”故障测试。
+- **对账**：`submission_id` 服务端派生；DB 写幂等；resume 时若 `answer` 缺当前 `submission_id`，重放 DB 写；`kp_progress` 从 `answer` 当前 cycle 重算，不信任增量；补“kill between checkpoint and DB”故障测试。
 - stale active：`started_at + time_budget_s + grace < now` → `expired`；同一学生同章只能一个 active lesson；`chapter_id` NOT NULL。
 
 ### 6.5 分段讲解与 explain_agent（M2）

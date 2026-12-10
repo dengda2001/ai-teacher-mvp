@@ -21,6 +21,44 @@ def _todo(node: str) -> None:
     )
 
 
+# 小于这个值的时间戳，按“秒”解释；否则按“毫秒”解释。
+# 这样兼容旧 seed 里的 0/2400，也兼容 API 写入的 epoch ms。
+_EPOCH_MS_THRESHOLD = 1_000_000_000_000
+
+
+def _state_int(state: TeachingState, key: str) -> int:
+    """从 state 读取必填整数；缺失或类型不对时给出明确错误。"""
+    value = state.get(key)
+    if not isinstance(value, int):
+        raise ValueError(f"begin 需要 state['{key}'] 为 int，实际是 {type(value).__name__}")
+    return value
+
+
+def _as_epoch_ms(value: Any) -> int | None:
+    """把可能是“秒”或“毫秒”的时间戳统一成毫秒。"""
+    if value is None:
+        return None
+    number = int(value)
+    if number < _EPOCH_MS_THRESHOLD:
+        return number * 1000
+    return number
+
+
+def _session_end_ms(session: dict[str, Any], now_ms: int) -> int:
+    """计算课次结束时间（epoch ms）。
+
+    优先用 lesson_session.ends_at；如果没有，则用 started_at + time_budget_s。
+    两者都没有时，用 now_ms 兜底，保证 time_check 不会拿到 None。
+    """
+    ends_at_ms = _as_epoch_ms(session.get("ends_at"))
+    if ends_at_ms is not None:
+        return ends_at_ms
+
+    started_at_ms = _as_epoch_ms(session.get("started_at")) or now_ms
+    budget_s = int(session.get("time_budget_s") or 0)
+    return started_at_ms + budget_s * 1000
+
+
 def begin(
     state: TeachingState,
     *,
@@ -28,9 +66,71 @@ def begin(
     ctx: RunContext,
     now_ms: int,
 ) -> dict[str, Any]:
-    """读取/恢复 active 课次；注入时间预算；检查章节是否完成。不扣课时。"""
-    # 查询课程
-    _todo("begin")
+    """读取/恢复 active 课次；注入 lesson_session_id / ends_at_ms / chapter_complete。
+
+    边界（重要）：
+    - 不创建 lesson_session，不扣课时；创建和扣费由 API 的 begin-lesson 事务负责。
+    - 只清理 stale active；如果没有 active，返回错误让 API 建新 session。
+    - 新 thread 时补上本节默认字段；resume 时保留已有字段，不覆盖进度。
+    """
+    # 1. 先取学生和章节；这两个值由 API 在启动 graph 时放进 state。
+    student_id = _state_int(state, "student_id")
+    chapter_id = _state_int(state, "chapter_id")
+
+    # 2. 清理过期 active（begin 只做恢复，不负责新建课次）。
+    #    这一步是幂等的：只会把 stale 的 active 标记为 expired。
+    repos.sessions.expire_stale(now_ms)
+
+    # 3. 查当前 active 课次。一个学生同章最多一个 active（schema 有 partial unique index）。
+    session = repos.sessions.get_active(student_id, chapter_id)
+    if session is None:
+        raise RuntimeError(
+            "没有 active lesson_session：请先由 API 的 begin-lesson 创建课次并扣课时"
+        )
+
+    session_id = int(session["id"])
+
+    # ctx 用于 trace；同时校验 API 传入的 lesson_session_id 没有串到别的课次。
+    if ctx.lesson_session_id and int(ctx.lesson_session_id) != session_id:
+        raise RuntimeError(
+            "RunContext.lesson_session_id 与 active lesson_session 不一致"
+        )
+
+    ends_at_ms = _session_end_ms(session, now_ms)
+
+    # 4. 章节是否已经掌握：status=2 表示 mastered（见 v_chapter_progress）。
+    #    这个标记只用于 begin 之后选择 summary 还是 prepare。
+    progress = repos.progress.chapter_progress(student_id, chapter_id)
+    chapter_complete = bool(progress and progress.get("status") == 2)
+
+    # 5. 新 thread 的默认值：只在字段不存在时写入，避免 resume 时覆盖已有进度。
+    defaults: dict[str, Any] = {
+        "current_item_version_id": None,
+        "review_done": False,
+        "review_items": [],
+        "review_index": 0,
+        "review_deadline_ms": 0,
+        "last_node": None,
+        "pending_question": None,
+        "last_verdict": None,
+        "last_feedback": None,
+        "hint_level": 0,
+        "submission": None,
+        "example_result": None,
+        "context_pack": {},
+        "memory_pack": {},
+    }
+    updates = {key: value for key, value in defaults.items() if key not in state}
+
+    # 6. 这些字段每次 begin 都从课次/视图刷新。
+    updates.update(
+        {
+            "lesson_session_id": session_id,
+            "ends_at_ms": ends_at_ms,
+            "chapter_complete": chapter_complete,
+        }
+    )
+    return updates
 
 
 def prepare(
