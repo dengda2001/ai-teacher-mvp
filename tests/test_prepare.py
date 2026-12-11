@@ -36,6 +36,9 @@ class FakeContentRepo:
     def kp(self, kp_id: int) -> dict[str, Any] | None:
         return self._kp
 
+    def subject(self, chapter_id: int) -> dict[str, Any]:
+        return {"code": "physics", "name": "Physics"}
+
     def blocks(self, kp_id: int) -> list[dict[str, Any]]:
         self.block_calls.append(kp_id)
         return [{"id": 101, "kp_id": kp_id, "text": "block"}]
@@ -131,6 +134,7 @@ class PrepareTest(unittest.TestCase):
         self.assertEqual(out["threshold"], 0.75)
         self.assertEqual(out["min_evidence"], 2)
         self.assertEqual(out["context_pack"]["kp"]["id"], 2)
+        self.assertEqual(out["context_pack"]["subject"]["code"], "physics")
         self.assertEqual(out["context_pack"]["blocks"][0]["id"], 101)
         self.assertEqual(out["context_pack"]["equations"][0]["id"], 201)
         self.assertEqual(out["context_pack"]["visuals"][0]["id"], 301)

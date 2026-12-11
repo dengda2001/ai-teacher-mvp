@@ -26,11 +26,11 @@
 START
  → begin
  → prepare（memory 读 + context pack）
- → review_prev（有上节才做；选 2 题）
-     → review（interrupt 第 review_index 题；只收答案）
-     → review_grade（判当前题，source=2，反馈）
-     → 还有题？→ review；否则 → explain_kp
- → explain_kp（慢讲当前 KP；分段/流式；可点 hint）
+     ├→ review_prev → review → review_grade（有上节时）
+     └→ explain_plan（LLM 分段，与 review 并行）
+ → explain_kp（读取 plan 的当前段，流式讲解）
+     → student_turn（continue / question）
+     → 还有段？explain_kp；否则 worked_example
  → worked_example（interrupt：提交/跳过/提问；解答先藏）
      → example_grade（grade_item(source=example)；不写 DB）
      → example_solution（展示解答；不计 mastery）
@@ -46,6 +46,7 @@ START
 - **begin 的章节完成分支**：`begin` 读 `v_chapter_progress`；`status=2` → `chapter_complete=True` → `summary`，否则 → `prepare`。
 - **判分拆成薄节点**：`review_grade` / `example_grade` / `grade` 共享 `grade_item()`；`review` / `worked_example` 只做 `interrupt` 收输入，不在 resume 前写库。
 - **复习一题一题出**：`review` 只问 `review_items[review_index]`；答完 `review_grade` 判当前题 → 下一题或 `explain_kp`；`review_done` 在两题问完/超时后才 True。
+- **分段计划并行**：`prepare` 后 fan-out 到 `review` 和 `explain_plan`；`explain_plan` 只写 `explain_segments/explain_index`，不碰 review；`explain_kp` 在 join 后直接读 plan。
 - **review 的追问回 review**：`question` → `student_turn`，`last_node="review"`；回答完回 `review`，继续当前 `review_index`，不推进、不进入 `review_grade`。
 - 学生随时提问：`student_turn` 是共享闸门；`last_node` 记录入口，代码静态表决定 question/continue/retry 落点；**先不设次数上限**，由 40 分钟时间/成本兜底。
 - 作答前不泄漏答案/解法；feedback 后可讲错因；follow-up 不改 verdict/mastery。
@@ -115,6 +116,10 @@ class TeachingState(MessagesState, total=False):
     strategy: int                   # M1a: 0=default,1=worked_example,4=step_by_step
     cycle: int                      # 当前 KP 重讲周期；0=首轮
     answer_attempt: int             # 当前题第几次作答；默认 1，retry +1
+    explain_segments: list[dict] | None  # explain_plan 生成的分段；None=未规划
+    explain_plan_key: str | None    # kp_id:strategy:cycle；相同则复用 plan
+    explain_index: int              # 当前讲到第几段；0=第一段
+    explain_done: bool              # 当前 KP 的段是否已全部讲完
 
     # 复习（一题一题出）
     review_done: bool               # 两题问完/超时后才 True
@@ -222,12 +227,25 @@ steps = [EXPLAIN(group) for group in groups]
 - M2：LLM 生成 + schema 校验；失败/超时 → 确定性 fallback。
 - **计划是数据**，存 checkpoint；不要每次重新生成。
 
-### 5.4 `explain_segment`
+### 5.4 `explain_plan` / `explain_segment`
 
-**M1a（普通 LLM 节点）**
+**`explain_plan`（LLM 分段，可与 review 并行）**
 
-- 一次 LLM 调用：当前 segment blocks + 学生状态 + strategy。
-- 输出 `execution_res`；写回 step；trace token/成本/延迟。
+- 输入：当前 KP 的 `context_pack`（blocks/equations/visuals）。
+- 输出：`explain_segments`（1–4 段，每段 `segment_id/title/block_ids/goal`）、`explain_index=0`。
+- 只引用当前 KP 的 block；不能跳过必讲 block；不返回答案/题目。
+- 失败/非法 JSON → 确定性分组（每 2 个 block 一段）；不让 explain 卡住。
+- 和 review 分支并行；只写 plan 字段，不碰 review 状态。
+- **防重入**：`explain_plan_key = kp_id:strategy:cycle`；同 key 已有 plan 就 no-op，不重复调用 Planner。
+- **explain_segment 防重入**：最后一段讲完设置 `explain_done=True`；再次进入直接去 `worked_example`。
+
+**`explain_segment`（M1a，流式 LLM 节点）**
+
+- 读取 `explain_segments[explain_index]`；只把当前段的 blocks + KP 级公式/图示交给 Teacher。
+- `Teacher.explain_stream(..., on_chunk)` 吐文本片段；节点用 `get_stream_writer()` 发 `explain_chunk`，前端实时渲染。
+- 最终返回 `AIMessage`；trace token/成本/延迟。
+- `review_timeout=True` 时先回顾 weak KP，再讲当前段；讲完清掉标记。
+- prompt 统一在 `prompts/system` + `prompts/teachers/<subject>.md` + `prompts/explain/strategies`。
 
 **M2（`explain_agent` 子图）**
 
@@ -276,7 +294,7 @@ resume = Command(resume={
 ### 5.6 `grade`（代码 + LLM judge）
 
 - 按 `answer_type`：numeric（多字段）→ 逐字段规则，全对 `correct` / 部分对 `partial` / 全错 `incorrect`；short_text → LLM judge；`needs_judge` 不计分。M1a 不做 mc。
-- 写 `answer`：`source=0 (practice)`；`submission_id = hash(thread_id, item_version_id, cycle, answer_attempt)`；`cycle`、`attempt_no=answer_attempt`、`strategy`。
+- 写 `answer`：`source=0 (practice)`；`submission_id = hash(thread_id, item_version_id, cycle, answer_attempt, source)`；`cycle`、`attempt_no=answer_attempt`、`strategy`。
 - 更新 `kp_progress`：首次作答、`correct_n/wrong_n/evidence_n/level`（从 `first_attempts` 重算）；`partial` 按 wrong；`needs_judge` 不计 evidence。
 - 输出 `last_verdict={verdict, level, evidence_n}`、`last_feedback`、`last_node="grade"`；不写 memory。
 - `commit_step()`：T3a adapter 负责 checkpoint → answer → kp_progress → event 的事务/幂等。
@@ -350,11 +368,11 @@ if verdict in (incorrect, partial):   # partial 按 wrong 计
 
 **`review_grade`（判当前题，不等待）**
 
-- 目的：对 `submission` 调 `grade_item(source=2)`，写 `answer(source=2)`，生成当前题反馈。
-- 输出：`last_verdict`、`last_feedback`；`review_index+1`；还有题 → `review`，否则 `review_done=True` → `explain_kp`。
-- DB：写 `answer(source=2)`；写 event；**不写 `kp_progress`/mastery**。
-- 不变量：不是交互节点，不接收 `question`；`submission` 用后清空；`submission_id` 幂等。
-- 失败：判分异常 → `needs_judge`/跳过反馈；仍然推进下一题或结束复习。
+- 目的：对 `submission` 调 `grade_item(source=2)`，写 `answer(source=2, attempt_no=1)`，生成当前题反馈。
+- 输出：`last_feedback`、`review_index+1`；还有题 → `review`，否则 `review_done=True` → `explain_kp`（用 `Command` 分流）。
+- DB：写 `answer(source=2)`；**不写 `kp_progress`/mastery**。
+- 不变量：不是交互节点，不接收 `question`；`submission` 用后清空；`submission_id` 幂等（含 source）。
+- 失败：判分异常 → `needs_judge`；仍然推进下一题或结束复习。
 
 ### 5.13 `worked_example` / `example_grade` / `example_solution`
 
@@ -416,25 +434,30 @@ START → begin
 prepare:
   kp_id is None → summary
   time_check false → summary
-  review_done → explain_kp
-  else → review_prev
+  review_done → explain_plan
+  else → fan-out [review_prev, explain_plan]
+
+explain_plan →（join review 分支）→ explain_kp
 
 review_prev:
-  无上节 / 无题 → review_done=True → explain_kp
+  无上节 / 无题 → review_done=True → join → explain_kp
   有上节         → review（review_index=0）
 
 review:
   submit   → review_grade
   question → student_turn（last_node="review"）→ review
-  timeout  → explain_kp（review_done=True, review_timeout=True；先回顾再讲本章）
+  timeout  → review_done=True, review_timeout=True → join → explain_kp
 
 review_grade:
   还有题（review_index+1 < len(review_items)）→ review
-  没有题 → review_done=True → explain_kp
+  没有题 → review_done=True → join → explain_kp
 
 explain_kp:
-  continue → worked_example
-  question → student_turn（last_node="explain_kp"）
+  讲 explain_segments[explain_index]，流式输出
+  → student_turn（last_node="explain_kp"）
+  continue:
+    explain_index+1 < len(explain_segments) → explain_index+1 → explain_kp
+    否则 → worked_example
 
 worked_example:
   submit   → example_grade → example_solution
@@ -466,7 +489,8 @@ summary → END
 - `last_node` 由 review/explain_kp/worked_example/practice/grade 写；`review_grade` / `example_grade` 不写。
 - `student_turn` 用 `last_node` 静态表决定 question/continue/retry 的落点；不再使用 `return_to`/`turn_kind`。
 - `review` 一题一题出；`review_grade` 判当前题后决定回 `review` 还是进 `explain_kp`。
-- `prepare` 首次进入 → `review_prev`；回边（重讲/下一 KP）→ `explain_kp`，不重复复习。
+- `explain_plan` 与 review 并行；`explain_kp` 需要等 plan 和 review 都完成（join）。
+- `prepare` 首次进入 → review/plan；回边（重讲/下一 KP）→ plan/explain，不重复复习。
 - `time_check()` 在 `decide` / `next_kp` 前调用，不是节点。
 - 记忆读在 `prepare`；写在 `finish_kp` / `summary`，不每轮写。
 - thread：`student_id:chapter_id:lesson_session_id`；每节课新 thread，messages 不跨节。
@@ -516,7 +540,7 @@ summary → END
 ## 8. Checkpoint / 对账
 
 - `thread_id = student_id:chapter_id:lesson_session_id`；每节课一个 thread。
-- `submission_id` 服务端派生：`hash(thread_id, item_version_id, cycle, answer_attempt)`；客户端不生成；不要用易变的 superstep。
+- `submission_id` 服务端派生：`hash(thread_id, item_version_id, cycle, answer_attempt, source)`；客户端不生成；不要用易变的 superstep。
 - `commit_step()`：checkpoint → `answer`（幂等 `submission_id`）→ `kp_progress`（从 answer 重算）→ `event`。
 - resume：checkpoint 为主；`answer` 缺当前 superstep 的 `submission_id` → 重放 DB 写；`kp_progress` 落后 → 从 answer 重算。
 - 新 lesson：新 `lesson_session_id` → 新 thread；`begin` 注入新 session/time；上一节 summary 从 `student_memory` 读；不会带入上一节 interrupt。
@@ -616,7 +640,11 @@ domain/
 
 prompts/                 # 所有 LLM prompt；节点只引用文件
 ├── system/
-├── explain/strategies/
+├── teachers/          # physics/chemistry/biology/maths/generic
+├── explain/
+│   ├── plan.md        # 把 KP 拆成段落
+│   ├── strategies/    # default/worked_example/step_by_step
+│   └── review_recap.md
 ├── followup/
 ├── feedback/
 └── eval/

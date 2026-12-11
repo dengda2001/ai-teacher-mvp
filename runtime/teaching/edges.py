@@ -21,15 +21,21 @@ def route_after_begin(state: TeachingState, *, now_ms: int) -> str:
     return "prepare"
 
 
-def route_after_prepare(state: TeachingState, *, now_ms: int) -> str:
-    """prepare 之后：没有 KP / 超时 → summary；否则按 review_done 分流。"""
+def route_after_prepare(
+    state: TeachingState, *, now_ms: int
+) -> str | list[str]:
+    """prepare 之后：没有 KP / 超时 → summary；否则 review + explain_plan 并行。
+
+    返回 list 表示 fan-out：review_prev 和 explain_plan 同时开始；
+    explain_kp 需要等 review 分支和 plan 分支都完成（graph builder 用 join）。
+    """
     if state.get("kp_id") is None:
         return "summary"
     if not time_check(state, now_ms=now_ms):
         return "summary"
     if state.get("review_done", False):
-        return "explain_kp"
-    return "review_prev"
+        return "explain_plan"
+    return ["review_prev", "explain_plan"]
 
 
 def route_after_review_prev(state: TeachingState, *, now_ms: int) -> str:

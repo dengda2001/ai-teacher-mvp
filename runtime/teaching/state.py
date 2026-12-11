@@ -32,6 +32,12 @@ class TeachingState(MessagesState, total=False):
     cycle: int                     # 当前 KP 的重讲周期；0=首轮，重讲 +1
     answer_attempt: int            # 当前题第几次作答；默认 1，retry 同一题才 +1
 
+    # ---------------- 讲解分段计划 ----------------
+    explain_segments: list[dict[str, Any]] | None  # explain_plan 生成的段落；None=未规划
+    explain_plan_key: str | None   # plan 作用域：kp_id:strategy:cycle；相同则复用
+    explain_index: int             # 当前讲到第几段；0=第一段
+    explain_done: bool             # 当前 KP 的讲解段是否已全部讲完
+
     # ---------------- 复习（一题一题出） ----------------
     review_done: bool              # 本节复习是否完成；两题问完/超时后 True
     review_timeout: bool           # 复习是否因超时跳过剩余题（explain 先做回顾）

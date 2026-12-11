@@ -15,6 +15,7 @@ class ContractsTest(unittest.TestCase):
         for key in (
             "tenant_id", "student_id", "chapter_id", "kp_id", "lesson_session_id",
             "current_item_version_id", "strategy", "cycle", "answer_attempt",
+            "explain_segments", "explain_plan_key", "explain_index", "explain_done",
             "review_done", "review_timeout", "review_items", "review_index", "review_deadline_ms",
             "last_node", "pending_question", "last_verdict", "last_feedback", "hint_level",
             "submission", "example_result", "ends_at_ms",
@@ -77,7 +78,7 @@ class ContractsTest(unittest.TestCase):
     def test_node_signatures_exist(self):
         for name in (
             "begin", "prepare", "review_prev", "review", "review_grade",
-            "explain_kp", "worked_example", "example_grade", "example_solution",
+            "explain_plan", "explain_kp", "worked_example", "example_grade", "example_solution",
             "practice", "grade", "student_turn", "followup_agent", "decide",
             "finish_kp", "next_kp", "summary", "time_check",
         ):
@@ -85,11 +86,11 @@ class ContractsTest(unittest.TestCase):
 
     def test_node_stubs_raise(self):
         with self.assertRaises(NotImplementedError):
-            nodes.summary({}, repos=None, ctx=None)  # type: ignore[arg-type]
+            nodes.worked_example({}, repos=None, ctx=None)  # type: ignore[arg-type]
         with self.assertRaises(NotImplementedError):
             nodes.decide({}, repos=None, ctx=None)  # type: ignore[arg-type]
         with self.assertRaises(NotImplementedError):
-            nodes.explain_kp({}, repos=None, ctx=None, teacher=None)  # type: ignore[arg-type]
+            nodes.summary({}, repos=None, ctx=None)  # type: ignore[arg-type]
 
 
 if __name__ == "__main__":

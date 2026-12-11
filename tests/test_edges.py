@@ -29,13 +29,16 @@ class RouteAfterPrepareTest(unittest.TestCase):
         state = {"kp_id": 1, "ends_at_ms": 1_000}
         self.assertEqual(route_after_prepare(state, now_ms=1_000), "summary")  # type: ignore[arg-type]
 
-    def test_not_reviewed_goes_to_review_prev(self) -> None:
+    def test_not_reviewed_starts_review_and_plan_in_parallel(self) -> None:
         state = {"kp_id": 1, "review_done": False, "ends_at_ms": 2_000}
-        self.assertEqual(route_after_prepare(state, now_ms=1_000), "review_prev")  # type: ignore[arg-type]
+        self.assertEqual(
+            route_after_prepare(state, now_ms=1_000),  # type: ignore[arg-type]
+            ["review_prev", "explain_plan"],
+        )
 
-    def test_reviewed_goes_to_explain(self) -> None:
+    def test_reviewed_goes_to_plan_then_explain(self) -> None:
         state = {"kp_id": 1, "review_done": True, "ends_at_ms": 2_000}
-        self.assertEqual(route_after_prepare(state, now_ms=1_000), "explain_kp")  # type: ignore[arg-type]
+        self.assertEqual(route_after_prepare(state, now_ms=1_000), "explain_plan")  # type: ignore[arg-type]
 
 
 if __name__ == "__main__":

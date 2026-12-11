@@ -177,6 +177,18 @@ class SchemaTest(unittest.TestCase):
                 "VALUES(2,'sub2',1,2,1,1,0,1,0,'460',1,1.0,0,1.0,NULL,0)"
             )
 
+    def test_same_item_different_source_allowed(self):
+        """同一题同 cycle/attempt，practice 与 diagnostic 可以各存一条。"""
+        self.con.execute(
+            "INSERT INTO answer(id,submission_id,tenant_id,student_id,lesson_session_id,item_version_id,cycle,attempt_no,strategy,submitted,verdict,score,source,time_s,trace_id,created_at) "
+            "VALUES(3,'sub3',1,2,1,1,0,1,0,'460',1,1.0,2,1.0,NULL,0)"
+        )
+        count = self.con.execute(
+            "SELECT COUNT(*) FROM answer WHERE student_id=2 AND item_version_id=1 "
+            "AND cycle=0 AND attempt_no=1"
+        ).fetchone()[0]
+        self.assertEqual(count, 2)
+
     def test_chapter_id_not_null(self):
         with self.assertRaises(sqlite3.IntegrityError):
             self.con.execute(

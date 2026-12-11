@@ -21,9 +21,19 @@ from domain.enums import (
     Verdict,
 )
 from domain.repositories import Repos
+from langchain_core.messages import AIMessage
+from langgraph.config import get_stream_writer
 from langgraph.types import Command, interrupt
 
-from .contracts import Decision, GradeResult, Grader, RunContext, Teacher
+from .contracts import (
+    Decision,
+    Explanation,
+    GradeResult,
+    Grader,
+    Planner,
+    RunContext,
+    Teacher,
+)
 from .state import TeachingState
 
 
@@ -104,10 +114,89 @@ def _submission_id(
     item_version_id: int,
     cycle: int,
     attempt_no: int,
+    source: int,
 ) -> str:
-    """确定性 submission_id：同一 thread/item/cycle/attempt 得到同一个值。"""
-    raw = f"{thread_id}:{item_version_id}:{cycle}:{attempt_no}"
+    """确定性 submission_id：同一 thread/item/cycle/attempt/source 得到同一个值。"""
+    raw = f"{thread_id}:{item_version_id}:{cycle}:{attempt_no}:{source}"
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def _fallback_explanation(kp: dict[str, Any]) -> str:
+    """LLM 不可用时的确定性讲解，不包含任何练习答案。"""
+    title = kp.get("title") or "当前知识点"
+    return (
+        f"我们先梳理 {title} 的定义、关键公式和解题步骤。"
+        "先看定义，再看一个最小例子，最后把步骤总结成可复用的方法。"
+    )
+
+
+def _fallback_segments(material: dict[str, Any]) -> list[dict[str, Any]]:
+    """没有 plan 时，把当前 KP 的 blocks 每 2 个分一段，最多 4 段。"""
+    blocks = material.get("blocks", []) or []
+    groups = [blocks[index : index + 2] for index in range(0, len(blocks), 2)]
+    if not groups:
+        groups = [[]]
+    groups = groups[:4]
+
+    segments: list[dict[str, Any]] = []
+    for index, group in enumerate(groups):
+        block_ids = [
+            int(block["id"])
+            for block in group
+            if block.get("id") is not None
+        ]
+        title = "与".join(
+            str(block.get("title") or "").strip()
+            for block in group
+            if block.get("title")
+        ) or f"第 {index + 1} 段"
+        segments.append(
+            {
+                "segment_id": f"seg:{index}",
+                "title": title[:40],
+                "block_ids": block_ids,
+                "goal": "讲清这一段的定义、公式和例子",
+            }
+        )
+    return segments
+
+
+def _valid_segments(
+    raw: Any,
+    allowed_block_ids: set[int],
+) -> list[dict[str, Any]] | None:
+    """校验 LLM 返回的 plan；不合法就返回 None，让调用方用 fallback。"""
+    if not isinstance(raw, list) or not raw or len(raw) > 4:
+        return None
+
+    cleaned: list[dict[str, Any]] = []
+    covered: set[int] = set()
+    for index, item in enumerate(raw):
+        if not isinstance(item, dict):
+            return None
+        block_ids = item.get("block_ids")
+        if not isinstance(block_ids, list) or not block_ids:
+            return None
+        try:
+            ids = [int(value) for value in block_ids]
+        except (TypeError, ValueError):
+            return None
+        if any(value not in allowed_block_ids for value in ids):
+            return None
+        cleaned.append(
+            {
+                "segment_id": str(item.get("segment_id") or f"seg:{index}"),
+                "title": str(item.get("title") or f"第 {index + 1} 段"),
+                "block_ids": ids,
+                "goal": str(item.get("goal") or ""),
+            }
+        )
+        covered.update(ids)
+
+    # 不能漏掉任何 block；漏了就让 fallback 接管。
+    if allowed_block_ids and covered != allowed_block_ids:
+        return None
+    return cleaned
 
 
 def begin(
@@ -157,6 +246,10 @@ def begin(
     # 5. 新 thread 的默认值：只在字段不存在时写入，避免 resume 时覆盖已有进度。
     defaults: dict[str, Any] = {
         "current_item_version_id": None,
+        "explain_segments": None,
+        "explain_plan_key": None,
+        "explain_index": 0,
+        "explain_done": False,
         "review_done": False,
         "review_timeout": False,
         "review_items": [],
@@ -259,6 +352,7 @@ def prepare(
     blocks = repos.content.blocks(selected_kp_id)
     equations = repos.content.equations(selected_kp_id)
     visuals = repos.content.visuals(selected_kp_id)
+    subject = repos.content.subject(chapter_id) or {}
     items = repos.items.approved_for_kp(selected_kp_id) or []
 
     # 4. 分成例题/练习题，并去掉答案/解法，避免 context_pack 泄漏答案。
@@ -286,6 +380,7 @@ def prepare(
         cycle = 0
 
     context_pack: dict[str, Any] = {
+        "subject": subject,
         "kp": kp,
         "blocks": blocks,
         "equations": equations,
@@ -299,13 +394,15 @@ def prepare(
     }
 
     # 7. 每次进入 KP 都清空上一次交互的临时 payload；当前题由 practice/example 再选。
-    return {
+    plan_key = f"{selected_kp_id}:{strategy}:{cycle}"
+    updates: dict[str, Any] = {
         "kp_id": selected_kp_id,
         "context_pack": context_pack,
         "memory_pack": memory_pack,
         "strategy": strategy,
         "cycle": cycle,
         "answer_attempt": 1,
+        "explain_plan_key": plan_key,
         "assessment_mode": int(
             kp.get("assessment_mode", AssessmentMode.EVIDENCE)
         ),
@@ -320,6 +417,17 @@ def prepare(
         "last_feedback": None,
         "hint_level": 0,
     }
+
+    # 同一个 kp/strategy/cycle 的 plan 可以复用；换了作用域才重置。
+    if state.get("explain_plan_key") != plan_key:
+        updates.update(
+            {
+                "explain_segments": None,
+                "explain_index": 0,
+                "explain_done": False,
+            }
+        )
+    return updates
 
 
 def review_prev(
@@ -558,9 +666,154 @@ def review_grade(
     repos: Repos,
     ctx: RunContext,
     grader: Grader,
+    now_ms: int,
+) -> Command:
+    """判当前复习题：写 answer(source=2)，不更新 kp_progress/mastery。
+
+    反馈后推进 review_index：
+    - 还有题 → review
+    - 没有题 → review_done=True → explain_kp
+    """
+    student_id = _state_int(state, "student_id")
+    tenant_id = _state_int(state, "tenant_id")
+    lesson_session_id = _state_int(state, "lesson_session_id")
+
+    review_items = [int(value) for value in state.get("review_items", [])]
+    index = int(state.get("review_index", 0) or 0)
+    if index < 0 or index >= len(review_items):
+        return Command(
+            goto="explain_kp",
+            update={
+                "review_done": True,
+                "review_timeout": False,
+                "submission": None,
+            },
+        )
+
+    submission = state.get("submission")
+    if not isinstance(submission, dict):
+        raise ValueError("review_grade 需要 state['submission']")
+
+    version_id = review_items[index]
+    item = repos.items.by_version_id(version_id)
+    if item is None:
+        raise RuntimeError(f"review item_version 不存在：{version_id}")
+
+    answer = submission.get("answer", submission.get("submitted"))
+    if isinstance(answer, str):
+        submitted = answer
+    else:
+        submitted = json.dumps(answer, ensure_ascii=False, sort_keys=True)
+
+    try:
+        result = grader(item, submitted)
+    except Exception as exc:  # noqa: BLE001 - 复习判分失败不阻塞本节
+        result = GradeResult(
+            verdict=Verdict.NEEDS_JUDGE,
+            score=None,
+            detail=f"复习判分暂时不可用：{exc}",
+        )
+
+    verdict = int(result.verdict)
+    score = result.score
+    detail = result.detail or ""
+    cycle = int(state.get("cycle", 0) or 0)
+    strategy = int(state.get("strategy", 0) or 0)
+
+    # review 是诊断题：固定 attempt_no=1；唯一键已包含 source，不会和 practice 撞。
+    submission_id = _submission_id(
+        ctx.thread_id,
+        version_id,
+        cycle,
+        1,
+        int(AnswerSource.DIAGNOSTIC),
+    )
+    repos.answers.insert(
+        submission_id=submission_id,
+        tenant_id=tenant_id,
+        student_id=student_id,
+        lesson_session_id=lesson_session_id,
+        item_version_id=version_id,
+        cycle=cycle,
+        attempt_no=1,
+        strategy=strategy,
+        submitted=submitted,
+        verdict=verdict,
+        score=score,
+        source=int(AnswerSource.DIAGNOSTIC),
+        time_s=float(submission.get("think_s") or 0),
+        trace_id=ctx.trace_id,
+        created_at=now_ms,
+    )
+
+    next_index = index + 1
+    has_more = next_index < len(review_items)
+
+    if detail:
+        feedback = detail
+    elif verdict == Verdict.CORRECT:
+        feedback = "复习题答对了。"
+    else:
+        feedback = "这道复习题还需要再看一下。"
+
+    update: dict[str, Any] = {
+        "review_index": next_index,
+        "review_done": not has_more,
+        "review_timeout": False,
+        "submission": None,
+        "last_feedback": feedback,
+    }
+    goto = "review" if has_more else "explain_kp"
+    return Command(goto=goto, update=update)
+
+
+def explain_plan(
+    state: TeachingState,
+    *,
+    repos: Repos,
+    ctx: RunContext,
+    planner: Planner,
 ) -> dict[str, Any]:
-    """判当前复习题：grade_item(source=2)，写 answer(source=2)，反馈；不计 mastery。"""
-    _todo("review_grade")
+    """让 Planner 把当前 KP 拆成 1–4 段；失败时用确定性分组。
+
+    这个节点和 review 可以并行：只写 explain_segments/explain_index，
+    不改 review 状态；explain_kp 直接读 plan 开始讲。
+    """
+    _ = repos
+    _ = ctx
+
+    material = state.get("context_pack", {}) or {}
+    kp = material.get("kp", {}) or {}
+    strategy = int(state.get("strategy", 0) or 0)
+    cycle = int(state.get("cycle", 0) or 0)
+    kp_id = state.get("kp_id") or kp.get("id")
+    plan_key = f"{kp_id}:{strategy}:{cycle}"
+
+    # 防重入：同 KP/strategy/cycle 已经有 plan 就不要再调 Planner。
+    if state.get("explain_plan_key") == plan_key and state.get("explain_segments"):
+        return {}
+
+    allowed_block_ids = {
+        int(block["id"])
+        for block in material.get("blocks", [])
+        if block.get("id") is not None
+    }
+
+    try:
+        raw = planner.plan_segments(kp, material, dict(state), strategy)
+    except Exception:
+        raw = []
+
+    segments = _valid_segments(raw, allowed_block_ids)
+    if segments is None:
+        segments = _fallback_segments(material)
+
+    return {
+        "explain_segments": segments,
+        "explain_plan_key": plan_key,
+        "explain_index": 0,
+        "explain_done": False,
+    }
 
 
 def explain_kp(
@@ -570,11 +823,139 @@ def explain_kp(
     ctx: RunContext,
     teacher: Teacher,
 ) -> dict[str, Any]:
-    """按当前 KP 慢讲；用 memory_pack/strategy；输出 Explanation；不写 DB。
+    """按当前 KP 慢讲；流式输出 token；不写 DB。
 
-    review_timeout=True 时，先用一小段回顾 weak KPs，再进入当前 KP 讲解。
+    - Teacher 通过 on_chunk 吐文本片段；节点用 get_stream_writer() 转成
+      `explain_chunk` 事件，供 API/前端流式展示。
+    - review_timeout=True：Teacher 的 prompt 先回顾 weak KPs；讲完后清掉标记。
+    - LLM 失败/空输出：使用确定性模板，不让图崩。
     """
-    _todo("explain_kp")
+    _ = repos
+    _ = ctx
+
+    # 防重入：当前 KP 的段已经全部讲完，直接跳过本节点。
+    if state.get("explain_done", False):
+        return Command(goto="worked_example", update={"last_node": "explain_kp"})
+
+    context_pack = state.get("context_pack", {}) or {}
+    kp = context_pack.get("kp", {}) or {}
+    strategy = int(state.get("strategy", 0) or 0)
+
+    # explain_plan 可能和 review 并行；如果 plan 还没到/失败，用确定性分组兜底。
+    segments = state.get("explain_segments") or _fallback_segments(context_pack)
+    index = int(state.get("explain_index", 0) or 0)
+    index = max(0, min(index, len(segments) - 1))
+    segment = segments[index]
+    is_last_segment = index >= len(segments) - 1
+
+    block_ids = {
+        int(value)
+        for value in segment.get("block_ids", [])
+        if value is not None
+    }
+    all_blocks = context_pack.get("blocks", []) or []
+    blocks = (
+        [block for block in all_blocks if block.get("id") in block_ids]
+        if block_ids
+        else all_blocks
+    )
+
+    def belongs_to_segment(row: dict[str, Any]) -> bool:
+        """没有 block_id 的内容视为 KP 级；有则必须属于当前 segment。"""
+        block_id = row.get("block_id")
+        return block_id is None or not block_ids or block_id in block_ids
+
+    material = {
+        "subject": context_pack.get("subject", {}),
+        "kp": kp,
+        "segment": segment,
+        "blocks": blocks,
+        "equations": [
+            row for row in context_pack.get("equations", []) if belongs_to_segment(row)
+        ],
+        "visuals": [
+            row for row in context_pack.get("visuals", []) if belongs_to_segment(row)
+        ],
+    }
+
+    writer = None
+    try:
+        writer = get_stream_writer()
+    except Exception:  # 不在 graph 的流式上下文里（单测/直接调用）
+        writer = None
+
+    chunks: list[str] = []
+
+    def on_chunk(text: str) -> None:
+        """Teacher 每吐一段，就累积并转发给图的外部 stream。"""
+        if not text:
+            return
+        chunks.append(text)
+        if writer is not None:
+            try:
+                writer(
+                    {
+                        "type": "explain_chunk",
+                        "node": "explain_kp",
+                        "segment_index": index,
+                        "segment_id": segment.get("segment_id"),
+                        "text": text,
+                    }
+                )
+            except Exception:
+                # 流式通道断开不应该影响最终 state 落盘。
+                pass
+
+    explanation: Explanation
+    try:
+        stream_fn = getattr(teacher, "explain_stream", None)
+        if callable(stream_fn):
+            explanation = stream_fn(
+                kp,
+                material,
+                dict(state),
+                strategy,
+                on_chunk,
+            )
+        else:
+            explanation = teacher.explain(
+                kp,
+                material,
+                dict(state),
+                strategy,
+            )
+            on_chunk(explanation.text)
+    except Exception:
+        text = _fallback_explanation(kp)
+        on_chunk(text)
+        explanation = Explanation(text=text, strategy=strategy)
+
+    text = explanation.text or "".join(chunks)
+    if not text:
+        text = _fallback_explanation(kp)
+        on_chunk(text)
+
+    message = AIMessage(
+        content=text,
+        response_metadata={
+            "meta": {
+                "kind": "explain",
+                "node": "explain_kp",
+                "kp_id": state.get("kp_id"),
+                "segment_index": index,
+                "segment_id": segment.get("segment_id"),
+                "strategy": strategy,
+                "visibility": "student",
+            }
+        },
+    )
+
+    return {
+        "messages": [message],
+        "last_node": "explain_kp",
+        "review_timeout": False,
+        "explain_done": is_last_segment,
+    }
 
 
 def worked_example(
@@ -674,7 +1055,11 @@ def grade(
     detail = result.detail or ""
 
     submission_id = _submission_id(
-        ctx.thread_id, item_version_id, cycle, attempt_no
+        ctx.thread_id,
+        item_version_id,
+        cycle,
+        attempt_no,
+        int(AnswerSource.PRACTICE),
     )
     repos.answers.insert(
         submission_id=submission_id,

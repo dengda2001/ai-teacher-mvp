@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Protocol
+from typing import Any, Callable, Protocol
 
 
 @dataclass(frozen=True)
@@ -61,6 +61,20 @@ class Teacher(Protocol):
     ) -> Explanation:
         """按当前 KP/学生状态/策略生成讲解。"""
 
+    def explain_stream(
+        self,
+        kp: dict[str, Any],
+        material: dict[str, Any],
+        state: dict[str, Any],
+        strategy: int,
+        on_chunk: Callable[[str], None],
+    ) -> Explanation:
+        """流式讲解：每段调用 on_chunk，返回最终 Explanation。
+
+        实现可以调用 LLM 的 stream API；on_chunk 只负责把文本片段交给节点，
+        不要在这里写 DB 或改变 state。
+        """
+
     def feedback(
         self,
         item: dict[str, Any],
@@ -68,6 +82,19 @@ class Teacher(Protocol):
         result: GradeResult,
     ) -> str:
         """生成学生可读的反馈；不改 verdict。"""
+
+
+class Planner(Protocol):
+    """讲解分段规划器；M1a 可以是 Stub/规则，M2 可以接 LLM。"""
+
+    def plan_segments(
+        self,
+        kp: dict[str, Any],
+        material: dict[str, Any],
+        state: dict[str, Any],
+        strategy: int,
+    ) -> list[dict[str, Any]]:
+        """把当前 KP 拆成 1–4 段；只返回 block_ids/标题/goal，不返回答案。"""
 
 
 class Grader(Protocol):

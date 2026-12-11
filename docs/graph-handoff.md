@@ -66,27 +66,38 @@
 
 ### `review_grade`
 
-- **目的**：对 `submission` 调用 `grade_item(source=2)`，写 `answer(source=2)`，生成当前题反馈；不计 mastery。
-- **输入**：`submission`、`review_index`、`review_items`。
-- **输出**：`last_verdict`、`last_feedback`；`review_index+1`；还有题 → `review`，否则 `review_done=True` → `explain_kp`。
-- **DB**：写 `answer(source=2)`；写 event；**不写 `kp_progress`/mastery/memory**。
-- **不变量**：`source=2`；反馈用模板或单次 LLM，不用 agent；`submission` 用后清空。
-- **失败**：判分异常 → `needs_judge`/跳过反馈；仍然推进下一题或结束复习。
-- **不要做**：不是交互节点，不接收 `question`；不接收 `last_node`。
-- **验收**：`answer(source=2)` 幂等；mastery 不变；反馈能显示；下一题 index 正确。
+- **目的**：对 `submission` 调用 `grade_item(source=2)`，写 `answer(source=2, attempt_no=1)`，生成当前题反馈；不计 mastery。
+- **输入**：`submission`、`review_index`、`review_items`、`now_ms`。
+- **输出**：`last_feedback`；`review_index+1`；还有题 → `review`，否则 `review_done=True` → `explain_kp`。
+- **DB**：写 `answer(source=2)`；**不写 `kp_progress`/mastery/memory**。
+- **不变量**：`source=2`；`attempt_no=1`；`submission_id` 含 source；`submission` 用后清空；不接收 `question`/`last_node`。
+- **失败**：判分异常 → `needs_judge`；仍然推进下一题或结束复习。
+- **验收**：`answer(source=2)` 幂等；mastery 不变；`review_index` 正确推进；同题 practice/diagnostic 不撞唯一键。
+
+### `explain_plan`
+
+- **目的**：用 Planner（LLM）把当前 KP 拆成 1–4 个讲解段；和 review 分支并行。
+- **输入**：`context_pack`（kp/blocks/equations/visuals）。
+- **输出**：`explain_segments`、`explain_plan_key=kp_id:strategy:cycle`、`explain_index=0`、`explain_done=False`。
+- **防重入**：同 key 且已有 `explain_segments` → 直接 no-op，不再调用 Planner；strategy/cycle/KP 变化才重规划。
+- **Prompt**：`prompts/system/base.md` + `prompts/teachers/<subject>.md` + `prompts/explain/plan.md`。
+- **不变量**：只引用当前 KP 的 block；不漏 block；不返回答案/题目；最多 4 段。
+- **失败**：LLM 超时/非法 JSON/漏 block → 确定性分组（每 2 个 block 一段）。
+- **不要做**：写 review 状态、写 DB、把 plan 当教学内容。
 
 ### `explain_kp`
 
-- **目的**：按当前 KP 慢讲；分段/流式；用 memory/strategy；允许随时提问；可点 hint。
-- **review_timeout**：如果 `review_timeout=True`，先用一小段回顾 weak KPs，再进入当前 KP 讲解；不要重新出复习题。
-- **输入**：`context_pack`、`memory_pack`、`strategy`。
-- **输出**：讲解文本/流、`strategy`、`source_refs`、`visual_ids`、`hint_level`。
-- **DB**：只读；写 trace/event；**不写 memory**。
-- **不变量**：只当前 KP；不泄漏练习答案；时间预算；讲解可 grounded（有来源）。
-- **失败**：模型超时/超步 → 确定性模板讲解；context 缺失 → 模板。
-- **验收**：讲解只引用当前 KP；能提问；hint 可取；超时能 fallback。
-- **提示**：系统 prompt + context pack + memory pack；需要公式/例题时调只读工具；输出按 schema；不要一次把整章讲完。
-- **不要做**：判分、写 DB、把练习答案提前说出来。
+- **目的**：读取 `explain_segments[explain_index]`，只讲当前段；流式输出。
+- **review_timeout**：如果 `review_timeout=True`，先用一小段回顾 weak KPs，再进入当前段；讲完清掉标记。
+- **输入**：`context_pack`、`memory_pack`、`strategy`、`explain_segments/explain_index`。
+- **输出**：流式 `explain_chunk` 事件 + 最终 `AIMessage`；`last_node="explain_kp"`；`review_timeout=False`；最后一段时 `explain_done=True`。
+- **防重入**：`explain_done=True` 时再次进入 → 直接 `Command(goto="worked_example")`，不重复讲。
+- **流式**：`Teacher.explain_stream(..., on_chunk)` 吐文本片段；节点用 `get_stream_writer()` 转成 `{"type":"explain_chunk",...}`。
+- **Prompt**：`prompts/system/base.md` + `prompts/teachers/<subject>.md` + `prompts/explain/strategies/{default,worked_example,step_by_step}.md`；review 超时加 `prompts/explain/review_recap.md`。
+- **DB**：只读；写 trace/event；**不写 memory/answer**。
+- **不变量**：只当前段/当前 KP；不泄漏练习答案；不重复其他段。
+- **失败**：模型超时/超步/空输出 → 确定性模板讲解。
+- **验收**：前端能收到逐段 chunk；最终 message 完整；`explain_index` 由 `student_turn` 的 continue 推进；超时能 fallback。
 
 ### `worked_example`
 

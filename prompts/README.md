@@ -7,15 +7,29 @@
 ```text
 prompts/
 ├── system/          # 角色、教学原则、输出 schema
+├── teachers/        # 科目讲解思路：physics/chemistry/biology/maths/generic
 ├── explain/         # 讲解模板
-│   └── strategies/  # default / worked_example / step_by_step ...
+│   ├── plan.md      # 把 KP 拆成 1–4 段
+│   ├── strategies/  # default / worked_example / step_by_step ...
+│   └── review_recap.md
 ├── followup/        # 学生追问
 ├── feedback/        # 判分后的反馈
 └── eval/            # judge / rubric prompt
 ```
 
+组合顺序：
+
+```text
+system/base.md
+→ teachers/<subject>.md
+→ explain/strategies/<strategy>.md
+→ explain/review_recap.md   # 仅 review_timeout=True
+→ context / memory / task
+```
+
 规则：
 
 - 节点只引用 prompt 文件，不内联长 prompt。
-- prompt 文件名和 `strategy` / `purpose` 对应，例如 `explain/strategies/worked_example.md`。
-- 改 prompt 时保留可追溯的版本；不要把答案/完整解法写进 before_answer 的 prompt。
+- teacher prompt 只定义“这个科目怎么讲”；strategy prompt 只定义“这一轮用什么讲法”。
+- system 的安全规则优先级最高：不泄漏答案、只讲当前 KP。
+- 找不到科目用 `teachers/generic.md`；需要科目特化策略时放 `teachers/<subject>/strategies/*.md`。

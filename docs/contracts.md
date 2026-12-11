@@ -94,8 +94,8 @@
 
 `evidence_n = correct_n + wrong_n`。
 
-- `answer.submission_id` 必须确定性/幂等（如 `hash(thread_id, step, item_version_id, attempt_no)`）。
-- `answer` 有 `UNIQUE (student_id, item_version_id, cycle, attempt_no)`；同一 attempt 不能重复计 evidence。
+- `answer.submission_id` 必须确定性/幂等（如 `hash(thread_id, item_version_id, cycle, attempt_no, source)`）。
+- `answer` 有 `UNIQUE (student_id, item_version_id, cycle, attempt_no, source)`；同一 attempt/source 不能重复；practice 和 diagnostic 可以同题同 attempt 各存一条。
 - `kp_progress.correct_n/wrong_n/evidence_n/level` 是**投影**，不是事实源；resume 或对账时从 `answer` 重算当前 cycle，不信任增量。
 
 ### 2.2 level / pass
@@ -166,7 +166,7 @@ WHERE i.knowledge_point_id = ?
 
 - `thread_id = student_id:chapter_id:lesson_session_id`（每节课一个 thread）。
 - **checkpoint 是本节执行真相**；`kp_progress` 是跨课投影/查询态。
-- `submission_id` 由服务端派生：`hash(thread_id, item_version_id, cycle, answer_attempt)`；客户端不生成；不要用易变的 superstep。
+- `submission_id` 由服务端派生：`hash(thread_id, item_version_id, cycle, answer_attempt, source)`；客户端不生成；不要用易变的 superstep。
 - DB 写幂等：`answer.submission_id` UNIQUE；`kp_progress` 从 `answer` 当前 cycle 重算，不信任增量。
 - `pending_commit_id` 不进 state；仅 debug/replay 时用日志。
 - 新 lesson：

@@ -284,7 +284,7 @@ CREATE TABLE answer (
   time_s            REAL,
   trace_id          TEXT,
   created_at        INTEGER NOT NULL,
-  UNIQUE (student_id, item_version_id, cycle, attempt_no)
+  UNIQUE (student_id, item_version_id, cycle, attempt_no, source) -- practice/diagnostic 可同题同 attempt
 );
 CREATE INDEX ix_answer_item ON answer(student_id, item_version_id, cycle, attempt_no);
 CREATE INDEX ix_answer_student_time ON answer(student_id, created_at);

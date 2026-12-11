@@ -86,7 +86,10 @@ class ItemRepo(Protocol):
 
 
 class ContentRepo(Protocol):
-    """课程内容：知识点、讲义块、公式、图示。"""
+    """课程内容：知识点、讲义块、公式、图示、科目。"""
+
+    def subject(self, chapter_id: int) -> Row | None:
+        """取章节所属科目（code/name），用于选择 teacher prompt。"""
 
     def kp(self, kp_id: int) -> Row | None:
         """取知识点（title/anchor/threshold/min_evidence/assessment_mode 等）。"""
