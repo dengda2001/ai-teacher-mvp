@@ -34,6 +34,7 @@ from .contracts import (
     RunContext,
     Teacher,
 )
+from .events import EventType, get_event_type
 from .state import TeachingState
 
 
@@ -632,8 +633,8 @@ def review(
     if not isinstance(event, dict):
         raise ValueError("review 的 resume 值必须是 dict")
 
-    event_type = event.get("type")
-    if event_type == "question":
+    event_type = get_event_type(event) if isinstance(event, dict) else None
+    if event_type is EventType.QUESTION:
         text = str(event.get("text", "")).strip()
         if not text:
             raise ValueError("question 事件缺少 text")
@@ -647,7 +648,7 @@ def review(
             },
         )
 
-    if event_type == "submit":
+    if event_type is EventType.SUBMIT:
         return Command(
             goto="review_grade",
             update={
@@ -996,9 +997,148 @@ def practice(
     repos: Repos,
     ctx: RunContext,
     event: dict[str, Any] | None = None,
-) -> dict[str, Any]:
-    """interrupt 出练习题；resume 收 answer 或 question；作答前不写 DB。"""
-    _todo("practice")
+) -> Command:
+    """interrupt 出练习题；resume 收 answer / question / hint。
+
+    - 第一次进入：选一道当前 KP 的 approved practice；interrupt 重跑时复用
+      current_item_version_id，不能重新随机选题。
+    - submit   → grade
+    - question → student_turn（last_node="practice"）
+    - hint     → practice（hint_level+1，重新 interrupt）
+    - 作答前不写 answer/mastery。
+    """
+    _ = ctx
+
+    student_id = _state_int(state, "student_id")
+    kp_id = _state_int(state, "kp_id")
+    cycle = int(state.get("cycle", 0) or 0)
+
+    # 1. 当前 KP 的练习候选：优先用 prepare 已经过滤过的 practice_items。
+    context_pack = state.get("context_pack", {}) or {}
+    candidates = context_pack.get("practice_items") or []
+    if not candidates:
+        candidates = repos.items.approved_for_kp(
+            kp_id, purpose=ItemPurpose.PRACTICE
+        ) or []
+
+    # 只保留有 item_version_id 的候选，并去重。
+    version_ids: list[int] = []
+    for item in candidates:
+        version_id = item.get("item_version_id")
+        if version_id is None:
+            continue
+        version_id = int(version_id)
+        if version_id not in version_ids:
+            version_ids.append(version_id)
+
+    if not version_ids:
+        # 没有题：这个 KP 应该是 explanation_only；交给上层收尾。
+        return Command(
+            goto="summary",
+            update={
+                "last_feedback": "这个 KP 没有可练习的题目，先进入本节总结。",
+                "submission": None,
+            },
+        )
+
+    current_version_id = state.get("current_item_version_id")
+    current_version_id = (
+        int(current_version_id) if current_version_id is not None else None
+    )
+
+    # 2. 防重入：如果已有当前题且仍在候选里，直接复用，不重新选。
+    reused = current_version_id in version_ids
+    if reused:
+        version_id = int(current_version_id)
+    else:
+        # 避免同一 cycle 反复做同一道；全做过后才允许复用。
+        answered = {
+            int(row["item_version_id"])
+            for row in repos.answers.list_for_kp(student_id, kp_id, cycle)
+            if row.get("source") == AnswerSource.PRACTICE
+            and row.get("item_version_id") is not None
+        }
+        version_id = next(
+            (value for value in version_ids if value not in answered),
+            version_ids[0],
+        )
+
+    item = repos.items.by_version_id(version_id)
+    if item is None:
+        raise RuntimeError(f"practice item_version 不存在：{version_id}")
+
+    # 新题重置提示和 attempt；复用的题保留当前提示等级。
+    if reused:
+        attempt_no = int(state.get("answer_attempt", 1) or 1)
+        hint_level = int(state.get("hint_level", 0) or 0)
+    else:
+        attempt_no = 1
+        hint_level = 0
+
+    # 3. hint 事件只加提示并重新 interrupt；不提交答案。
+    event_type = get_event_type(event) if event is not None else None
+    if event_type is EventType.HINT:
+        return Command(
+            goto="practice",
+            update={
+                "current_item_version_id": version_id,
+                "answer_attempt": attempt_no,
+                "hint_level": hint_level + 1,
+                "submission": None,
+            },
+        )
+
+    # student_turn 的 continue 回到 practice：重新出同一题。
+    if event_type is EventType.CONTINUE:
+        event = None
+        event_type = None
+
+    payload = {
+        "type": "practice_question",
+        "q_id": version_id,
+        "item_id": item.get("item_id"),
+        "stem": item.get("stem", ""),
+        "answer_type": int(item.get("answer_type", 3)),
+        "fields": _fields_from_spec(item.get("answer_spec")),
+        "index": version_ids.index(version_id) + 1,
+        "total": len(version_ids),
+        "hint_level": hint_level,
+        "hint": item.get("hint"),
+    }
+
+    if event is None:
+        event = interrupt(payload)
+    if not isinstance(event, dict):
+        raise ValueError("practice 的 resume 值必须是 dict")
+
+    event_type = get_event_type(event)
+    if event_type is EventType.SUBMIT:
+        return Command(
+            goto="grade",
+            update={
+                "current_item_version_id": version_id,
+                "answer_attempt": attempt_no,
+                "hint_level": hint_level,
+                "submission": event,
+            },
+        )
+
+    if event_type is EventType.QUESTION:
+        text = str(event.get("text", "")).strip()
+        if not text:
+            raise ValueError("question 事件缺少 text")
+        return Command(
+            goto="student_turn",
+            update={
+                "current_item_version_id": version_id,
+                "answer_attempt": attempt_no,
+                "hint_level": hint_level,
+                "last_node": "practice",
+                "pending_question": text,
+            },
+        )
+
+    raise ValueError(f"practice 不接受 event.type={event_type!r}")
 
 
 def grade(

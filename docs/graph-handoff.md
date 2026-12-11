@@ -131,13 +131,13 @@
 ### `practice` / `ask_check`
 
 - **目的**：出当前 KP 的 approved practice item；`interrupt` 等作答；可给 hint；可提问。
-- **输入**：item、`answer_spec`、memory。
-- **输出**：题目 payload（多字段 numeric / short_text）；resume 收 answer 或 question。
-- **DB**：只读；作答前不写 `answer`/`mastery`。
-- **不变量**：不泄漏答案；多字段；`source=practice`；时间检查。
-- **失败**：没有题 → explanation_only/跳过；学生提问 → `student_turn`。
-- **验收**：多字段可提交；hint 可点；提问不提交答案。
-- **提示**：先选题（排除最近做过）；把 `answer_spec` 转成 `fields`；等 `interrupt`；收到 question 先走追问，不判分。
+- **输入**：`context_pack.practice_items`、`current_item_version_id`、`cycle`、`answer_attempt`、`hint_level`、answers 历史。
+- **输出**：题目 payload（多字段 numeric / short_text）；resume 收 `submit/question/hint`，用 `Command` 分流。
+- **选题**：优先复用 `current_item_version_id`；否则选当前 cycle 未做过的题；全做过才复用第一题。
+- **DB**：只读；作答前不写 `answer`/`mastery`；`hint` 只改 `hint_level`。
+- **不变量**：不泄漏答案；多字段；`source=practice`；interrupt 重跑不换题。
+- **失败**：没有题 → summary（prepare 应已标 explanation_only）；学生提问 → `student_turn`，`last_node="practice"`。
+- **验收**：多字段可提交；hint 可点；提问不提交答案；resume 同题。
 
 ### `grade`
 

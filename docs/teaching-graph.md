@@ -267,11 +267,11 @@ model → tool_calls? → tools → model → finalize
 - grounding：`source_refs` 必须属于当前 KP；失败重试一次，再 fallback 到确定性讲解。
 - 内部 messages 只保留本节；最终只把 `explanation` 写回外层 step。
 
-### 5.5 `ask_check`（interrupt）
+### 5.5 `practice` / `ask_check`（interrupt）
 
 ```python
 interrupt({
-  "type": "question",
+  "type": "practice_question",
   "q_id": item_version_id,
   "stem": "...",
   "answer_type": 0,       # M1a: numeric(多字段) / short_text
@@ -279,17 +279,20 @@ interrupt({
   "options": [],
   "index": 1,
   "total": 3,
+  "hint_level": 0,
 })
 resume = Command(resume={
+  "type": "submit",
   "answer": {"R":"4.0","P":"36","W":"8640"},  # 多字段
   "think_s": 12.3,
 })
 ```
 
-- 选当前 segment/KP 的 approved item；没有则跳过或退化为 KP 级 check。
-- 学生作答后 resume；刷新/断网时 checkpoint 保留 interrupt。
-- 新 lesson 的 stale interrupt：`start_lesson` 清掉，重新问当前题或继续。
-- 学生可以 `question` 事件提问：不提交答案，路由到 `student_turn` → `followup_agent` → 回到 `ask_check`；**作答前不泄漏答案/解法**。
+- 选当前 KP 的 approved practice item；优先复用 `current_item_version_id`；否则选当前 cycle 未做过的题。
+- `submit` → `grade`；`question` → `student_turn`（`last_node="practice"`）；`hint` → `hint_level+1` 后重新 interrupt。
+- 没有题 → summary；`prepare` 应已标 explanation_only。
+- 学生作答后 resume；刷新/断网时 checkpoint 保留 interrupt；作答前不写 answer、不泄漏答案。
+- `answer_attempt` 新题为 1；复用当前题时保留状态。
 
 ### 5.6 `grade`（代码 + LLM judge）
 
