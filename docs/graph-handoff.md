@@ -155,13 +155,15 @@
 
 - **目的**：共享追问闸门；5 个入口（review 作答中 / explain_kp 后 / worked_example 后 / practice 中 / grade feedback 后）；不设次数上限。
 - **输入**：`event.type`、`last_node`、`pending_question`、question、context、memory。
-- **输出**：回答文本；`last_node` 静态表决定下一节点；`pending_question` 用后清空；`messages` 按需追加。
+- **输出**：`Command(goto=...)`；`pending_question` 用后清空；`messages` 按需追加。
+- **已有 pending_question**：先 `followup_agent`，不要重复 interrupt。
+- **continue 落点**：review→review；explain→下一段/worked_example；worked→worked；practice→practice；grade→decide。
+- **retry**：只有 grade feedback 允许，复用当前题，`answer_attempt+1`；不增加 mastery evidence。
 - **DB**：只读；写 trace；M2 可产出 candidate memory。
-- **不变量**：`last_node` 由 review/explain_kp/worked_example/practice/grade 写，`review_grade`/`example_grade` 不写；`retry` 复用 `current_item_version_id`；不改 verdict/mastery。
+- **不变量**：`last_node` 由 review/explain_kp/worked_example/practice/grade 写，`review_grade`/`example_grade` 不写；不改 verdict/mastery。
 - **可见性**：`last_node=="grade"` → after_feedback；其余 → before_answer。before_answer 不给答案/完整解法；after_feedback 可讲错因。
 - **失败**：模型超时/超步 → 模板回答；然后按 `last_node` 回原阶段。
-- **提示**：review 作答中的 `question` 回 `review`，继续当前 `review_index`；explain 的 continue → `worked_example`；grade 的 continue → `decide`。
-- **验收**：5 个入口的 continue 落点正确；`last_node` 不会被判分节点覆盖；作答前不泄漏答案。
+- **验收**：5 个入口的 continue 落点正确；explain 的 `explain_index` 能推进；`retry` 只回 practice。
 
 ### `decide`
 

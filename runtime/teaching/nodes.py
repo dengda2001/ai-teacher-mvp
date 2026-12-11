@@ -1278,10 +1278,107 @@ def student_turn(
     *,
     repos: Repos,
     ctx: RunContext,
-    event: dict[str, Any],
-) -> dict[str, Any]:
-    """共享追问闸门：按 last_node 查表决定 question/continue/retry 的落点。"""
-    _todo("student_turn")
+    event: dict[str, Any] | None = None,
+) -> Command:
+    """共享追问闸门：等学生 continue / question / retry，并路由到下一节点。
+
+    - pending_question 已存在：先交给 followup_agent，不再 interrupt。
+    - question → followup_agent；回答后 followup_agent 回到 student_turn。
+    - retry → practice（同一题，answer_attempt+1）。
+    - continue → 按 last_node 决定：
+        review → review
+        explain_kp → 下一段 / worked_example
+        worked_example → worked_example
+        practice → practice
+        grade → decide
+    """
+    _ = repos
+    _ = ctx
+
+    # 已经在等一个问题的回答：先回答，避免重复 interrupt。
+    if state.get("pending_question"):
+        return Command(goto="followup_agent")
+
+    last_node = state.get("last_node")
+    options = ["continue", "question"]
+    if last_node == "grade":
+        options.append("retry")
+
+    payload = {
+        "type": "student_turn",
+        "last_node": last_node,
+        "options": options,
+    }
+    if event is None:
+        event = interrupt(payload)
+    if not isinstance(event, dict):
+        raise ValueError("student_turn 的 resume 值必须是 dict")
+
+    event_type = get_event_type(event)
+
+    if event_type is EventType.QUESTION:
+        text = str(event.get("text", "")).strip()
+        if not text:
+            raise ValueError("question 事件缺少 text")
+        return Command(
+            goto="followup_agent",
+            update={"pending_question": text},
+        )
+
+    if event_type is EventType.RETRY:
+        if last_node != "grade":
+            raise ValueError("只有 grade feedback 阶段允许 retry")
+        return Command(
+            goto="practice",
+            update={
+                "answer_attempt": int(state.get("answer_attempt", 1) or 1) + 1,
+                "hint_level": 0,
+                "submission": None,
+                "pending_question": None,
+            },
+        )
+
+    if event_type is EventType.CONTINUE:
+        if last_node == "explain_kp":
+            segments = state.get("explain_segments") or []
+            next_index = int(state.get("explain_index", 0) or 0) + 1
+            if next_index < len(segments):
+                return Command(
+                    goto="explain_kp",
+                    update={
+                        "explain_index": next_index,
+                        "explain_done": False,
+                        "pending_question": None,
+                    },
+                )
+            return Command(
+                goto="worked_example",
+                update={
+                    "explain_done": True,
+                    "pending_question": None,
+                },
+            )
+
+        target = {
+            "review": "review",
+            "worked_example": "worked_example",
+            "practice": "practice",
+            "grade": "decide",
+        }.get(str(last_node))
+        if target is None:
+            return Command(
+                goto="summary",
+                update={
+                    "last_feedback": "没有可继续的教学阶段，先进入本节总结。",
+                    "pending_question": None,
+                },
+            )
+        return Command(
+            goto=target,
+            update={"pending_question": None},
+        )
+
+    raise ValueError(f"student_turn 不接受 event.type={event_type!r}")
 
 
 def followup_agent(
