@@ -36,9 +36,12 @@ class RouteAfterPrepareTest(unittest.TestCase):
             ["review_prev", "explain_plan"],
         )
 
-    def test_reviewed_goes_to_plan_then_explain(self) -> None:
+    def test_reviewed_still_fans_out_but_review_prev_skips(self) -> None:
         state = {"kp_id": 1, "review_done": True, "ends_at_ms": 2_000}
-        self.assertEqual(route_after_prepare(state, now_ms=1_000), "explain_plan")  # type: ignore[arg-type]
+        self.assertEqual(
+            route_after_prepare(state, now_ms=1_000),  # type: ignore[arg-type]
+            ["review_prev", "explain_plan"],
+        )
 
 
 if __name__ == "__main__":

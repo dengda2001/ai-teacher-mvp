@@ -492,6 +492,10 @@ def review_prev(
             "review_deadline_ms": 0,
         }
 
+    # 本节已经复习过（换 KP/重讲）：不再复习，直接走 join。
+    if state.get("review_done", False):
+        return skip()
+
     # 1. 取最近的 lesson_summary（kind=3）。
     entries = repos.memory.load_pack(student_id, None, limit=20)
     summaries = [
@@ -600,7 +604,7 @@ def review(
     # 没有题、或复习已经完成：直接进入本章讲解。
     if state.get("review_done", False) or not review_items:
         return Command(
-            goto="explain_kp",
+            goto="review_end",
             update={
                 "review_done": True,
                 "review_timeout": False,
@@ -610,7 +614,7 @@ def review(
 
     if index < 0 or index >= len(review_items):
         return Command(
-            goto="explain_kp",
+            goto="review_end",
             update={
                 "review_done": True,
                 "review_timeout": False,
@@ -626,7 +630,7 @@ def review(
     # 到点：跳过剩余复习题，但不结束本节；让 explain_kp 先回顾再讲本章。
     if now_ms >= deadline_ms:
         return Command(
-            goto="explain_kp",
+            goto="review_end",
             update={
                 "review_done": True,
                 "review_timeout": True,
@@ -640,7 +644,7 @@ def review(
     item = repos.items.by_version_id(version_id)
     if item is None:
         return Command(
-            goto="explain_kp",
+            goto="review_end",
             update={
                 "review_done": True,
                 "review_timeout": False,
@@ -707,7 +711,7 @@ def review_grade(
 
     反馈后推进 review_index：
     - 还有题 → review
-    - 没有题 → review_done=True → explain_kp
+    - 没有题 → review_done=True → review_end（等 plan join）
     """
     student_id = _state_int(state, "student_id")
     tenant_id = _state_int(state, "tenant_id")
@@ -717,7 +721,7 @@ def review_grade(
     index = int(state.get("review_index", 0) or 0)
     if index < 0 or index >= len(review_items):
         return Command(
-            goto="explain_kp",
+            goto="review_end",
             update={
                 "review_done": True,
                 "review_timeout": False,
@@ -793,7 +797,7 @@ def review_grade(
         "submission": None,
         "last_feedback": feedback,
     }
-    goto = "review" if has_more else "explain_kp"
+    goto = "review" if has_more else "review_end"
     return Command(goto=goto, update=update)
 
 

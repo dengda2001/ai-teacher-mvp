@@ -104,7 +104,7 @@ class ReviewGradeTest(unittest.TestCase):
             grader=grader,
             now_ms=1000,
         )
-        self.assertEqual(cmd.goto, "explain_kp")
+        self.assertEqual(cmd.goto, "review_end")
         self.assertEqual(cmd.update["review_index"], 2)
         self.assertTrue(cmd.update["review_done"])
         self.assertFalse(cmd.update["review_timeout"])
@@ -151,7 +151,7 @@ class ReviewGradeTest(unittest.TestCase):
             grader=lambda item, submitted: GradeResult(verdict=1),
             now_ms=1000,
         )
-        self.assertEqual(cmd.goto, "explain_kp")
+        self.assertEqual(cmd.goto, "review_end")
         self.assertTrue(cmd.update["review_done"])
 
 

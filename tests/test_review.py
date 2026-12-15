@@ -103,7 +103,7 @@ class ReviewTest(unittest.TestCase):
             ctx=make_ctx(),
             now_ms=2000,
         )
-        self.assertEqual(cmd.goto, "explain_kp")
+        self.assertEqual(cmd.goto, "review_end")
         self.assertTrue(cmd.update["review_done"])
         self.assertTrue(cmd.update["review_timeout"])
         self.assertIn("先回顾", cmd.update["last_feedback"])
@@ -120,7 +120,7 @@ class ReviewTest(unittest.TestCase):
             ctx=make_ctx(),
             now_ms=1000,
         )
-        self.assertEqual(cmd.goto, "explain_kp")
+        self.assertEqual(cmd.goto, "review_end")
         self.assertTrue(cmd.update["review_done"])
         self.assertFalse(cmd.update["review_timeout"])
 
@@ -152,7 +152,7 @@ class ReviewTest(unittest.TestCase):
             ctx=make_ctx(),
             now_ms=1000,
         )
-        self.assertEqual(cmd.goto, "explain_kp")
+        self.assertEqual(cmd.goto, "review_end")
         self.assertTrue(cmd.update["review_done"])
 
     def test_unknown_event_raises(self) -> None:
