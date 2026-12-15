@@ -15,9 +15,14 @@ from domain.enums import (
     AnswerSource,
     AssessmentMode,
     ChapterStatus,
+    EventName,
     ItemPurpose,
     KPStatus,
+    LessonEndReason,
+    LessonStatus,
     MemoryKind,
+    MemorySource,
+    MemoryStatus,
     Verdict,
 )
 from domain.repositories import Repos
@@ -1776,9 +1781,68 @@ def finish_kp(
     *,
     repos: Repos,
     ctx: RunContext,
-) -> dict[str, Any]:
-    """标记 KP passed/abandoned；更新 strategy_effect/misconception evidence。"""
-    _todo("finish_kp")
+    now_ms: int,
+) -> Command:
+    """标记 KP passed/abandoned；写 strategy_effect；清当前 KP 的 plan。"""
+    _ = ctx
+
+    student_id = _state_int(state, "student_id")
+    tenant_id = _state_int(state, "tenant_id")
+    chapter_id = _state_int(state, "chapter_id")
+    kp_id = _state_int(state, "kp_id")
+    outcome = state.get("kp_outcome")
+    if outcome not in (int(KPStatus.PASSED), int(KPStatus.ABANDONED)):
+        raise ValueError("finish_kp 需要 kp_outcome=PASSED/ABANDONED")
+
+    status = KPStatus(int(outcome))
+    repos.progress.mark(student_id, kp_id, status)
+
+    # 最小 strategy_effect 记忆：记录这个 KP 用哪种讲法、结果如何。
+    strategy = int(state.get("strategy", 0) or 0)
+    cycle = int(state.get("cycle", 0) or 0)
+    repos.memory.upsert(
+        tenant_id=tenant_id,
+        student_id=student_id,
+        chapter_id=chapter_id,
+        kp_id=kp_id,
+        kind=int(MemoryKind.STRATEGY_EFFECT),
+        memory_key=f"strategy_effect:{kp_id}:{strategy}",
+        content=f"kp={kp_id} strategy={strategy} outcome={status.name}",
+        structured=json.dumps(
+            {
+                "kp_id": kp_id,
+                "strategy": strategy,
+                "cycle": cycle,
+                "outcome": status.name,
+            },
+            ensure_ascii=False,
+        ),
+        confidence=0.5,
+        evidence_count=1,
+        source=int(MemorySource.OBSERVED),
+        status=int(MemoryStatus.PROPOSED),
+        last_seen_at=now_ms,
+    )
+
+    return Command(
+        goto="next_kp",
+        update={
+            "kp_outcome": None,
+            "explain_segments": None,
+            "explain_plan_key": None,
+            "explain_index": 0,
+            "explain_done": False,
+            "current_item_version_id": None,
+            "submission": None,
+            "example_result": None,
+            "last_verdict": None,
+            "last_feedback": None,
+            "last_node": None,
+            "pending_question": None,
+            "hint_level": 0,
+            "answer_attempt": 1,
+        },
+    )
 
 
 def next_kp(
@@ -1786,9 +1850,44 @@ def next_kp(
     *,
     repos: Repos,
     ctx: RunContext,
-) -> dict[str, Any]:
-    """找下一个 pending KP；没有则转 summary。"""
-    _todo("next_kp")
+) -> Command:
+    """找下一个 pending KP；有则设为 current → prepare，没有则 → summary。"""
+    _ = ctx
+
+    student_id = _state_int(state, "student_id")
+    chapter_id = _state_int(state, "chapter_id")
+    rows = repos.progress.list_for_chapter(student_id, chapter_id)
+
+    next_row = next(
+        (row for row in rows if row.get("status") == KPStatus.PENDING),
+        None,
+    )
+    if next_row is None:
+        return Command(goto="summary", update={"kp_id": None})
+
+    next_kp_id = int(next_row["kp_id"])
+    repos.progress.mark(student_id, next_kp_id, KPStatus.CURRENT)
+
+    return Command(
+        goto="prepare",
+        update={
+            "kp_id": next_kp_id,
+            "kp_outcome": None,
+            "current_item_version_id": None,
+            "submission": None,
+            "example_result": None,
+            "explain_segments": None,
+            "explain_plan_key": None,
+            "explain_index": 0,
+            "explain_done": False,
+            "last_verdict": None,
+            "last_feedback": None,
+            "last_node": None,
+            "pending_question": None,
+            "hint_level": 0,
+            "answer_attempt": 1,
+        },
+    )
 
 
 def summary(
@@ -1797,9 +1896,104 @@ def summary(
     repos: Repos,
     ctx: RunContext,
     teacher: Teacher | None = None,
+    now_ms: int,
 ) -> dict[str, Any]:
     """写 lesson_summary memory；写 event；结束 lesson_session；本节结束。"""
-    _todo("summary")
+    _ = teacher  # M1a 用确定性总结；M2 可接 LLM 总结
+
+    tenant_id = _state_int(state, "tenant_id")
+    student_id = _state_int(state, "student_id")
+    chapter_id = _state_int(state, "chapter_id")
+    lesson_session_id = _state_int(state, "lesson_session_id")
+
+    rows = repos.progress.list_for_chapter(student_id, chapter_id)
+    covered = [
+        int(row["kp_id"])
+        for row in rows
+        if row.get("status") in (KPStatus.PASSED, KPStatus.CURRENT, KPStatus.ABANDONED)
+        or int(row.get("evidence_n", 0) or 0) > 0
+    ]
+    weak = [
+        int(row["kp_id"])
+        for row in rows
+        if row.get("status") in (KPStatus.CURRENT, KPStatus.ABANDONED)
+    ]
+
+    structured = json.dumps(
+        {
+            "weak_kp_ids": weak,
+            "covered_kp_ids": covered,
+            "next_review_kp_ids": weak,
+        },
+        ensure_ascii=False,
+    )
+    content = (
+        f"本节覆盖 {len(covered)} 个 KP；"
+        f"需要复习的 KP：{', '.join(map(str, weak)) if weak else '无'}。"
+    )
+
+    # 幂等写入：memory_key / client_event_id 都按 lesson_session 固定。
+    repos.memory.upsert(
+        tenant_id=tenant_id,
+        student_id=student_id,
+        chapter_id=chapter_id,
+        kp_id=None,
+        kind=int(MemoryKind.LESSON_SUMMARY),
+        memory_key=f"lesson_summary:{lesson_session_id}",
+        content=content,
+        structured=structured,
+        confidence=1.0,
+        evidence_count=1,
+        source=int(MemorySource.OBSERVED),
+        status=int(MemoryStatus.CONFIRMED),
+        last_seen_at=now_ms,
+    )
+
+    ends_at_ms = int(state.get("ends_at_ms") or 0)
+    timed_out = bool(ends_at_ms and now_ms >= ends_at_ms)
+    reason = LessonEndReason.TIMEOUT if timed_out else LessonEndReason.COMPLETED
+    event_name = (
+        EventName.LESSON_TIMEOUT if timed_out else EventName.LESSON_COMPLETED
+    )
+
+    repos.sessions.update(
+        lesson_session_id,
+        status=int(LessonStatus.ENDED),
+        ended_reason=int(reason),
+        updated_at=now_ms,
+    )
+    repos.events.log(
+        tenant_id=tenant_id,
+        name=int(event_name),
+        student_id=student_id,
+        lesson_session_id=lesson_session_id,
+        client_event_id=f"lesson_summary:{lesson_session_id}",
+        props=json.dumps({"weak_kp_ids": weak}, ensure_ascii=False),
+        source=2,
+        trace_id=ctx.trace_id,
+        created_at=now_ms,
+    )
+
+    chapter = repos.progress.chapter_progress(student_id, chapter_id)
+    chapter_complete = bool(
+        chapter and chapter.get("status") == ChapterStatus.MASTERED
+    )
+    message = AIMessage(
+        content=content,
+        response_metadata={
+            "meta": {
+                "kind": "summary",
+                "node": "summary",
+                "visibility": "student",
+                "chapter_complete": chapter_complete,
+            }
+        },
+    )
+    return {
+        "messages": [message],
+        "chapter_complete": chapter_complete,
+        "kp_id": None,
+    }
 
 
 def time_check(

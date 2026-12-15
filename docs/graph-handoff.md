@@ -179,19 +179,20 @@
 
 ### `finish_kp` / `next_kp`
 
-- **finish_kp**：标记 passed/abandoned；更新 strategy_effect/misconception evidence；清当前 plan。
-- **next_kp**：找下一个 pending；没有 → summary。
-- **不变量**：只写 `kp_progress`/memory；不改 `v_chapter_progress`（视图自动算）。
-- **验收**：passed/abandoned 区分；章节 gate 正确。
+- **finish_kp**：读 `kp_outcome` 标记 passed/abandoned；写 strategy_effect memory；清 plan/临时 payload；返回 `Command(goto="next_kp")`。
+- **next_kp**：找下一个 pending；找到 → mark current → `Command(goto="prepare", update={"kp_id": next_id})`；没有 → `Command(goto="summary")`。
+- **不变量**：只写 `kp_progress`/memory；不改 `v_chapter_progress`（视图自动算）；strategy_effect 按 kp/strategy 幂等 upsert。
+- **验收**：passed/abandoned 区分；章节 gate 正确；next_kp 不重复选 current。
 
 ### `summary`
 
 - **目的**：本节结束；写 lesson_summary memory；写 event；结束 `lesson_session`。
-- **输入**：本节覆盖 KP、weak points、next review、`v_chapter_progress`。
-- **输出**：总结文本；`student_memory(kind=3)`；`ended_reason`。
-- **不变量**：`summary` 只代表本节结束，不代表章节完成；下一节可重入。
+- **输入**：本节覆盖 KP、weak points、next review、`v_chapter_progress`、`now_ms`。
+- **输出**：`AIMessage(kind="summary")`；`student_memory(kind=3, structured={weak_kp_ids, covered_kp_ids, next_review_kp_ids})`；`chapter_complete`。
+- **DB**：`memory.upsert`（memory_key=`lesson_summary:{lesson_session}`，幂等）；`session.update(status=ENDED, ended_reason=COMPLETED/TIMEOUT)`；`event.log(LESSON_COMPLETED/TIMEOUT)`。
+- **不变量**：`summary` 只代表本节结束，不代表章节完成；下一节新 thread 可重入；不写原始聊天/PII。
 - **失败**：记忆写失败 → 不影响总结；记录错误。
-- **验收**：lesson_summary 可被下节 `prepare` 读到；chapter_complete 从视图读。
+- **验收**：lesson_summary 可被下节 `review_prev`/`prepare` 读到；chapter_complete 从视图读；重复写幂等。
 
 ### `time_check` / `hint`
 

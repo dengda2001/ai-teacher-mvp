@@ -78,3 +78,36 @@ class Verdict(IntEnum):
     NOT_GRADED = 5
 
 
+class MemorySource(IntEnum):
+    """student_memory.source：记忆来源。"""
+
+    OBSERVED = 0      # 系统/规则直接观察到
+    LLM_INFERRED = 1  # LLM 推断
+    ADMIN = 2         # 管理员确认/修改
+
+
+class MemoryStatus(IntEnum):
+    """student_memory.status：记忆状态。"""
+
+    PROPOSED = 0
+    CONFIRMED = 1
+    REJECTED = 2
+    EXPIRED = 3
+
+
+class LessonEndReason(IntEnum):
+    """lesson_session.ended_reason：课次结束原因。"""
+
+    COMPLETED = 0
+    TIMEOUT = 1
+    USER_EXIT = 2
+    ERROR = 3
+
+
+class EventName(IntEnum):
+    """event.name：产品事件编号（见 docs/contracts.md）。"""
+
+    LESSON_COMPLETED = 5
+    LESSON_TIMEOUT = 6
+
+

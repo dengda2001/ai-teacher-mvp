@@ -338,24 +338,23 @@ if verdict in (incorrect, partial):   # partial 按 wrong 计
 
 ### 5.8 `finish_kp`
 
-- 更新 `kp_progress.status = passed/abandoned`；`level`/`evidence_n`。
-- `v_chapter_progress` 自动重算；必要时写 `event(chapter_mastered)`。
-- 清空当前 KP 的 plan/step。
+- 读 `kp_outcome`（`KPStatus.PASSED/ABANDONED`），更新 `kp_progress.status`；`level`/`evidence_n` 已由 grade 投影。
+- 写 `strategy_effect` memory（按 `kp_id:strategy` upsert）；清空当前 KP 的 plan/临时 payload。
+- `v_chapter_progress` 自动重算；`Command(goto="next_kp")`。
 
 ### 5.9 `next_kp`
 
-- 找下一个 `pending` KP；没有 → `summary`。
-- 有 → 设为 `current`；`load_context`；`plan_segments`。
-- 时间到 → `summary`，章节保持 `in_progress`。
+- 找下一个 `pending` KP；没有 → `Command(goto="summary")`。
+- 有 → mark current → `Command(goto="prepare", update={"kp_id": next_id})`。
+- 清 plan/当前题状态；由 `prepare` 重新装 context/plan。
 
 ### 5.10 `summary`
 
-- 输出：本次覆盖了哪些 KP/segment、weak points、下次建议。
-- M1a：模板化 + 数字；M2：LLM 总结 + source refs。
-- 写 `event`；结束 lesson_session（`ended_reason=completed/timeout`）。
+- 输出：覆盖 KP、weak KP、`chapter_complete`；M1a 模板化文本；M2 可接 LLM。
+- 写 `student_memory(kind=3, lesson_summary, structured={weak_kp_ids, covered_kp_ids, next_review_kp_ids})`；memory_key 按 lesson_session 幂等。
+- 写 `event`（LESSON_COMPLETED/LESSON_TIMEOUT）；结束 lesson_session（`status=ENDED, ended_reason=...`）。
 - **`summary` 只表示本节结束**，不代表章节完成；`chapter_complete` 从 `v_chapter_progress` 读。
 - 下一节新 thread；`begin` 注入新 session/time；上一节 summary 从 `student_memory` 读。
-- 写 `student_memory(kind=3, lesson_summary)`；`MemoryExtractor` 产出 candidate（M2）。
 - 记忆读在 `prepare`，写在 `finish_kp`/`summary`；不每步写。
 
 ### 5.11 `time_check`

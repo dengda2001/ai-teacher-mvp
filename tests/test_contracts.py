@@ -87,10 +87,6 @@ class ContractsTest(unittest.TestCase):
     def test_node_stubs_raise(self):
         with self.assertRaises(NotImplementedError):
             nodes.followup_agent({}, repos=None, ctx=None, teacher=None, event={})  # type: ignore[arg-type]
-        with self.assertRaises(NotImplementedError):
-            nodes.finish_kp({}, repos=None, ctx=None)  # type: ignore[arg-type]
-        with self.assertRaises(NotImplementedError):
-            nodes.summary({}, repos=None, ctx=None)  # type: ignore[arg-type]
 
 
 if __name__ == "__main__":
