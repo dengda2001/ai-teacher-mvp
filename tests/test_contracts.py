@@ -19,7 +19,7 @@ class ContractsTest(unittest.TestCase):
             "review_done", "review_timeout", "review_items", "review_index", "review_deadline_ms",
             "last_node", "pending_question", "last_verdict", "last_feedback", "hint_level",
             "submission", "example_result", "ends_at_ms",
-            "assessment_mode", "threshold", "min_evidence", "chapter_complete",
+            "assessment_mode", "threshold", "min_evidence", "chapter_complete", "kp_outcome",
             "context_pack", "memory_pack", "messages",
         ):
             self.assertIn(key, ann)
@@ -88,7 +88,7 @@ class ContractsTest(unittest.TestCase):
         with self.assertRaises(NotImplementedError):
             nodes.followup_agent({}, repos=None, ctx=None, teacher=None, event={})  # type: ignore[arg-type]
         with self.assertRaises(NotImplementedError):
-            nodes.decide({}, repos=None, ctx=None)  # type: ignore[arg-type]
+            nodes.finish_kp({}, repos=None, ctx=None)  # type: ignore[arg-type]
         with self.assertRaises(NotImplementedError):
             nodes.summary({}, repos=None, ctx=None)  # type: ignore[arg-type]
 

@@ -137,7 +137,7 @@
 - **选题**：优先复用 `current_item_version_id`；否则选当前 cycle 未做过的题；全做过才复用第一题。
 - **DB**：只读；作答前不写 `answer`/`mastery`；`hint` 只改 `hint_level`。
 - **不变量**：不泄漏答案；多字段；`source=practice`；interrupt 重跑不换题。
-- **失败**：没有题 → summary（prepare 应已标 explanation_only）；学生提问 → `student_turn`，`last_node="practice"`。
+- **失败**：没有题时 explanation_only → `finish_kp(passed)`；非 explanation_only 无题 → summary；学生提问 → `student_turn`，`last_node="practice"`。
 - **验收**：多字段可提交；hint 可点；提问不提交答案；resume 同题。
 
 ### `grade`
@@ -147,7 +147,7 @@
 - **输出**：`last_verdict`（verdict/level/evidence_n）、`last_feedback`；`last_node="grade"`。
 - **DB 写**：`answer`（source=0 practice，submission_id 确定性幂等）、`kp_progress`（从首次作答重算）。
 - **不变量**：只首次作答（attempt_no=1）进 mastery；`partial` 按 wrong；`needs_judge` 不计 evidence；重复提交不重复计分；不写 memory。
-- **失败**：判分异常 → `needs_judge`，不崩图；仍然写 answer，但 evidence 不变。
+- **失败**：判分异常/needs_judge → 内部重试一次；仍失败 → `needs_judge`，不崩图；仍然写 answer，但 evidence 不变。
 - **验收**：4 个转移测试通过；重复提交幂等；level = (1+correct)/(2+correct+wrong)。
 - **提示**：先把 answer 序列化成字符串；source=0；写库后从 `first_attempts` 重算，不信任增量。T3a 的 adapter 负责事务/`commit_step`。
 - **不要做**：让 feedback 改 verdict；在 grade 里写 memory；把 review/example 的 source 混进 practice 统计。
@@ -168,15 +168,14 @@
 
 ### `decide`
 
-- **目的**：纯代码路由；不看 feedback 文本，只看 verdict/level/evidence/时间/次数。
-- **输入**：`verdict`、`level`、`evidence_n`（在 `last_verdict` 里）、`threshold`、`assessment_mode`、`remaining_s`、`cycle`、`answer_attempt`。
-- **输出**：下一条边：下一题 / 重讲 / 下一 KP / summary。
-- **DB**：不直接写；`finish_kp` 的 effect 可写。
-- **不变量**：不调用 LLM；首次作答；partial=wrong；explanation_only 讲完即过；needs_judge 不 abandon。
-- **失败**：没有合法路由 → summary。
-- **验收**：4 个转移测试；时间到能收尾。
-- **提示**：先看时间；再看 `assessment_mode=1`；再看 verdict/level/evidence；再看 cycle/answer_attempt；最后 next KP/summary。
-- **不要做**：调用 LLM、读 feedback 字符串、改大纲。
+- **目的**：纯代码路由；不看 feedback 文本，只看 verdict/level/evidence/时间/剩余题/cycle。
+- **输入**：`last_verdict`（verdict/level/evidence_n）、`threshold`、`min_evidence`、`assessment_mode`、`strategy`、`cycle`、`practice_items`、answers 历史、`now_ms`。
+- **输出**：`Command`：`practice` / `prepare` / `finish_kp` / `summary`；finish 时带 `kp_outcome=PASSED/ABANDONED`。
+- **常量**：`MAX_CYCLES=2`、`MAX_ATTEMPTS=2`；strategy 映射 `0→1→4→None`，不要 `strategy+1`。
+- **顺序**：时间到 → summary；explanation_only → finish_kp(passed)；needs_judge/error → 有题下一题、无题 summary（不 abandon）；correct 且达标 → finish_kp(passed)；否则有剩余题 → 下一题；否则 cycle 未用尽 → prepare(next strategy, cycle+1)；否则 finish_kp(abandoned)。
+- **下一题**：清 `current_item_version_id` / `answer_attempt=1` / `hint_level=0` / `submission`，让 practice 重新选题。
+- **不变量**：不调用 LLM；partial=wrong；needs_judge 不计 evidence 且不 abandon；时间优先。
+- **验收**：4 个转移测试；时间到能收尾；`strategy 0→1→4` 正确；剩余题按 answers 计算。
 
 ### `finish_kp` / `next_kp`
 

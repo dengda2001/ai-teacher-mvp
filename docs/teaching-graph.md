@@ -148,6 +148,7 @@ class TeachingState(MessagesState, total=False):
     threshold: float
     min_evidence: int
     chapter_complete: bool          # 从 v_chapter_progress 读；begin → summary 的路由标记
+    kp_outcome: int | None          # decide → finish_kp：KPStatus.PASSED / ABANDONED
 
     # 上下文 / 记忆
     context_pack: dict              # 当前 KP；换 KP 清空；不含 solution
@@ -302,33 +303,38 @@ resume = Command(resume={
 - 输出 `last_verdict={verdict, level, evidence_n}`、`last_feedback`、`last_node="grade"`；不写 memory。
 - `commit_step()`：T3a adapter 负责 checkpoint → answer → kp_progress → event 的事务/幂等。
 
-### 5.7 `decide`（纯代码）
+### 5.7 `decide`（纯代码，返回 `Command`）
 
 ```text
-if remaining_s <= 0:                  → summary / END
+if time_check false:                  → summary
 if assessment_mode == explanation_only:
     → finish_kp(passed) → next_kp     # 无题 KP，讲完即过；level 不计
-if verdict == needs_judge:
-    → 最多重试 1 次；仍失败 → next item / summary；全部 needs_judge 时保持 current，不 abandon
+if verdict in (needs_judge, error):
+    → 有剩余题 → practice（下一题）
+    → 无剩余题 → summary（保持 current，不 abandon）
 if verdict == correct:
-    if 还有 segment:                  → dispatch（下一个 step）
-    if KP level >= threshold & evidence >= min:
-        → finish_kp → next_kp
+    if level >= threshold & evidence >= min:
+        → finish_kp(passed) → next_kp
+    elif 有剩余题:
+        → practice（下一题）
     elif cycle < MAX_CYCLES:
-        → prepare(strategy+1, cycle+1) → explain
+        → prepare(next_strategy, cycle+1)
     else:
-        → mark_abandoned → next_kp
+        → finish_kp(abandoned) → next_kp
 if verdict in (incorrect, partial):   # partial 按 wrong 计
-    if 还有题且 answer_attempt < MAX_ATTEMPTS:
-        → ask_check（同一 segment/KP 下一题）
+    if 有剩余题:
+        → practice（下一题）
     elif cycle < MAX_CYCLES:
-        → prepare(strategy+1, cycle+1) → explain
+        → prepare(next_strategy, cycle+1)
     else:
-        → mark_abandoned → next_kp
+        → finish_kp(abandoned) → next_kp
 ```
 
-- LLM 不参与路由；策略选择也应由代码给出候选，LLM 只能在候选内选。
-- `partial` 在 M1a 算错（不证明掌握）；`needs_judge` 不计 evidence。
+- `MAX_CYCLES=2`；`NEXT_STRATEGY={0:1,1:4,4:None}`，不要 `strategy+1`。
+- 剩余题 = `practice_items` - answers(source=practice, cycle)；下一题清 `current_item_version_id`、`answer_attempt=1`。
+- 到 `finish_kp` 时带 `kp_outcome=KPStatus.PASSED/ABANDONED`。
+- `needs_judge` 在 `grade` 内重试一次；仍失败不计 evidence。
+- LLM 不参与路由；`partial` 按 wrong；`needs_judge` 不 abandon。
 
 ### 5.8 `finish_kp`
 

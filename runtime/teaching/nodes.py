@@ -26,7 +26,6 @@ from langgraph.config import get_stream_writer
 from langgraph.types import Command, interrupt
 
 from .contracts import (
-    Decision,
     Explanation,
     GradeResult,
     Grader,
@@ -35,6 +34,13 @@ from .contracts import (
     Teacher,
 )
 from .events import EventType, get_event_type
+
+# M1a 边界：3 种讲法（default/worked_example/step_by_step）对应 cycle 0/1/2。
+MAX_CYCLES = 2
+# 每题首次 + 1 次 retry。
+MAX_ATTEMPTS = 2
+# cycle 推进时 strategy 的固定映射；不要用 strategy+1（1+1=2 是没实现的 analogy）。
+NEXT_STRATEGY = {0: 1, 1: 4, 4: None}
 from .state import TeachingState
 
 
@@ -129,6 +135,33 @@ def _fallback_explanation(kp: dict[str, Any]) -> str:
         f"我们先梳理 {title} 的定义、关键公式和解题步骤。"
         "先看定义，再看一个最小例子，最后把步骤总结成可复用的方法。"
     )
+
+
+def _grade_with_retry(
+    grader: Grader,
+    item: dict[str, Any],
+    submitted: str,
+    *,
+    failure_prefix: str = "判分服务暂时不可用",
+) -> GradeResult:
+    """grader 最多调用 2 次：异常或 needs_judge 时重试一次，仍失败按 needs_judge 返回。"""
+    last: GradeResult | None = None
+    for _ in range(2):
+        try:
+            result = grader(item, submitted)
+        except Exception as exc:  # noqa: BLE001 - 不让判分异常崩图
+            last = GradeResult(
+                verdict=Verdict.NEEDS_JUDGE,
+                score=None,
+                detail=f"{failure_prefix}：{exc}",
+            )
+            continue
+        if int(result.verdict) != int(Verdict.NEEDS_JUDGE):
+            return result
+        last = result
+    if last is not None:
+        return last
+    return GradeResult(verdict=Verdict.NEEDS_JUDGE, score=None, detail=failure_prefix)
 
 
 def _fallback_segments(material: dict[str, Any]) -> list[dict[str, Any]]:
@@ -251,6 +284,7 @@ def begin(
         "explain_plan_key": None,
         "explain_index": 0,
         "explain_done": False,
+        "kp_outcome": None,
         "review_done": False,
         "review_timeout": False,
         "review_items": [],
@@ -404,6 +438,7 @@ def prepare(
         "cycle": cycle,
         "answer_attempt": 1,
         "explain_plan_key": plan_key,
+        "kp_outcome": None,
         "assessment_mode": int(
             kp.get("assessment_mode", AssessmentMode.EVIDENCE)
         ),
@@ -706,14 +741,9 @@ def review_grade(
     else:
         submitted = json.dumps(answer, ensure_ascii=False, sort_keys=True)
 
-    try:
-        result = grader(item, submitted)
-    except Exception as exc:  # noqa: BLE001 - 复习判分失败不阻塞本节
-        result = GradeResult(
-            verdict=Verdict.NEEDS_JUDGE,
-            score=None,
-            detail=f"复习判分暂时不可用：{exc}",
-        )
+    result = _grade_with_retry(
+        grader, item, submitted, failure_prefix="复习判分暂时不可用"
+    )
 
     verdict = int(result.verdict)
     score = result.score
@@ -1100,14 +1130,9 @@ def example_grade(
         else json.dumps(answer, ensure_ascii=False, sort_keys=True)
     )
 
-    try:
-        result = grader(item, submitted)
-    except Exception as exc:  # noqa: BLE001 - 例题判分失败不阻塞
-        result = GradeResult(
-            verdict=Verdict.NEEDS_JUDGE,
-            score=None,
-            detail=f"例题自检暂时不可用：{exc}",
-        )
+    result = _grade_with_retry(
+        grader, item, submitted, failure_prefix="例题自检暂时不可用"
+    )
 
     return Command(
         goto="example_solution",
@@ -1235,11 +1260,23 @@ def practice(
             version_ids.append(version_id)
 
     if not version_ids:
-        # 没有题：这个 KP 应该是 explanation_only；交给上层收尾。
+        # 没有题：explanation_only 讲完即可通过，不做题训练。
+        if int(state.get("assessment_mode", AssessmentMode.EVIDENCE)) == int(
+            AssessmentMode.EXPLANATION_ONLY
+        ):
+            return Command(
+                goto="finish_kp",
+                update={
+                    "kp_outcome": int(KPStatus.PASSED),
+                    "last_feedback": "这个 KP 没有练习题，讲完即可通过。",
+                    "submission": None,
+                },
+            )
+        # 非 explanation_only 却没有题，属于数据异常；先回 summary 保持 current。
         return Command(
             goto="summary",
             update={
-                "last_feedback": "这个 KP 没有可练习的题目，先进入本节总结。",
+                "last_feedback": "这个 KP 暂时没有可用练习题，先进入本节总结。",
                 "submission": None,
             },
         )
@@ -1383,15 +1420,10 @@ def grade(
     else:
         submitted = json.dumps(answer, ensure_ascii=False, sort_keys=True)
 
-    # Grader 抛错时不让图崩：按 needs_judge 记录，不计 evidence。
-    try:
-        result = grader(item, submitted)
-    except Exception as exc:  # noqa: BLE001 - 这里必须兜底
-        result = GradeResult(
-            verdict=Verdict.NEEDS_JUDGE,
-            score=None,
-            detail=f"判分服务暂时不可用：{exc}",
-        )
+    # Grader 抛错/needs_judge 时重试一次，仍失败按 needs_judge 记录，不计 evidence。
+    result = _grade_with_retry(
+        grader, item, submitted, failure_prefix="判分服务暂时不可用"
+    )
 
     verdict = int(result.verdict)
     score = result.score
@@ -1503,8 +1535,9 @@ def student_turn(
         return Command(goto="followup_agent")
 
     last_node = state.get("last_node")
+    attempt_no = int(state.get("answer_attempt", 1) or 1)
     options = ["continue", "question"]
-    if last_node == "grade":
+    if last_node == "grade" and attempt_no < MAX_ATTEMPTS:
         options.append("retry")
 
     payload = {
@@ -1529,8 +1562,8 @@ def student_turn(
         )
 
     if event_type is EventType.RETRY:
-        if last_node != "grade":
-            raise ValueError("只有 grade feedback 阶段允许 retry")
+        if last_node != "grade" or attempt_no >= MAX_ATTEMPTS:
+            raise ValueError("只有 grade feedback 且未超过 MAX_ATTEMPTS 才允许 retry")
         return Command(
             goto="practice",
             update={
@@ -1596,14 +1629,146 @@ def followup_agent(
     _todo("followup_agent")
 
 
+def _remaining_practice_versions(
+    state: TeachingState,
+    repos: Repos,
+    student_id: int,
+    kp_id: int,
+    cycle: int,
+) -> list[int]:
+    """当前 KP/cycle 还没做过的 practice item_version_id。"""
+    context_pack = state.get("context_pack", {}) or {}
+    candidates = context_pack.get("practice_items") or []
+    if not candidates:
+        candidates = repos.items.approved_for_kp(
+            kp_id, purpose=ItemPurpose.PRACTICE
+        ) or []
+
+    versions: list[int] = []
+    for item in candidates:
+        if item.get("item_version_id") is not None:
+            version = int(item["item_version_id"])
+            if version not in versions:
+                versions.append(version)
+
+    answered = {
+        int(row["item_version_id"])
+        for row in repos.answers.list_for_kp(student_id, kp_id, cycle)
+        if row.get("source") == AnswerSource.PRACTICE
+        and row.get("item_version_id") is not None
+    }
+    return [version for version in versions if version not in answered]
+
+
 def decide(
     state: TeachingState,
     *,
     repos: Repos,
     ctx: RunContext,
-) -> Decision:
-    """纯代码路由：下一题 / 重讲 / 下一 KP / summary；不调用 LLM。"""
-    _todo("decide")
+    now_ms: int,
+) -> Command:
+    """纯代码路由：下一题 / 重讲 / finish_kp / summary；不调用 LLM。"""
+    _ = ctx
+
+    # 1. 时间优先：到点直接结束本节，不继续做题或重讲。
+    if not time_check(state, now_ms=now_ms):
+        return Command(goto="summary")
+
+    kp_id = _state_int(state, "kp_id")
+    student_id = _state_int(state, "student_id")
+    cycle = int(state.get("cycle", 0) or 0)
+    strategy = int(state.get("strategy", 0) or 0)
+
+    # 2. explanation_only：讲完即通过，level 不计。
+    if int(state.get("assessment_mode", AssessmentMode.EVIDENCE)) == int(
+        AssessmentMode.EXPLANATION_ONLY
+    ):
+        return Command(
+            goto="finish_kp",
+            update={"kp_outcome": int(KPStatus.PASSED)},
+        )
+
+    verdict_data = state.get("last_verdict") or {}
+    verdict = int(verdict_data.get("verdict", Verdict.NOT_GRADED))
+    level = float(verdict_data.get("level", 0.0) or 0.0)
+    evidence_n = int(verdict_data.get("evidence_n", 0) or 0)
+    threshold = float(state.get("threshold", 0.8) or 0.8)
+    min_evidence = int(state.get("min_evidence", 0) or 0)
+
+    remaining = _remaining_practice_versions(
+        state, repos, student_id, kp_id, cycle
+    )
+    has_remaining = bool(remaining)
+
+    def go_next_practice() -> Command:
+        """进入下一题：清掉当前题，practice 会重新选题。"""
+        return Command(
+            goto="practice",
+            update={
+                "current_item_version_id": None,
+                "answer_attempt": 1,
+                "hint_level": 0,
+                "submission": None,
+                "pending_question": None,
+                "last_verdict": None,
+            },
+        )
+
+    def go_replan() -> Command | None:
+        """换讲法重讲；cycle/strategy 都还有下一档才返回 Command。"""
+        next_strategy = NEXT_STRATEGY.get(strategy)
+        if next_strategy is None or cycle >= MAX_CYCLES:
+            return None
+        return Command(
+            goto="prepare",
+            update={
+                "strategy": next_strategy,
+                "cycle": cycle + 1,
+                "current_item_version_id": None,
+                "answer_attempt": 1,
+                "hint_level": 0,
+                "submission": None,
+                "pending_question": None,
+                "last_verdict": None,
+            },
+        )
+
+    def go_abandoned() -> Command:
+        return Command(
+            goto="finish_kp",
+            update={"kp_outcome": int(KPStatus.ABANDONED)},
+        )
+
+    # 3. 判不了：不计 evidence，不 abandon；有题就下一题，没题就 summary 保持 current。
+    if verdict in (Verdict.NEEDS_JUDGE, Verdict.ERROR):
+        if has_remaining:
+            return go_next_practice()
+        return Command(
+            goto="summary",
+            update={"last_feedback": "这道题暂时无法判分，先进入本节总结。"},
+        )
+
+    # 4. 答对且达到掌握阈值 → finish_kp(passed)。
+    if verdict == Verdict.CORRECT:
+        if level >= threshold and evidence_n >= min_evidence:
+            return Command(
+                goto="finish_kp",
+                update={"kp_outcome": int(KPStatus.PASSED)},
+            )
+        if has_remaining:
+            return go_next_practice()
+        replan = go_replan()
+        if replan is not None:
+            return replan
+        return go_abandoned()
+
+    # 5. 答错 / partial：还有题先做下一题；否则换讲法；都不行才 abandon。
+    if has_remaining:
+        return go_next_practice()
+    replan = go_replan()
+    if replan is not None:
+        return replan
+    return go_abandoned()
 
 
 def finish_kp(

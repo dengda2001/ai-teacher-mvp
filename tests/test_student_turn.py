@@ -94,15 +94,24 @@ class StudentTurnTest(unittest.TestCase):
                 event={"type": EventType.RETRY},
             )
 
-    def test_grade_feedback_can_retry(self) -> None:
+    def test_grade_feedback_can_retry_once(self) -> None:
         cmd = student_turn(
-            make_state("grade", answer_attempt=2),  # type: ignore[arg-type]
+            make_state("grade", answer_attempt=1),  # type: ignore[arg-type]
             repos=None,  # type: ignore[arg-type]
             ctx=make_ctx(),
             event={"type": EventType.RETRY},
         )
         self.assertEqual(cmd.goto, "practice")
-        self.assertEqual(cmd.update["answer_attempt"], 3)
+        self.assertEqual(cmd.update["answer_attempt"], 2)
+
+    def test_retry_blocked_after_max_attempts(self) -> None:
+        with self.assertRaises(ValueError):
+            student_turn(
+                make_state("grade", answer_attempt=2),  # type: ignore[arg-type]
+                repos=None,  # type: ignore[arg-type]
+                ctx=make_ctx(),
+                event={"type": EventType.RETRY},
+            )
 
     def test_retry_outside_practice_or_grade_raises(self) -> None:
         with self.assertRaises(ValueError):

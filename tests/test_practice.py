@@ -160,9 +160,21 @@ class PracticeTest(unittest.TestCase):
         )
         self.assertEqual(cmd.update["current_item_version_id"], 12)
 
-    def test_no_items_goes_to_summary(self) -> None:
+    def test_explanation_only_without_items_goes_to_finish_kp(self) -> None:
         cmd = practice(
-            make_state(context_pack={"practice_items": []}),  # type: ignore[arg-type]
+            make_state(
+                context_pack={"practice_items": []},
+                assessment_mode=1,
+            ),  # type: ignore[arg-type]
+            repos=make_repos(FakeItemRepo({})),
+            ctx=make_ctx(),
+        )
+        self.assertEqual(cmd.goto, "finish_kp")
+        self.assertEqual(cmd.update["kp_outcome"], 2)
+
+    def test_non_explanation_only_without_items_goes_to_summary(self) -> None:
+        cmd = practice(
+            make_state(context_pack={"practice_items": []}, assessment_mode=0),  # type: ignore[arg-type]
             repos=make_repos(FakeItemRepo({})),
             ctx=make_ctx(),
         )

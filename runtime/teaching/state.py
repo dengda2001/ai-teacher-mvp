@@ -64,6 +64,7 @@ class TeachingState(MessagesState, total=False):
     threshold: float               # 当前 KP 的掌握阈值
     min_evidence: int              # 当前 KP 的最少证据数
     chapter_complete: bool         # 从 v_chapter_progress 读；begin → summary 的路由标记
+    kp_outcome: int | None         # decide → finish_kp：KPStatus.PASSED / ABANDONED
 
     # ---------------- 上下文 / 记忆 ----------------
     # 只在prepare/grade等节点从db刷新
