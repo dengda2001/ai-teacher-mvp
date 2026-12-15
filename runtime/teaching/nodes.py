@@ -965,9 +965,112 @@ def worked_example(
     repos: Repos,
     ctx: RunContext,
     event: dict[str, Any] | None = None,
-) -> dict[str, Any]:
-    """interrupt 出 1 道例题；提交/跳过后才给解答；只收输入，不判分。"""
-    _todo("worked_example")
+) -> Command:
+    """interrupt 出 1 道例题；提交/跳过后才给解答；只收输入，不判分。
+
+    - submit   → example_grade
+    - skip     → example_solution（直接展示解答）
+    - question → student_turn（last_node="worked_example"）
+    - 没有例题 → practice
+    """
+    _ = ctx
+
+    context_pack = state.get("context_pack", {}) or {}
+    kp_id = _state_int(state, "kp_id")
+    candidates = context_pack.get("examples") or []
+    if not candidates:
+        candidates = repos.items.approved_for_kp(
+            kp_id, purpose=ItemPurpose.EXAMPLE
+        ) or []
+
+    version_ids: list[int] = []
+    for item in candidates:
+        version_id = item.get("item_version_id")
+        if version_id is None:
+            continue
+        version_id = int(version_id)
+        if version_id not in version_ids:
+            version_ids.append(version_id)
+
+    if not version_ids:
+        return Command(
+            goto="practice",
+            update={"submission": None, "example_result": None},
+        )
+
+    current_version_id = state.get("current_item_version_id")
+    current_version_id = (
+        int(current_version_id) if current_version_id is not None else None
+    )
+    reused = current_version_id in version_ids
+    version_id = int(current_version_id) if reused else version_ids[0]
+
+    item = repos.items.by_version_id(version_id)
+    if item is None:
+        return Command(
+            goto="practice",
+            update={"submission": None, "example_result": None},
+        )
+
+    if event is not None:
+        event_type = get_event_type(event)
+        if event_type is EventType.CONTINUE:
+            event = None
+            event_type = None
+    else:
+        event_type = None
+
+    payload = {
+        "type": "example_question",
+        "q_id": version_id,
+        "item_id": item.get("item_id"),
+        "stem": item.get("stem", ""),
+        "answer_type": int(item.get("answer_type", 3)),
+        "fields": _fields_from_spec(item.get("answer_spec")),
+    }
+
+    if event is None:
+        event = interrupt(payload)
+    if not isinstance(event, dict):
+        raise ValueError("worked_example 的 resume 值必须是 dict")
+
+    event_type = get_event_type(event)
+
+    if event_type is EventType.SUBMIT:
+        return Command(
+            goto="example_grade",
+            update={
+                "current_item_version_id": version_id,
+                "submission": event,
+                "example_result": None,
+            },
+        )
+
+    if event_type is EventType.SKIP:
+        return Command(
+            goto="example_solution",
+            update={
+                "current_item_version_id": version_id,
+                "submission": None,
+                "example_result": None,
+            },
+        )
+
+    if event_type is EventType.QUESTION:
+        text = str(event.get("text", "")).strip()
+        if not text:
+            raise ValueError("question 事件缺少 text")
+        return Command(
+            goto="student_turn",
+            update={
+                "current_item_version_id": version_id,
+                "last_node": "worked_example",
+                "pending_question": text,
+                "example_result": None,
+            },
+        )
+
+    raise ValueError(f"worked_example 不接受 event.type={event_type!r}")
 
 
 def example_grade(
@@ -976,9 +1079,77 @@ def example_grade(
     repos: Repos,
     ctx: RunContext,
     grader: Grader,
-) -> dict[str, Any]:
-    """对例题提交调用 grade_item(source=example)；只算结果，不写 answer/mastery。"""
-    _todo("example_grade")
+) -> Command:
+    """对例题提交调用 grader；只写 example_result，不写 answer/kp_progress。"""
+    item_version_id = _state_int(state, "current_item_version_id")
+    item = repos.items.by_version_id(item_version_id)
+    if item is None:
+        raise RuntimeError(f"example item_version 不存在：{item_version_id}")
+
+    submission = state.get("submission")
+    if not isinstance(submission, dict):
+        return Command(
+            goto="example_solution",
+            update={"example_result": None},
+        )
+
+    answer = submission.get("answer", submission.get("submitted"))
+    submitted = (
+        answer
+        if isinstance(answer, str)
+        else json.dumps(answer, ensure_ascii=False, sort_keys=True)
+    )
+
+    try:
+        result = grader(item, submitted)
+    except Exception as exc:  # noqa: BLE001 - 例题判分失败不阻塞
+        result = GradeResult(
+            verdict=Verdict.NEEDS_JUDGE,
+            score=None,
+            detail=f"例题自检暂时不可用：{exc}",
+        )
+
+    return Command(
+        goto="example_solution",
+        update={
+            "example_result": {
+                "item_version_id": item_version_id,
+                "verdict": int(result.verdict),
+                "score": result.score,
+                "detail": result.detail or "",
+            }
+        },
+    )
+
+
+def _example_solution_text(item: dict[str, Any]) -> str:
+    """把 item 的解答字段拼成可展示文本；只在 example_solution 使用。"""
+    parts: list[str] = []
+
+    steps = item.get("solution_steps")
+    if isinstance(steps, str):
+        try:
+            steps = json.loads(steps)
+        except json.JSONDecodeError:
+            steps = [steps]
+    if isinstance(steps, list):
+        lines = [
+            f"{index + 1}. {step}"
+            for index, step in enumerate(steps)
+            if step is not None and str(step).strip()
+        ]
+        if lines:
+            parts.append("解题步骤：\n" + "\n".join(lines))
+
+    explanation = item.get("explanation")
+    if explanation:
+        parts.append(str(explanation))
+
+    answer = item.get("answer")
+    if answer:
+        parts.append(f"参考答案：{answer}")
+
+    return "\n\n".join(parts) or "这道例题的解答暂时不可用。"
 
 
 def example_solution(
@@ -986,9 +1157,41 @@ def example_solution(
     *,
     repos: Repos,
     ctx: RunContext,
-) -> dict[str, Any]:
+) -> Command:
     """展示例题解答/对照讲解；提交或跳过后才进入；不计 mastery。"""
-    _todo("example_solution")
+    _ = ctx
+    item_version_id = state.get("current_item_version_id")
+
+    item = (
+        repos.items.by_version_id(int(item_version_id))
+        if item_version_id is not None
+        else None
+    )
+    text = _example_solution_text(item or {})
+    result = state.get("example_result")
+    if isinstance(result, dict) and result.get("detail"):
+        text = f"{result['detail']}\n\n{text}"
+
+    message = AIMessage(
+        content=text,
+        response_metadata={
+            "meta": {
+                "kind": "solution",
+                "node": "example_solution",
+                "item_version_id": item_version_id,
+                "visibility": "student",
+            }
+        },
+    )
+    return Command(
+        goto="practice",
+        update={
+            "messages": [message],
+            "submission": None,
+            "example_result": None,
+            "current_item_version_id": None,
+        },
+    )
 
 
 def practice(

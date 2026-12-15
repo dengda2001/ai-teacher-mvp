@@ -102,28 +102,29 @@
 ### `worked_example`
 
 - **目的**：`interrupt` 出 1 道例题；学生可以提交、跳过或提问；解答在提交/跳过后才显示。
-- **输入**：当前 KP 的 example item、context、memory。
-- **输出**：`submission` 或 skip；下一节点 `example_grade` 或 `example_solution`。
+- **输入**：`context_pack.examples`、`current_item_version_id`、item。
+- **输出**：`Command`：`submit → example_grade`，`skip → example_solution`，`question → student_turn`（`last_node="worked_example"`）。
 - **DB**：只读；写 event；**不写 `answer`/`mastery`**。
-- **不变量**：解答在提交/跳过前不可见；例题不计分。
-- **失败**：没有例题 → 直接 `practice`；学生提问 → `student_turn`，`last_node="worked_example"`。
+- **不变量**：解答在提交/跳过前不可见；例题不计分；interrupt 重跑复用当前例题。
+- **失败**：没有例题 → `practice`；学生提问 → `student_turn`。
 - **验收**：解答隐藏；`skip` 直接进 `example_solution`；不写 mastery。
 
 ### `example_grade`
 
-- **目的**：对 `submission` 调用 `grade_item(source=example)`，只算结果，用于调整解答讲解；不写库。
+- **目的**：对 `submission` 调 `grader`，只算结果；写 `example_result`；不写库。
 - **输入**：example item、`submission`。
-- **输出**：`example_result`；下一节点 `example_solution`。
-- **DB**：不写 `answer`/`kp_progress`；可写 event。
+- **输出**：`example_result={item_version_id, verdict, score, detail}`；下一节点 `example_solution`。
+- **DB**：不写 `answer`/`kp_progress`；不更新 `last_verdict`。
 - **不变量**：不计 mastery；不是 agent；文本题可用单次 judge。
-- **失败**：判分异常 → 仍然进 `example_solution`，不要卡住。
+- **失败**：判分异常 → `needs_judge`；仍然进 `example_solution`。
 - **验收**：结果只影响讲解，不产生 evidence。
 
 ### `example_solution`
 
 - **目的**：展示例题解答/对照讲解；不计 mastery。
 - **输入**：example item、`submission`、`example_result`、context。
-- **输出**：解答文本；下一节点 `practice`；清空 `submission`/`example_result`。
+- **输出**：`AIMessage(kind="solution")`；下一节点 `practice`；清空 `submission`/`example_result`/`current_item_version_id`。
+- **来源**：`solution_steps` / `explanation` / `answer`；当前为确定性文本，不调 LLM。
 - **DB**：只读；写 event；不写 answer/mastery。
 - **不变量**：提交/跳过后才进入；可以引用学生答案讲错因。
 - **验收**：解答可见；不改变 verdict/mastery。

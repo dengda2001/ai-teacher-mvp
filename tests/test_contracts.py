@@ -86,7 +86,7 @@ class ContractsTest(unittest.TestCase):
 
     def test_node_stubs_raise(self):
         with self.assertRaises(NotImplementedError):
-            nodes.worked_example({}, repos=None, ctx=None)  # type: ignore[arg-type]
+            nodes.followup_agent({}, repos=None, ctx=None, teacher=None, event={})  # type: ignore[arg-type]
         with self.assertRaises(NotImplementedError):
             nodes.decide({}, repos=None, ctx=None)  # type: ignore[arg-type]
         with self.assertRaises(NotImplementedError):
