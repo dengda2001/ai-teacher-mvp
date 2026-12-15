@@ -84,10 +84,6 @@ class ContractsTest(unittest.TestCase):
         ):
             self.assertTrue(callable(getattr(nodes, name)), name)
 
-    def test_node_stubs_raise(self):
-        with self.assertRaises(NotImplementedError):
-            nodes.followup_agent({}, repos=None, ctx=None, teacher=None, event={})  # type: ignore[arg-type]
-
 
 if __name__ == "__main__":
     unittest.main()

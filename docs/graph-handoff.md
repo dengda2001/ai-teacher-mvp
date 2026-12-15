@@ -163,8 +163,9 @@
 - **DB**：只读；写 trace；M2 可产出 candidate memory。
 - **不变量**：`last_node` 由 review/explain_kp/worked_example/practice/grade 写，`review_grade`/`example_grade` 不写；不改 verdict/mastery。
 - **可见性**：`last_node=="grade"` → after_feedback；其余 → before_answer。before_answer 不给答案/完整解法；after_feedback 可讲错因。
+- **followup_agent**：`Teacher.answer_stream(question, kp, context_pack, state, on_chunk)`；发 `followup_chunk`；写 `AIMessage(kind="followup")`；清 `pending_question`；`Command(goto="student_turn")`。
 - **失败**：模型超时/超步 → 模板回答；然后按 `last_node` 回原阶段。
-- **验收**：5 个入口的 continue 落点正确；explain 的 `explain_index` 能推进；`retry` 只回 practice。
+- **验收**：5 个入口的 continue 落点正确；explain 的 `explain_index` 能推进；`retry` 只回 practice；追问不改 verdict。
 
 ### `decide`
 

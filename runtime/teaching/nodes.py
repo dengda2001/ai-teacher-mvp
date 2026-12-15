@@ -49,12 +49,6 @@ NEXT_STRATEGY = {0: 1, 1: 4, 4: None}
 from .state import TeachingState
 
 
-def _todo(node: str) -> None:
-    raise NotImplementedError(
-        f"T2: {node} 未实现；按 docs/graph-handoff.md 的「{node}」提示实现。"
-    )
-
-
 # 小于这个值的时间戳，按“秒”解释；否则按“毫秒”解释。
 # 这样兼容旧 seed 里的 0/2400，也兼容 API 写入的 epoch ms。
 _EPOCH_MS_THRESHOLD = 1_000_000_000_000
@@ -1628,10 +1622,101 @@ def followup_agent(
     repos: Repos,
     ctx: RunContext,
     teacher: Teacher,
-    event: dict[str, Any],
-) -> dict[str, Any]:
-    """回答学生追问；按 last_node 判断可见性；不改 verdict/mastery；回到 student_turn。"""
-    _todo("followup_agent")
+    event: dict[str, Any] | None = None,
+) -> Command:
+    """回答学生追问；按 last_node 判断可见性；不改 verdict/mastery；回到 student_turn。
+
+    - last_node != grade：before_answer，不能讲答案/完整解法。
+    - last_node == grade：after_feedback，可以讲错因。
+    - 流式输出 followup_chunk；最终写 AIMessage 并清空 pending_question。
+    """
+    _ = repos
+    _ = ctx
+
+    question = str(state.get("pending_question") or "").strip()
+    if not question and isinstance(event, dict):
+        question = str(event.get("text") or "").strip()
+    if not question:
+        return Command(
+            goto="student_turn",
+            update={"pending_question": None},
+        )
+
+    context_pack = state.get("context_pack", {}) or {}
+    kp = context_pack.get("kp", {}) or {}
+    last_node = state.get("last_node")
+
+    writer = None
+    try:
+        writer = get_stream_writer()
+    except Exception:
+        writer = None
+
+    chunks: list[str] = []
+
+    def on_chunk(text: str) -> None:
+        if not text:
+            return
+        chunks.append(text)
+        if writer is not None:
+            try:
+                writer(
+                    {
+                        "type": "followup_chunk",
+                        "node": "followup_agent",
+                        "last_node": last_node,
+                        "text": text,
+                    }
+                )
+            except Exception:
+                pass
+
+    try:
+        stream_fn = getattr(teacher, "answer_stream", None)
+        if callable(stream_fn):
+            text = stream_fn(
+                question,
+                kp,
+                context_pack,
+                dict(state),
+                on_chunk,
+            ) or ""
+        else:
+            text = teacher.answer(
+                question,
+                kp,
+                context_pack,
+                dict(state),
+            ) or ""
+            on_chunk(text)
+    except Exception:
+        text = "这个问题老师暂时没法回答，我们先继续当前内容。"
+        on_chunk(text)
+
+    if not text:
+        text = "".join(chunks) or "这个问题老师暂时没法回答，我们先继续当前内容。"
+        if not chunks:
+            on_chunk(text)
+
+    message = AIMessage(
+        content=text,
+        response_metadata={
+            "meta": {
+                "kind": "followup",
+                "node": "followup_agent",
+                "last_node": last_node,
+                "visibility": "student",
+                "before_answer": last_node != "grade",
+            }
+        },
+    )
+    return Command(
+        goto="student_turn",
+        update={
+            "messages": [message],
+            "pending_question": None,
+        },
+    )
 
 
 def _remaining_practice_versions(

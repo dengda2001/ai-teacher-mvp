@@ -79,3 +79,12 @@ def load_plan_prompts(subject_code: str | None) -> dict[str, str]:
         "teacher": read_prompt(_subject_file(subject_code)),
         "plan": read_prompt("explain/plan.md"),
     }
+
+
+def load_followup_prompts(subject_code: str | None) -> dict[str, str]:
+    """加载 followup_agent 的 prompt：system + teacher + 追问规则。"""
+    return {
+        "system": read_prompt("system/base.md"),
+        "teacher": read_prompt(_subject_file(subject_code)),
+        "followup": read_prompt("followup/base.md"),
+    }

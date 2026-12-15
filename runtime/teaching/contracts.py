@@ -83,6 +83,25 @@ class Teacher(Protocol):
     ) -> str:
         """生成学生可读的反馈；不改 verdict。"""
 
+    def answer(
+        self,
+        question: str,
+        kp: dict[str, Any],
+        material: dict[str, Any],
+        state: dict[str, Any],
+    ) -> str:
+        """回答学生追问；作答前不能泄漏答案/完整解法，不改 verdict。"""
+
+    def answer_stream(
+        self,
+        question: str,
+        kp: dict[str, Any],
+        material: dict[str, Any],
+        state: dict[str, Any],
+        on_chunk: Callable[[str], None],
+    ) -> str:
+        """流式回答追问；每段调用 on_chunk，返回完整文本。"""
+
 
 class Planner(Protocol):
     """讲解分段规划器；M1a 可以是 Stub/规则，M2 可以接 LLM。"""

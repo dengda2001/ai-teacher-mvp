@@ -426,7 +426,7 @@ if verdict in (incorrect, partial):   # partial 按 wrong 计
   - `continue` → 静态表的下一节点；explain 的 continue 推进 `explain_index`，最后一段后 `explain_done=True`。
   - `retry` → `practice`，复用 `current_item_version_id`，`answer_attempt+1`，不重新选题。
 - 不变量：不改 `verdict`/mastery；不写 `answer`；`last_node` 由 review/explain_kp/worked_example/practice/grade 写，`review_grade`/`example_grade` 不写。
-- `followup_agent`：有界 agent，只读工具；超时/超步 → 模板回答，然后回 `student_turn`。
+- `followup_agent`：有界 agent；`answer_stream` 流式输出 `followup_chunk`；写 `AIMessage(kind="followup")`；清 `pending_question`；回到 `student_turn`；不改 verdict/mastery。
 - 追问不设次数上限；由 40 分钟和成本兜底。
 
 ## 6. 边与路由
