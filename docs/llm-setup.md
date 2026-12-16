@@ -10,7 +10,8 @@
 LLM_API_KEY     → OPENAI_API_KEY
 LLM_BASE_URL    → OPENAI_BASE_URL
 LLM_MODEL       → OPENAI_MODEL
-LLM_EXPLAIN_MAX_TOKENS  # 可选，explain 默认 4096；推理型模型需要更大预算
+LLM_EXPLAIN_MAX_TOKENS   # 可选，explain 默认 4096；推理型模型需要更大预算
+LLM_FEEDBACK_MAX_TOKENS  # 可选，feedback 默认 1024；避免 reasoning 占满正文预算
 ```
 
 ### DeepSeek

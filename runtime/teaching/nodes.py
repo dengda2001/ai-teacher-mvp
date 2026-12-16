@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import hashlib
+import inspect
 import json
 from typing import Any
 
@@ -184,18 +185,37 @@ def _fallback_explanation(kp: dict[str, Any]) -> str:
     )
 
 
+def _call_grader(
+    grader: Grader,
+    item: dict[str, Any],
+    submitted: str,
+    *,
+    trace_id: str | None = None,
+) -> GradeResult:
+    """调用 grader；兼容不接受 trace_id 的旧实现/测试替身。"""
+    if trace_id is not None:
+        try:
+            params = inspect.signature(grader).parameters
+        except (TypeError, ValueError):
+            params = {}
+        if "trace_id" in params:
+            return grader(item, submitted, trace_id=trace_id)
+    return grader(item, submitted)
+
+
 def _grade_with_retry(
     grader: Grader,
     item: dict[str, Any],
     submitted: str,
     *,
     failure_prefix: str = "判分服务暂时不可用",
+    trace_id: str | None = None,
 ) -> GradeResult:
     """grader 最多调用 2 次：异常或 needs_judge 时重试一次，仍失败按 needs_judge 返回。"""
     last: GradeResult | None = None
     for _ in range(2):
         try:
-            result = grader(item, submitted)
+            result = _call_grader(grader, item, submitted, trace_id=trace_id)
         except Exception:  # noqa: BLE001 - 不让判分异常崩图
             last = GradeResult(
                 verdict=Verdict.NEEDS_JUDGE,
@@ -818,7 +838,11 @@ def review_grade(
         submitted = json.dumps(answer, ensure_ascii=False, sort_keys=True)
 
     result = _grade_with_retry(
-        grader, item, submitted, failure_prefix="复习判分暂时不可用"
+        grader,
+        item,
+        submitted,
+        failure_prefix="复习判分暂时不可用",
+        trace_id=ctx.trace_id,
     )
 
     verdict = int(result.verdict)
@@ -1224,7 +1248,11 @@ def example_grade(
     )
 
     result = _grade_with_retry(
-        grader, item, submitted, failure_prefix="例题自检暂时不可用"
+        grader,
+        item,
+        submitted,
+        failure_prefix="例题自检暂时不可用",
+        trace_id=ctx.trace_id,
     )
 
     return Command(
@@ -1522,7 +1550,11 @@ def grade(
 
     # Grader 抛错/needs_judge 时重试一次，仍失败按 needs_judge 记录，不计 evidence。
     result = _grade_with_retry(
-        grader, item, submitted, failure_prefix="判分服务暂时不可用"
+        grader,
+        item,
+        submitted,
+        failure_prefix="判分服务暂时不可用",
+        trace_id=ctx.trace_id,
     )
 
     verdict = int(result.verdict)

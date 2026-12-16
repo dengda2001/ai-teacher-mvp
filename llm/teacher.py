@@ -56,6 +56,7 @@ class LLMTeacher:
         gateway: LLMGateway,
         *,
         explain_max_tokens: int | None = None,
+        feedback_max_tokens: int | None = None,
     ) -> None:
         self.gateway = gateway
         if explain_max_tokens is None:
@@ -65,6 +66,13 @@ class LLMTeacher:
             except ValueError:
                 explain_max_tokens = 4096
         self.explain_max_tokens = max(256, int(explain_max_tokens))
+        if feedback_max_tokens is None:
+            raw = os.environ.get("LLM_FEEDBACK_MAX_TOKENS", "").strip()
+            try:
+                feedback_max_tokens = int(raw) if raw else 1024
+            except ValueError:
+                feedback_max_tokens = 1024
+        self.feedback_max_tokens = max(256, int(feedback_max_tokens))
 
     def _messages(
         self,
@@ -269,7 +277,7 @@ class LLMTeacher:
                 payload,
                 "请生成简短反馈。",
             ),
-            max_tokens=300,
+            max_tokens=self.feedback_max_tokens,
             metadata={
                 "purpose": "feedback",
                 "trace_id": trace_id,

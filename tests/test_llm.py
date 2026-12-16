@@ -270,6 +270,16 @@ class TeacherPlannerGraderTest(unittest.TestCase):
         )
         feedback_request = gateway.provider.complete_calls[0]  # type: ignore[attr-defined]
         self.assertEqual(feedback_request.metadata.get("trace_id"), "trace-42")
+        self.assertEqual(feedback_request.max_tokens, 1024)
+
+        teacher_small = LLMTeacher(gateway, feedback_max_tokens=777)
+        teacher_small.feedback(
+            {"stem": "q", "answer": "a"},
+            "b",
+            GradeResult(verdict=1, score=1.0),
+        )
+        small_request = gateway.provider.complete_calls[1]  # type: ignore[attr-defined]
+        self.assertEqual(small_request.max_tokens, 777)
 
     def test_teacher_followup_before_and_after(self) -> None:
         gateway = self._gateway(text="answer")
@@ -335,12 +345,17 @@ class TeacherPlannerGraderTest(unittest.TestCase):
                 )
 
         grader = LLMGrader(LLMGateway(JudgeProvider(), retry_delay_s=0))
-        result = grader({"answer_type": 3, "answer": "heat"}, "thermal energy")
+        result = grader(
+            {"answer_type": 3, "answer": "heat"},
+            "thermal energy",
+            trace_id="trace-judge",
+        )
         self.assertEqual(result.verdict, 1)
         self.assertEqual(result.score, 1.0)
         system = seen[0].messages[0]["content"]
         self.assertIn("判分器", system)
         self.assertNotIn("物理老师", system)
+        self.assertEqual(seen[0].metadata.get("trace_id"), "trace-judge")
 
     def test_stream_reasoning_empty_length_raises(self) -> None:
         def handler(request: httpx.Request) -> httpx.Response:

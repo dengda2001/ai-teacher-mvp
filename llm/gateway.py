@@ -92,7 +92,9 @@ class LLMGateway:
                         "latency_ms": int((time.perf_counter() - started) * 1000),
                         "prompt_tokens": response.usage.prompt_tokens,
                         "completion_tokens": response.usage.completion_tokens,
+                        "total_tokens": response.usage.total_tokens,
                         "cost_usd": response.usage.cost_usd,
+                        "finish_reason": response.finish_reason,
                         "fallback": is_fallback,
                     }
                 )

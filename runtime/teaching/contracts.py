@@ -121,5 +121,11 @@ class Planner(Protocol):
 class Grader(Protocol):
     """判分器；按 item_type 路由规则/LLM judge。"""
 
-    def __call__(self, item: dict[str, Any], submitted: str) -> GradeResult:
+    def __call__(
+        self,
+        item: dict[str, Any],
+        submitted: str,
+        *,
+        trace_id: str | None = None,
+    ) -> GradeResult:
         """返回 GradeResult；无法判定返回 verdict=2 (needs_judge)。"""

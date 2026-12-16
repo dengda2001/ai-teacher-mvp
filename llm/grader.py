@@ -45,12 +45,18 @@ class LLMGrader:
     def __init__(self, gateway: LLMGateway) -> None:
         self.gateway = gateway
 
-    def __call__(self, item: dict[str, Any], submitted: str) -> GradeResult:
+    def __call__(
+        self,
+        item: dict[str, Any],
+        submitted: str,
+        *,
+        trace_id: str | None = None,
+    ) -> GradeResult:
         answer_type = int(item.get("answer_type", 3))
         if answer_type == 0:
             return self._grade_numeric(item, submitted)
         if answer_type == 3:
-            return self._grade_short_text(item, submitted)
+            return self._grade_short_text(item, submitted, trace_id=trace_id)
         return GradeResult(
             verdict=int(Verdict.NEEDS_JUDGE),
             score=None,
@@ -134,7 +140,13 @@ class LLMGrader:
         detail = "全部正确" if correct == total else f"需检查字段：{', '.join(wrong_keys)}"
         return GradeResult(verdict=int(verdict), score=score, detail=detail)
 
-    def _grade_short_text(self, item: dict[str, Any], submitted: str) -> GradeResult:
+    def _grade_short_text(
+        self,
+        item: dict[str, Any],
+        submitted: str,
+        *,
+        trace_id: str | None = None,
+    ) -> GradeResult:
         if not submitted.strip():
             return GradeResult(
                 verdict=int(Verdict.INCORRECT),
@@ -162,6 +174,7 @@ class LLMGrader:
             max_tokens=300,
             metadata={
                 "purpose": "judge",
+                "trace_id": trace_id,
                 "prompt_hash": hashlib.sha256(system.encode("utf-8")).hexdigest()[:12],
             },
         )
