@@ -125,7 +125,7 @@ level = (1 + correct_n) / (2 + correct_n + wrong_n)   # Beta(1,1) 后验均值
 - `status=3 (needs_review)`：有 required KP `status=3 (abandoned)`。
 - `coverage = kps_passed / kps_required`。
 - `avg_level` 只算 `assessment_mode=0` 的 required KP；explanation_only 排除。
-- 前置：学生开始章节时，为所有 KP 建 `kp_progress` 行（`pending`）。
+- 前置：学生开始章节时，为所有 KP 建 `kp_progress` 行（`pending`）；`prepare` 选中要开始教学的 KP 后将其标为 `current`，同学生同章最多一个 `current`（`next_kp` 对后续 KP 做同样的事）。
 
 ## 4. 课时账本
 

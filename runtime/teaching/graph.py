@@ -47,6 +47,8 @@ class GraphDeps:
     grader: Grader
     planner: Planner
     now_fn: Callable[[], int] = field(default=_default_now_ms)
+    # 可选 checkpointer；API/冒烟测试注入 InMemorySaver/SqliteSaver 以支持 interrupt resume。
+    checkpointer: Any | None = None
 
 
 def build_graph(deps: GraphDeps) -> Any:
@@ -122,6 +124,7 @@ def build_graph(deps: GraphDeps) -> Any:
             grader=deps.grader,
             event={},
             now_ms=now(),
+            teacher=deps.teacher,
         )
 
     def student_turn(state: TeachingState) -> Any:
@@ -217,4 +220,4 @@ def build_graph(deps: GraphDeps) -> Any:
     builder.add_edge("grade", "student_turn")
     builder.add_edge("summary", END)
 
-    return builder.compile()
+    return builder.compile(checkpointer=deps.checkpointer)

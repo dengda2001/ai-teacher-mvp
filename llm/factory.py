@@ -1,0 +1,47 @@
+"""LLM 组件装配：OpenAI 兼容 provider + Gateway + Teacher/Grader/Planner。"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from .gateway import LLMGateway, TraceSink
+from .grader import LLMGrader
+from .openai_compat import OpenAICompatibleProvider
+from .planner import LLMPlanner
+from .teacher import LLMTeacher
+from .types import LLMProvider
+
+
+@dataclass(frozen=True)
+class LLMComponents:
+    gateway: LLMGateway
+    teacher: LLMTeacher
+    grader: LLMGrader
+    planner: LLMPlanner
+    provider: LLMProvider
+
+
+def build_llm_components(
+    provider: LLMProvider | None = None,
+    *,
+    fallback_provider: LLMProvider | None = None,
+    max_retries: int = 1,
+    retry_delay_s: float = 0.2,
+    trace_sink: TraceSink | None = None,
+) -> LLMComponents:
+    """默认用环境变量装配 OpenAI 兼容 provider；测试可注入 fake provider。"""
+    if provider is None:
+        provider = OpenAICompatibleProvider.from_env()
+    gateway = LLMGateway(
+        provider,
+        fallback_provider=fallback_provider,
+        max_retries=max_retries,
+        retry_delay_s=retry_delay_s,
+        trace_sink=trace_sink,
+    )
+    return LLMComponents(
+        gateway=gateway,
+        teacher=LLMTeacher(gateway),
+        grader=LLMGrader(gateway),
+        planner=LLMPlanner(gateway),
+        provider=provider,
+    )

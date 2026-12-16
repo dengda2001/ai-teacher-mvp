@@ -27,7 +27,7 @@ import uuid
 from dataclasses import asdict, dataclass
 from typing import Protocol
 
-DB = os.path.join(os.path.dirname(__file__), "..", "data", "ch23.sqlite")
+DB = os.path.join(os.path.dirname(__file__), "..", "data", "ch23_legacy.sqlite")
 TRACE = os.path.join(os.path.dirname(__file__), "..", "trace.jsonl")
 
 COURSE = "physics_ch23"

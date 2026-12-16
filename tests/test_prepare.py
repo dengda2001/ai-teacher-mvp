@@ -19,6 +19,7 @@ class FakeProgressRepo:
         self.rows = rows
         self.seed_rows = seed_rows or []
         self.seeded = False
+        self.marked: list[tuple[int, int, KPStatus]] = []
 
     def list_for_chapter(self, student_id: int, chapter_id: int) -> list[dict[str, Any]]:
         return self.rows
@@ -26,6 +27,18 @@ class FakeProgressRepo:
     def seed_for_chapter(self, student_id: int, chapter_id: int) -> None:
         self.seeded = True
         self.rows = self.seed_rows
+
+    def mark(self, student_id: int, kp_id: int, status: KPStatus) -> None:
+        self.marked.append((student_id, kp_id, status))
+        for row in self.rows:
+            if row.get("kp_id") == kp_id:
+                if status == KPStatus.CURRENT:
+                    for other in self.rows:
+                        if other is not row and other.get("status") == KPStatus.CURRENT:
+                            other["status"] = KPStatus.PENDING
+                row["status"] = status
+                row["state_version"] = int(row.get("state_version", 0) or 0) + 1
+                break
 
 
 class FakeContentRepo:
@@ -112,8 +125,21 @@ class PrepareTest(unittest.TestCase):
             "min_evidence": 2,
         }
         items = [
-            {"item_version_id": 11, "purpose": ItemPurpose.EXAMPLE, "stem": "example", "answer": "secret"},
-            {"item_version_id": 12, "purpose": ItemPurpose.PRACTICE, "stem": "practice", "answer_spec": "{}"},
+            {
+                "item_version_id": 11,
+                "purpose": ItemPurpose.EXAMPLE,
+                "stem": "example",
+                "answer": "secret",
+                "solution_steps": "secret steps",
+                "explanation": "secret explanation",
+            },
+            {
+                "item_version_id": 12,
+                "purpose": ItemPurpose.PRACTICE,
+                "stem": "practice",
+                "answer_spec": "{}",
+                "solution_steps": "secret steps",
+            },
         ]
         progress = FakeProgressRepo(rows)
         content = FakeContentRepo(kp)
@@ -142,7 +168,10 @@ class PrepareTest(unittest.TestCase):
         self.assertEqual(out["context_pack"]["practice_items"][0]["item_version_id"], 12)
         # context 里不能出现答案/解法
         self.assertNotIn("answer", out["context_pack"]["examples"][0])
+        self.assertNotIn("solution_steps", out["context_pack"]["examples"][0])
+        self.assertNotIn("explanation", out["context_pack"]["examples"][0])
         self.assertNotIn("answer_spec", out["context_pack"]["practice_items"][0])
+        self.assertNotIn("solution_steps", out["context_pack"]["practice_items"][0])
         self.assertEqual(out["memory_pack"]["kp_id"], 2)
         self.assertEqual(memory.calls, [(2, 2)])
         self.assertEqual(content.block_calls, [2])
@@ -232,6 +261,85 @@ class PrepareTest(unittest.TestCase):
                 ),
                 ctx=make_ctx(),
             )
+
+
+    def test_first_pending_is_marked_current(self) -> None:
+        rows = [
+            {"kp_id": 1, "status": KPStatus.PENDING},
+            {"kp_id": 2, "status": KPStatus.PENDING},
+        ]
+        progress = FakeProgressRepo(rows)
+        kp = {"id": 1, "assessment_mode": AssessmentMode.EVIDENCE, "threshold": 0.75, "min_evidence": 2}
+        out = prepare(
+            {"student_id": 2, "chapter_id": 1},  # type: ignore[arg-type]
+            repos=make_repos(progress, FakeContentRepo(kp), FakeItemRepo([]), FakeMemoryRepo([])),
+            ctx=make_ctx(),
+        )
+        self.assertEqual(out["kp_id"], 1)
+        self.assertEqual(progress.marked, [(2, 1, KPStatus.CURRENT)])
+        self.assertEqual(rows[0]["status"], KPStatus.CURRENT)
+        self.assertEqual(rows[0]["state_version"], 1)
+
+    def test_existing_current_is_not_remarked(self) -> None:
+        rows = [{"kp_id": 1, "status": KPStatus.CURRENT}]
+        progress = FakeProgressRepo(rows)
+        kp = {"id": 1, "assessment_mode": AssessmentMode.EVIDENCE, "threshold": 0.75, "min_evidence": 2}
+        out = prepare(
+            {"student_id": 2, "chapter_id": 1},  # type: ignore[arg-type]
+            repos=make_repos(progress, FakeContentRepo(kp), FakeItemRepo([]), FakeMemoryRepo([])),
+            ctx=make_ctx(),
+        )
+        self.assertEqual(out["kp_id"], 1)
+        self.assertEqual(progress.marked, [])
+
+    def test_wanted_pending_takes_precedence_and_marks_current(self) -> None:
+        rows = [
+            {"kp_id": 1, "status": KPStatus.PENDING},
+            {"kp_id": 2, "status": KPStatus.CURRENT},
+        ]
+        progress = FakeProgressRepo(rows)
+        kp = {"id": 1, "assessment_mode": AssessmentMode.EVIDENCE, "threshold": 0.75, "min_evidence": 2}
+        out = prepare(
+            {"student_id": 2, "chapter_id": 1, "kp_id": 1},  # type: ignore[arg-type]
+            repos=make_repos(progress, FakeContentRepo(kp), FakeItemRepo([]), FakeMemoryRepo([])),
+            ctx=make_ctx(),
+        )
+        self.assertEqual(out["kp_id"], 1)
+        self.assertEqual(progress.marked, [(2, 1, KPStatus.CURRENT)])
+        self.assertEqual(rows[0]["status"], KPStatus.CURRENT)
+        self.assertEqual(rows[1]["status"], KPStatus.PENDING)
+
+    def test_missing_wanted_kp_falls_back_and_marks(self) -> None:
+        rows = [{"kp_id": 1, "status": KPStatus.PENDING}]
+        progress = FakeProgressRepo(rows)
+        kp = {"id": 1, "assessment_mode": AssessmentMode.EVIDENCE, "threshold": 0.75, "min_evidence": 2}
+        out = prepare(
+            {"student_id": 2, "chapter_id": 1, "kp_id": 999},  # type: ignore[arg-type]
+            repos=make_repos(progress, FakeContentRepo(kp), FakeItemRepo([]), FakeMemoryRepo([])),
+            ctx=make_ctx(),
+        )
+        self.assertEqual(out["kp_id"], 1)
+        self.assertEqual(progress.marked, [(2, 1, KPStatus.CURRENT)])
+
+    def test_missing_content_does_not_mark(self) -> None:
+        rows = [{"kp_id": 1, "status": KPStatus.PENDING}]
+        progress = FakeProgressRepo(rows)
+        with self.assertRaises(RuntimeError):
+            prepare(
+                {"student_id": 2, "chapter_id": 1},  # type: ignore[arg-type]
+                repos=make_repos(progress, FakeContentRepo(None), FakeItemRepo([]), FakeMemoryRepo([])),
+                ctx=make_ctx(),
+            )
+        self.assertEqual(progress.marked, [])
+
+    def test_reentry_does_not_double_mark(self) -> None:
+        rows = [{"kp_id": 1, "status": KPStatus.PENDING}]
+        progress = FakeProgressRepo(rows)
+        kp = {"id": 1, "assessment_mode": AssessmentMode.EVIDENCE, "threshold": 0.75, "min_evidence": 2}
+        repos = make_repos(progress, FakeContentRepo(kp), FakeItemRepo([]), FakeMemoryRepo([]))
+        prepare({"student_id": 2, "chapter_id": 1}, repos=repos, ctx=make_ctx())
+        prepare({"student_id": 2, "chapter_id": 1, "kp_id": 1}, repos=repos, ctx=make_ctx())
+        self.assertEqual(progress.marked, [(2, 1, KPStatus.CURRENT)])
 
 
 if __name__ == "__main__":

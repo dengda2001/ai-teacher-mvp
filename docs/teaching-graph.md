@@ -213,12 +213,13 @@ steps = [EXPLAIN(group) for group in groups]
 
 ### 5.2 `prepare` / `load_context`（代码 + 检索）
 
-- 选当前 KP：先看 state 的 `kp_id`（next_kp/re-explain 已选好）；否则 `kp_progress.status=current`；再否则第一个 `pending`；没有可选 → `kp_id=None`，图去 `summary`。
+- 选当前 KP：先看 state 的 `kp_id`（可教状态 current/pending 优先，next_kp/re-explain 已选好）；否则 `kp_progress.status=current`；再否则第一个 `pending`；没有可选 → `kp_id=None`，图去 `summary`。
+- 选中 `pending` 且 KP 内容存在后，调用 `progress.mark(CURRENT)` 把它设为同章唯一 current；已 current 不重复写；内容缺失时先报错不写。
 - 读：KP 标题/anchor、lesson blocks、equations、visuals、approved items、学生 kp_progress、memory。
 - 拼 `context_pack`：`kp` / `blocks` / `equations` / `visuals` / `examples` / `practice_items`；**只当前 KP，不塞整章，不含 answer/answer_spec/solution**。
 - 拼 `memory_pack`：`{"kp_id", "entries"}`；只取当前 KP + 最近 1–2 条 lesson_summary + confirmed 偏好。
 - 初始化/保留 `strategy`/`cycle`：同一个 KP 重讲保留；新 KP 重置为 0。`answer_attempt` 每题从 1 开始。
-- 首次进入章节时 `seed_for_chapter` 补 `kp_progress` pending 行；没有 approved item → `explanation_only`。
+- 首次进入章节时 `seed_for_chapter` 补 `kp_progress` pending 行；随后选中的 pending KP 标为 current；没有 approved item → `explanation_only`。
 
 ### 5.3 `plan_segments`（M2 LLM；M1a 确定性）
 

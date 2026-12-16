@@ -50,6 +50,7 @@ class TeachingState(MessagesState, total=False):
     pending_question: str | None   # 当前学生问题原文；student_turn → followup_agent 用
     last_verdict: dict[str, Any] | None  # {verdict, level, evidence_n}；decide 用
     last_feedback: str | None      # 最近一次给学生看的反馈文本
+    last_submission: dict[str, Any] | None  # 最近一次提交；仅 after_feedback 追问可用
     hint_level: int                # 当前题提示等级；0=未使用
 
     # ---------------- 一次性 payload ----------------

@@ -89,17 +89,55 @@ def _session_end_ms(session: dict[str, Any], now_ms: int) -> int:
     return started_at_ms + budget_s * 1000
 
 
-# context 只给 LLM 看题干/材料，不能带答案/解法。
-_SECRET_ITEM_KEYS = {"answer", "answer_spec", "solution", "solution_spec"}
+# context 只给 LLM 看题干/材料；用白名单，避免新字段（provenance 等）带出答案。
+_PUBLIC_ITEM_KEYS = {
+    "item_version_id", "item_id", "knowledge_point_id", "purpose",
+    "stem", "answer_type", "gradeable", "difficulty", "title",
+}
 
 
 def _public_item(row: dict[str, Any]) -> dict[str, Any]:
-    """复制 item 行，并去掉答案/解法字段，避免进入 context_pack。"""
-    return {key: value for key, value in row.items() if key not in _SECRET_ITEM_KEYS}
+    """只保留可用于 prompt/UI 的公开字段，答案/解法/PII 一律丢弃。"""
+    return {key: row[key] for key in _PUBLIC_ITEM_KEYS if key in row}
+
+
+def _weak_kp_ids_from_entries(entries: list[dict[str, Any]]) -> list[int]:
+    """从最近 lesson_summary 的 structured 里取 weak_kp_ids（支持 JSON 字符串）。"""
+    summaries = [
+        entry for entry in entries if entry.get("kind") == MemoryKind.LESSON_SUMMARY
+    ]
+    if not summaries:
+        return []
+    summaries.sort(key=lambda entry: int(entry.get("last_seen_at") or 0), reverse=True)
+    structured = summaries[0].get("structured")
+    if isinstance(structured, str):
+        try:
+            structured = json.loads(structured)
+        except json.JSONDecodeError:
+            structured = {}
+    if not isinstance(structured, dict):
+        return []
+    raw = (
+        structured.get("weak_kp_ids")
+        or structured.get("weak_kps")
+        or structured.get("weak_points")
+        or []
+    )
+    result: list[int] = []
+    for value in raw:
+        if isinstance(value, dict):
+            value = value.get("kp_id")
+        try:
+            kp_id = int(value)
+        except (TypeError, ValueError):
+            continue
+        if kp_id not in result:
+            result.append(kp_id)
+    return result
 
 
 def _fields_from_spec(value: Any) -> list[dict[str, Any]]:
-    """从 answer_spec 里取出 UI 字段，不返回答案本身。"""
+    """从 answer_spec 里取出 UI 字段；只保留白名单，绝不返回 value/tolerance。"""
     if not value:
         return []
     if isinstance(value, str):
@@ -108,11 +146,21 @@ def _fields_from_spec(value: Any) -> list[dict[str, Any]]:
         except json.JSONDecodeError:
             return []
     if isinstance(value, dict):
-        fields = value.get("fields", [])
-        return fields if isinstance(fields, list) else []
-    if isinstance(value, list):
-        return value
-    return []
+        fields = value.get("fields") or value.get("values") or []
+        fields = fields if isinstance(fields, list) else []
+    elif isinstance(value, list):
+        fields = value
+    else:
+        return []
+    allowed = ("key", "label", "unit", "kind")
+    result: list[dict[str, Any]] = []
+    for field in fields:
+        if not isinstance(field, dict):
+            continue
+        public = {key: field[key] for key in allowed if key in field}
+        if public:
+            result.append(public)
+    return result
 
 
 def _submission_id(
@@ -148,11 +196,11 @@ def _grade_with_retry(
     for _ in range(2):
         try:
             result = grader(item, submitted)
-        except Exception as exc:  # noqa: BLE001 - 不让判分异常崩图
+        except Exception:  # noqa: BLE001 - 不让判分异常崩图
             last = GradeResult(
                 verdict=Verdict.NEEDS_JUDGE,
                 score=None,
-                detail=f"{failure_prefix}：{exc}",
+                detail=failure_prefix,
             )
             continue
         if int(result.verdict) != int(Verdict.NEEDS_JUDGE):
@@ -166,10 +214,13 @@ def _grade_with_retry(
 def _fallback_segments(material: dict[str, Any]) -> list[dict[str, Any]]:
     """没有 plan 时，把当前 KP 的 blocks 每 2 个分一段，最多 4 段。"""
     blocks = material.get("blocks", []) or []
-    groups = [blocks[index : index + 2] for index in range(0, len(blocks), 2)]
-    if not groups:
+    if not blocks:
         groups = [[]]
-    groups = groups[:4]
+    else:
+        # 最多 4 段；同时必须覆盖全部 block，不能静默丢内容。
+        size = 2 if len(blocks) <= 8 else (len(blocks) + 3) // 4
+        groups = [blocks[index : index + size] for index in range(0, len(blocks), size)]
+        groups = groups[:4]
 
     segments: list[dict[str, Any]] = []
     for index, group in enumerate(groups):
@@ -204,6 +255,7 @@ def _valid_segments(
 
     cleaned: list[dict[str, Any]] = []
     covered: set[int] = set()
+    seen_segment_ids: set[str] = set()
     for index, item in enumerate(raw):
         if not isinstance(item, dict):
             return None
@@ -216,9 +268,19 @@ def _valid_segments(
             return None
         if any(value not in allowed_block_ids for value in ids):
             return None
+        if len(ids) != len(set(ids)):
+            return None
+        if set(ids) & covered:
+            return None
+        if len(allowed_block_ids) <= 12 and not (1 <= len(ids) <= 3):
+            return None
+        segment_id = str(item.get("segment_id") or f"seg:{index}")
+        if segment_id in seen_segment_ids:
+            return None
+        seen_segment_ids.add(segment_id)
         cleaned.append(
             {
-                "segment_id": str(item.get("segment_id") or f"seg:{index}"),
+                "segment_id": segment_id,
                 "title": str(item.get("title") or f"第 {index + 1} 段"),
                 "block_ids": ids,
                 "goal": str(item.get("goal") or ""),
@@ -293,6 +355,7 @@ def begin(
         "pending_question": None,
         "last_verdict": None,
         "last_feedback": None,
+        "last_submission": None,
         "hint_level": 0,
         "submission": None,
         "example_result": None,
@@ -320,6 +383,8 @@ def prepare(
 ) -> dict[str, Any]:
     """选当前 KP；装配 context_pack + memory_pack；首次进入章节时补齐 kp_progress。
 
+    选中 pending 知识点并校验内容存在后，会把它标为 current（同章唯一游标）。
+
     返回的关键字段：
     - kp_id / context_pack / memory_pack
     - strategy / cycle / answer_attempt
@@ -343,8 +408,8 @@ def prepare(
         return {"kp_id": None, "context_pack": {}, "memory_pack": {}}
 
     # 2. 选 KP：
-    #    - 优先使用 state 里已有的 kp_id（next_kp/re-explain 已经选好）；
-    #    - 否则用 status=current；
+    #    - state 里已有 kp_id 且对应行是可教状态（current/pending）时优先；
+    #    - 否则用 DB 中的 status=current；
     #    - 再否则用第一个 pending。
     wanted_kp_id = state.get("kp_id")
     wanted_row = next(
@@ -360,15 +425,15 @@ def prepare(
         None,
     )
 
-    if wanted_row is not None and wanted_row.get("status") == KPStatus.CURRENT:
-        # next_kp/re-explain 已经明确指定了当前 KP，优先使用。
+    if wanted_row is not None and wanted_row.get("status") in (
+        KPStatus.CURRENT,
+        KPStatus.PENDING,
+    ):
+        # next_kp/re-explain 或 checkpoint 已明确指定可教的 KP，优先使用。
         selected_row = wanted_row
     elif current_row is not None:
         # 否则以 DB 中的 current 为准。
         selected_row = current_row
-    elif wanted_row is not None and wanted_row.get("status") == KPStatus.PENDING:
-        # 指定了一个 pending KP（例如 next_kp 还没来得及 mark current）。
-        selected_row = wanted_row
     else:
         selected_row = pending_row
 
@@ -382,6 +447,13 @@ def prepare(
     kp = repos.content.kp(selected_kp_id)
     if kp is None:
         raise RuntimeError(f"knowledge_point 不存在：kp_id={selected_kp_id}")
+
+    # 3.1 被选中的知识点必须在 DB 中成为唯一的 current 游标：
+    #     - 已经是 current：不重复写，避免 state_version 无意义递增；
+    #     - 是 pending：mark 会在同一事务里把同章旧 current 降回 pending，
+    #       满足 ux_kp_current；放在内容校验之后，避免内容缺失时留下半截游标。
+    if selected_row.get("status") == KPStatus.PENDING:
+        repos.progress.mark(student_id, selected_kp_id, KPStatus.CURRENT)
 
     blocks = repos.content.blocks(selected_kp_id)
     equations = repos.content.equations(selected_kp_id)
@@ -450,6 +522,7 @@ def prepare(
         "pending_question": None,
         "last_verdict": None,
         "last_feedback": None,
+        "last_submission": None,
         "hint_level": 0,
     }
 
@@ -814,12 +887,13 @@ def explain_plan(
     不改 review 状态；explain_kp 直接读 plan 开始讲。
     """
     _ = repos
-    _ = ctx
 
     material = state.get("context_pack", {}) or {}
     kp = material.get("kp", {}) or {}
     strategy = int(state.get("strategy", 0) or 0)
     cycle = int(state.get("cycle", 0) or 0)
+    planner_state = dict(state)
+    planner_state["trace_id"] = ctx.trace_id
     kp_id = state.get("kp_id") or kp.get("id")
     plan_key = f"{kp_id}:{strategy}:{cycle}"
 
@@ -834,7 +908,7 @@ def explain_plan(
     }
 
     try:
-        raw = planner.plan_segments(kp, material, dict(state), strategy)
+        raw = planner.plan_segments(kp, material, planner_state, strategy)
     except Exception:
         raw = []
 
@@ -865,7 +939,6 @@ def explain_kp(
     - LLM 失败/空输出：使用确定性模板，不让图崩。
     """
     _ = repos
-    _ = ctx
 
     # 防重入：当前 KP 的段已经全部讲完，直接跳过本节点。
     if state.get("explain_done", False):
@@ -899,6 +972,18 @@ def explain_kp(
         block_id = row.get("block_id")
         return block_id is None or not block_ids or block_id in block_ids
 
+    weak_kps: list[dict[str, Any]] = []
+    if state.get("review_timeout"):
+        memory_pack = state.get("memory_pack") or {}
+        entries = memory_pack.get("entries", []) if isinstance(memory_pack, dict) else []
+        for weak_id in _weak_kp_ids_from_entries(entries)[:3]:
+            title = ""
+            if repos is not None and repos.content is not None:
+                row = repos.content.kp(weak_id)
+                if row:
+                    title = str(row.get("title") or "")
+            weak_kps.append({"kp_id": weak_id, "title": title})
+
     material = {
         "subject": context_pack.get("subject", {}),
         "kp": kp,
@@ -910,6 +995,7 @@ def explain_kp(
         "visuals": [
             row for row in context_pack.get("visuals", []) if belongs_to_segment(row)
         ],
+        "weak_kps": weak_kps,
     }
 
     writer = None
@@ -940,6 +1026,9 @@ def explain_kp(
                 # 流式通道断开不应该影响最终 state 落盘。
                 pass
 
+    teacher_state = dict(state)
+    teacher_state["trace_id"] = ctx.trace_id
+
     explanation: Explanation
     try:
         stream_fn = getattr(teacher, "explain_stream", None)
@@ -947,7 +1036,7 @@ def explain_kp(
             explanation = stream_fn(
                 kp,
                 material,
-                dict(state),
+                teacher_state,
                 strategy,
                 on_chunk,
             )
@@ -955,7 +1044,7 @@ def explain_kp(
             explanation = teacher.explain(
                 kp,
                 material,
-                dict(state),
+                teacher_state,
                 strategy,
             )
             on_chunk(explanation.text)
@@ -989,6 +1078,7 @@ def explain_kp(
         "last_node": "explain_kp",
         "review_timeout": False,
         "explain_done": is_last_segment,
+        "explain_segments": segments,
     }
 
 
@@ -1328,6 +1418,8 @@ def practice(
                 "answer_attempt": attempt_no,
                 "hint_level": hint_level + 1,
                 "submission": None,
+                "last_feedback": None,
+                "last_submission": None,
             },
         )
 
@@ -1346,7 +1438,7 @@ def practice(
         "index": version_ids.index(version_id) + 1,
         "total": len(version_ids),
         "hint_level": hint_level,
-        "hint": item.get("hint"),
+        "hint": item.get("hint") if hint_level > 0 else None,
     }
 
     if event is None:
@@ -1363,6 +1455,8 @@ def practice(
                 "answer_attempt": attempt_no,
                 "hint_level": hint_level,
                 "submission": event,
+                "last_feedback": None,
+                "last_submission": None,
             },
         )
 
@@ -1378,6 +1472,8 @@ def practice(
                 "hint_level": hint_level,
                 "last_node": "practice",
                 "pending_question": text,
+                "last_feedback": None,
+                "last_submission": None,
             },
         )
 
@@ -1392,6 +1488,7 @@ def grade(
     grader: Grader,
     event: dict[str, Any],
     now_ms: int,
+    teacher: Teacher | None = None,
 ) -> dict[str, Any]:
     """practice 专用判分；写 answer，更新 kp_progress；生成 feedback 内容。
 
@@ -1492,12 +1589,29 @@ def grade(
         progress_fields["current_item_id"] = item["item_id"]
     repos.progress.upsert(student_id, kp_id, **progress_fields)
 
-    if detail:
-        feedback = detail
-    elif verdict == Verdict.CORRECT:
-        feedback = "答对了，继续下一题。"
-    else:
-        feedback = "这次还没完全正确，我们看一下关键步骤。"
+    feedback = ""
+    if verdict in (Verdict.NEEDS_JUDGE, Verdict.ERROR):
+        feedback = "这道题暂时无法自动判定，先记录你的答案，继续下一步。"
+    elif teacher is not None:
+        try:
+            feedback = teacher.feedback(
+                item, submitted, result, trace_id=ctx.trace_id
+            )
+        except TypeError:
+            # 兼容只接受 3 个参数的测试替身/旧实现。
+            try:
+                feedback = teacher.feedback(item, submitted, result)
+            except Exception:
+                feedback = ""
+        except Exception:
+            feedback = ""
+    if not feedback:
+        if detail:
+            feedback = detail
+        elif verdict == Verdict.CORRECT:
+            feedback = "答对了，继续下一题。"
+        else:
+            feedback = "这次还没完全正确，我们看一下关键步骤。"
 
     return {
         "last_verdict": {
@@ -1506,6 +1620,7 @@ def grade(
             "evidence_n": evidence_n,
         },
         "last_feedback": feedback,
+        "last_submission": submission,
         "last_node": "grade",
         "submission": None,
     }
@@ -1574,6 +1689,8 @@ def student_turn(
                 "hint_level": 0,
                 "submission": None,
                 "pending_question": None,
+                "last_feedback": None,
+                "last_submission": None,
             },
         )
 
@@ -1635,7 +1752,6 @@ def followup_agent(
     - 流式输出 followup_chunk；最终写 AIMessage 并清空 pending_question。
     """
     _ = repos
-    _ = ctx
 
     question = str(state.get("pending_question") or "").strip()
     if not question and isinstance(event, dict):
@@ -1675,6 +1791,18 @@ def followup_agent(
             except Exception:
                 pass
 
+    teacher_state = dict(state)
+    teacher_state["trace_id"] = ctx.trace_id
+    version_id = state.get("current_item_version_id")
+    if version_id is not None:
+        current_item = repos.items.by_version_id(int(version_id))
+        if current_item is not None:
+            teacher_state["current_item"] = _public_item(current_item)
+    segments = state.get("explain_segments") or []
+    index = int(state.get("explain_index", 0) or 0)
+    if 0 <= index < len(segments):
+        teacher_state["current_segment"] = segments[index]
+
     try:
         stream_fn = getattr(teacher, "answer_stream", None)
         if callable(stream_fn):
@@ -1682,7 +1810,7 @@ def followup_agent(
                 question,
                 kp,
                 context_pack,
-                dict(state),
+                teacher_state,
                 on_chunk,
             ) or ""
         else:
@@ -1690,7 +1818,7 @@ def followup_agent(
                 question,
                 kp,
                 context_pack,
-                dict(state),
+                teacher_state,
             ) or ""
             on_chunk(text)
     except Exception:
@@ -2002,10 +2130,15 @@ def summary(
         if row.get("status") in (KPStatus.PASSED, KPStatus.CURRENT, KPStatus.ABANDONED)
         or int(row.get("evidence_n", 0) or 0) > 0
     ]
+    # 未 passed 且正在学/被放弃/已有作答证据的 KP 都算薄弱；未接触的 pending 不算。
     weak = [
         int(row["kp_id"])
         for row in rows
-        if row.get("status") in (KPStatus.CURRENT, KPStatus.ABANDONED)
+        if row.get("status") != KPStatus.PASSED
+        and (
+            row.get("status") in (KPStatus.CURRENT, KPStatus.ABANDONED)
+            or int(row.get("evidence_n", 0) or 0) > 0
+        )
     ]
 
     structured = json.dumps(

@@ -9,7 +9,7 @@
       "kp_id": "ch23-heating-effect-of-an-electric-current#heat",
       "anchor": "heat",
       "title": "Heat and electrical power",
-      "threshold": 0.8,
+      "threshold": 0.75,
       "has_questions": true,
       "status": "pending"
     },
@@ -18,7 +18,7 @@
       "kp_id": "ch23-heating-effect-of-an-electric-current#filament",
       "anchor": "filament",
       "title": "Current, voltage, and a hot filament",
-      "threshold": 0.8,
+      "threshold": 0.75,
       "has_questions": true,
       "status": "pending"
     },
@@ -28,7 +28,7 @@
       "anchor": "grid",
       "title": "High voltage reduces cable heating",
       "threshold": 1.0,
-      "has_questions": true,
+      "has_questions": false,
       "status": "pending"
     },
     {
@@ -36,7 +36,7 @@
       "kp_id": "ch23-heating-effect-of-an-electric-current#home",
       "anchor": "home",
       "title": "Domestic supply and circuit layout",
-      "threshold": 0.8,
+      "threshold": 0.75,
       "has_questions": true,
       "status": "pending"
     },
@@ -45,7 +45,7 @@
       "kp_id": "ch23-heating-effect-of-an-electric-current#earth",
       "anchor": "earth",
       "title": "Earthing and electric shock",
-      "threshold": 0.8,
+      "threshold": 0.75,
       "has_questions": true,
       "status": "pending"
     },
@@ -54,7 +54,7 @@
       "kp_id": "ch23-heating-effect-of-an-electric-current#fuse",
       "anchor": "fuse",
       "title": "Fuses and miniature circuit breakers",
-      "threshold": 0.8,
+      "threshold": 0.75,
       "has_questions": true,
       "status": "pending"
     },
@@ -72,7 +72,7 @@
       "kp_id": "ch23-heating-effect-of-an-electric-current#energy",
       "anchor": "energy",
       "title": "Kilowatt-hours and electricity cost",
-      "threshold": 0.8,
+      "threshold": 0.75,
       "has_questions": true,
       "status": "pending"
     },
@@ -81,7 +81,7 @@
       "kp_id": "ch23-heating-effect-of-an-electric-current#water",
       "anchor": "water",
       "title": "Heating water and efficiency",
-      "threshold": 0.8,
+      "threshold": 0.75,
       "has_questions": true,
       "status": "pending"
     }

@@ -199,5 +199,33 @@ class SummaryTest(unittest.TestCase):
         self.assertIn("本节覆盖", out["messages"][0].content)
 
 
+    def test_summary_weak_includes_pending_with_evidence(self) -> None:
+        progress = FakeProgressRepo(
+            [
+                {"kp_id": 1, "status": KPStatus.PASSED, "evidence_n": 2},
+                {"kp_id": 2, "status": KPStatus.PENDING, "evidence_n": 2},
+                {"kp_id": 3, "status": KPStatus.PENDING, "evidence_n": 0},
+                {"kp_id": 4, "status": KPStatus.CURRENT, "evidence_n": 0},
+            ],
+            chapter={"status": ChapterStatus.IN_PROGRESS},
+        )
+        memory = FakeMemoryRepo()
+        summary(
+            {
+                "tenant_id": 1,
+                "student_id": 2,
+                "chapter_id": 3,
+                "lesson_session_id": 10,
+                "ends_at_ms": 1000,
+            },  # type: ignore[arg-type]
+            repos=make_repos(progress, memory=memory),
+            ctx=make_ctx(),
+            now_ms=1500,
+        )
+        structured = json.loads(memory.upserts[0]["structured"])
+        self.assertEqual(structured["weak_kp_ids"], [2, 4])
+        self.assertEqual(structured["covered_kp_ids"], [1, 2, 4])
+
+
 if __name__ == "__main__":
     unittest.main()

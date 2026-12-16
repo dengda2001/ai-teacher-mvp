@@ -5,7 +5,9 @@
 """
 from __future__ import annotations
 
+import re
 from pathlib import Path
+from typing import Any
 
 # runtime/teaching/prompts.py -> 项目根目录
 PROMPTS_ROOT = Path(__file__).resolve().parents[2] / "prompts"
@@ -27,12 +29,23 @@ def read_prompt(relative_path: str) -> str:
 
 
 def _subject_file(subject_code: str | None) -> str:
-    """科目 prompt 文件；找不到就退回 generic。"""
+    """科目 prompt 文件；只允许安全文件名，找不到就退回 generic。"""
     code = (subject_code or "generic").strip().lower()
+    if code == "math":
+        code = "maths"
+    if not re.fullmatch(r"[a-z0-9_-]+", code):
+        code = "generic"
     candidate = PROMPTS_ROOT / "teachers" / f"{code}.md"
     if candidate.is_file():
         return f"teachers/{code}.md"
     return "teachers/generic.md"
+
+
+def _strategy_file(strategy: Any) -> str:
+    try:
+        return STRATEGY_FILES.get(int(strategy), "default")
+    except (TypeError, ValueError):
+        return "default"
 
 
 def load_explain_prompts(
@@ -45,7 +58,7 @@ def load_explain_prompts(
 
     返回 dict 而不是直接拼接，方便 Teacher 按自己的消息结构组装。
     """
-    strategy_file = STRATEGY_FILES.get(int(strategy), "default")
+    strategy_file = _strategy_file(strategy)
     result = {
         "system": read_prompt("system/base.md"),
         "teacher": read_prompt(_subject_file(subject_code)),
@@ -72,11 +85,17 @@ def compose_explain_prompt(
     return "\n\n".join(parts[key] for key in order if key in parts)
 
 
-def load_plan_prompts(subject_code: str | None) -> dict[str, str]:
-    """加载 explain_plan 的 prompt：system + teacher + 分段 schema。"""
+def load_plan_prompts(
+    subject_code: str | None,
+    strategy: int = 0,
+) -> dict[str, str]:
+    """加载 explain_plan 的 prompt：system + teacher + strategy + 分段 schema。"""
     return {
         "system": read_prompt("system/base.md"),
         "teacher": read_prompt(_subject_file(subject_code)),
+        "strategy": read_prompt(
+            f"explain/strategies/{_strategy_file(strategy)}.md"
+        ),
         "plan": read_prompt("explain/plan.md"),
     }
 

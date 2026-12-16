@@ -7,7 +7,7 @@ from typing import Any
 from domain.enums import AnswerSource, ItemPurpose
 from domain.repositories import Repos
 from runtime.teaching.contracts import RunContext
-from runtime.teaching.nodes import practice
+from runtime.teaching.nodes import _fields_from_spec, practice
 
 
 class FakeItemRepo:
@@ -188,6 +188,28 @@ class PracticeTest(unittest.TestCase):
                 ctx=make_ctx(),
                 event={"type": "wat"},
             )
+
+
+class FieldLeakTest(unittest.TestCase):
+    def test_fields_whitelist_drops_answer_values(self) -> None:
+        fields = _fields_from_spec(
+            {
+                "fields": [
+                    {
+                        "key": "R",
+                        "label": "Resistance",
+                        "unit": "Ω",
+                        "kind": "numeric",
+                        "value": 4.0,
+                        "tolerance": 0.05,
+                    }
+                ]
+            }
+        )
+        self.assertEqual(
+            fields,
+            [{"key": "R", "label": "Resistance", "unit": "Ω", "kind": "numeric"}],
+        )
 
 
 if __name__ == "__main__":

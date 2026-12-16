@@ -64,7 +64,10 @@ class ProgressRepo(Protocol):
         """插入/更新进度字段。"""
 
     def mark(self, student_id: int, kp_id: int, status: KPStatus) -> None:
-        """设置 KP 状态：KPStatus.PENDING/CURRENT/PASSED/ABANDONED。"""
+        """设置 KP 状态：KPStatus.PENDING/CURRENT/PASSED/ABANDONED。
+
+        设置 CURRENT 时，同一学生同一章旧的 CURRENT 会被降回 PENDING（满足唯一 current）。
+        """
 
 
 class ItemRepo(Protocol):

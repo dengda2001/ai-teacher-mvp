@@ -27,6 +27,7 @@
     },
     {
       "type": "equation",
+      "title": "",
       "items": [
         "P = VI = I²R",
         "W = Pt = I²Rt"
@@ -76,10 +77,6 @@
     {
       "type": "note",
       "text": "Derivation: substitute V = IR into P = VI. Then multiply the power by the time."
-    },
-    {
-      "type": "p",
-      "text": "Answer these two questions. Then open each full answer."
     }
   ],
   "filament": [
@@ -109,7 +106,7 @@
       "text": "Experiment: measure the bulb’s current and voltage"
     },
     {
-      "type": "p",
+      "type": "note",
       "text": "Safety: Use a low-voltage supply and stay within the bulb rating. Let the bulb cool before you touch it."
     },
     {
@@ -123,10 +120,6 @@
         "Plot current against voltage. Draw a smooth curve through the trend of the points.",
         "Repeat readings to check the results. Compare the curve with a resistor kept at constant temperature."
       ]
-    },
-    {
-      "type": "p",
-      "text": "Answer these two questions. Then open each full answer."
     }
   ],
   "grid": [
@@ -144,11 +137,11 @@
     },
     {
       "type": "p",
-      "text": "For a given transmitted power PT, the current in the cables is I = PT/V, where V is the transmission voltage. Doubling the voltage allows the cables to carry the same power at half the current."
+      "text": "For a given transmitted power P_{T}, the current in the cables is I = P_{T}/V, where V is the transmission voltage. Doubling the voltage allows the cables to carry the same power at half the current."
     },
     {
       "type": "p",
-      "text": "The cables’ resistance turns some electrical energy into heat. The power lost as heat is Ploss = I²R. With the same cables, halving the current reduces this loss to (½)² = ¼ of its original value."
+      "text": "The cables’ resistance turns some electrical energy into heat. The power lost as heat is P_{loss} = I²R. With the same cables, halving the current reduces this loss to (½)² = ¼ of its original value."
     },
     {
       "type": "p",
@@ -213,12 +206,12 @@
       ]
     },
     {
-      "type": "p",
+      "type": "note",
       "text": "Study mains circuits through diagrams and calculations. A qualified electrician must do work on a domestic installation."
     },
     {
-      "type": "p",
-      "text": "Answer these two questions. Then open each full answer."
+      "type": "note",
+      "text": "Optional application: circuit layouts: Sockets may use a ring circuit with two cable routes or a radial circuit. High-power cookers, immersion heaters and showers usually have dedicated circuits and suitable protection."
     }
   ],
   "earth": [
@@ -251,10 +244,6 @@
     {
       "type": "note",
       "text": "A fault can raise the case voltage until protection disconnects the supply. Treat a faulty appliance as dangerous."
-    },
-    {
-      "type": "p",
-      "text": "Answer these two questions. Then open each full answer."
     }
   ],
   "fuse": [
@@ -288,10 +277,6 @@
     {
       "type": "note",
       "text": "Overload means excessive current in a circuit. A short circuit provides an unintended path with very low resistance."
-    },
-    {
-      "type": "p",
-      "text": "Answer these two questions. Then open each full answer."
     }
   ],
   "rcd": [
@@ -313,7 +298,7 @@
       "items": [
         "A residual current device (RCD) compares the live current with the neutral current.",
         "During normal operation, these currents have equal magnitudes. Current that leaks to earth creates a difference.",
-        "The residual current is ΔI = |IL − IN|.",
+        "The residual current is ΔI = |I_{L} − I_{N}|.",
         "An RCD for additional personal protection commonly has a rated residual current of 30 mA. It disconnects the supply when it operates.",
         "A real device has specified trip-current and trip-time limits.",
         "An RCD reduces risk from earth leakage. Fuses and MCBs provide overcurrent protection. These devices have different functions.",
@@ -347,14 +332,11 @@
     },
     {
       "type": "equation",
+      "title": "",
       "items": [
         "W (kWh) = P (kW) × t (h)",
         "1 kWh = 3.6 MJ"
       ]
-    },
-    {
-      "type": "p",
-      "text": "Answer these two questions. Then open each full answer."
     }
   ],
   "water": [
@@ -374,24 +356,69 @@
       "type": "list",
       "ordered": false,
       "items": [
-        "The energy needed for a temperature rise is Ewater = mcΔT. The water stays in the same physical state.",
+        "The energy needed for a temperature rise is E_{water} = mcΔT. The water stays in the same physical state.",
         "Here, m is mass in kilograms. Specific heat capacity, c, is the energy needed per kilogram per kelvin.",
-        "For water in these questions, use c = 4180 J kg−1 K−1. A temperature rise of 1 °C equals a rise of 1 K.",
+        "For water in these questions, use c = 4180 J kg^{−1} K^{−1}. A temperature rise of 1 °C equals a rise of 1 K.",
         "Efficiency equals useful energy output divided by total energy input. Multiply by 100 to give a percentage.",
         "For an ideal heater, all electrical energy heats the water. A real heater also heats its container and surroundings.",
-        "Use t = Winput/P to calculate heating time at constant input power."
+        "Use t = W_{input}/P to calculate heating time at constant input power."
       ]
     },
     {
       "type": "equation",
+      "title": "",
       "items": [
-        "Ewater = mcΔT",
-        "Efficiency = (Euseful/Winput) × 100%"
+        "E_{water} = mcΔT",
+        "Efficiency = (E_{useful}/W_{input}) × 100%"
       ]
+    }
+  ],
+  "formula-sheet": [
+    {
+      "type": "eyebrow",
+      "text": "Review"
+    },
+    {
+      "type": "heading",
+      "text": "Formula summary"
     },
     {
       "type": "p",
-      "text": "Answer these two questions. Then open each full answer."
+      "text": "Select the formula that matches the known quantities."
+    },
+    {
+      "type": "equation",
+      "title": "Resistance and power",
+      "items": [
+        "R = V/I",
+        "P = VI = I²R = V²/R"
+      ]
+    },
+    {
+      "type": "equation",
+      "title": "Heat energy",
+      "items": [
+        "W = Pt = I²Rt",
+        "E_{water} = mcΔT"
+      ]
+    },
+    {
+      "type": "equation",
+      "title": "Transmission and protection",
+      "items": [
+        "I = P_{T}/V",
+        "P_{loss} = I²R",
+        "ΔI = |I_{L} − I_{N}|"
+      ]
+    },
+    {
+      "type": "equation",
+      "title": "Energy use",
+      "items": [
+        "W (kWh) = P (kW) × t (h)",
+        "1 kWh = 3.6 × 10⁶ J",
+        "Efficiency = (E_{useful}/W_{input}) × 100%"
+      ]
     }
   ]
 }

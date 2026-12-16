@@ -35,10 +35,10 @@
   - `context_pack`：`kp`、`blocks`、`equations`、`visuals`、`examples`、`practice_items`；**不含 answer/answer_spec/solution**。
   - `memory_pack`：`{"kp_id", "entries"}`。
 - **DB 读**：`kp_progress`、`lesson_block`、`equation`、`visual`、`item/item_version`、`student_memory`。
-- **DB 写**：只在首次进入章节时 `seed_for_chapter` 补 pending 行。
-- **不变量**：只当前 KP；memory 取 5–10 条；不塞整章；练习前不把答案塞进 context。
-- **失败**：没有可选 KP → `kp_id=None`（图去 summary）；超时 → 路由到 summary；没有 approved item → explanation_only；KP 内容缺失 → 报错。
-- **验收**：有 current 选 current；否则第一个 pending；全 done/passed → `kp_id=None`；context 不含答案。
+- **DB 写**：首次进入章节时 `seed_for_chapter` 补 pending 行；选中 pending 且 KP 内容校验通过后 `mark(current)`（同章旧 current 自动降回 pending）；已 current 不重复写。
+- **不变量**：只当前 KP；同学生同章最多一个 current；memory 取 5–10 条；不塞整章；练习前不把答案塞进 context。
+- **失败**：没有可选 KP → `kp_id=None`（图去 summary）；超时 → 路由到 summary；没有 approved item → explanation_only；KP 内容缺失 → 报错且不 mark。
+- **验收**：state 的 `kp_id` 为 current/pending 时优先；否则 current；否则第一个 pending；选中 pending 后 DB 状态为 current；全 done/passed → `kp_id=None`；context 不含答案。
 - **提示**：先看 state 的 `kp_id`（next_kp/re-explain 已选好）；否则 current；再否则 pending。同一个 KP 重讲保留 `strategy/cycle`；新 KP 重置。
 - **不要做**：查整章、把 memory 全量塞入、把答案塞进 context_pack。
 

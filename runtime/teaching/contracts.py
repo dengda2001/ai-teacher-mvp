@@ -80,6 +80,8 @@ class Teacher(Protocol):
         item: dict[str, Any],
         submitted: str,
         result: GradeResult,
+        *,
+        trace_id: str | None = None,
     ) -> str:
         """生成学生可读的反馈；不改 verdict。"""
 
