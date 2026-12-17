@@ -13,6 +13,7 @@
 - 布尔：INTEGER `0/1`。
 - JSON：TEXT；PG 迁移时换 JSONB。
 - 无软删除；M1 单租户 `demo`。
+- Schema 对象：**19 表 + 1 视图**（`db/schema.sql`，`PRAGMA user_version = 2`）；其中 `turn_idempotency` / `turn_log` 为 API/BFF 适配层持久化表，图节点不直接写。
 
 ## 1. 枚举映射
 
@@ -96,6 +97,7 @@
 
 - `answer.submission_id` 必须确定性/幂等（如 `hash(thread_id, item_version_id, cycle, attempt_no, source)`）。
 - `answer` 有 `UNIQUE (student_id, lesson_session_id, item_version_id, cycle, attempt_no, source)`；同一课次同一 attempt/source 不能重复；practice 和 diagnostic 可以同题同 attempt 各存一条；跨课次重做同一题允许新记录。
+- 复习题（`source=2 diagnostic`）只保存诊断答案，不计 mastery、不写 `kp_progress` 投影；`review_grade` 只写 `answer` / `event` 与 state `review_result`。
 - `kp_progress.correct_n/wrong_n/evidence_n/level` 是**投影**，不是事实源；resume 或对账时从 `answer` 重算当前 cycle，不信任增量。
 
 ### 2.2 level / pass
@@ -173,7 +175,7 @@ WHERE i.knowledge_point_id = ?
   - API 的 begin-lesson 事务扣课时、建 `lesson_session`；图里的 `begin` 只读/恢复；
   - `begin` 注入 `lesson_session_id / ends_at_ms`；`time_budget_s` 从 session 读，`remaining_s` 现算；
   - 新 lesson 新 thread，不会带入上一节 interrupt；
-  - stale active 清理：`started_at + time_budget_s + grace < now` → `expired`；
+  - **过期语义（P4a）**：active 课次即使超过 40 分钟 + grace 也不静默过期；`begin` 先加载 active，仍由 `time_check` 路由到 `summary` 以 `ended_reason=TIMEOUT` 结算（写 `lesson_summary`、发 `lesson_timeout` 事件、session 置 `ENDED`）。`expire_stale` 只清理从未开始（`started_at IS NULL`）且已超时的 `scheduled` 课次为 `expired`；`GET state`/resume 在结算前持续返回该 overdue active 课次；同学生同章唯一 active 不变量保持；
   - **`summary → END` 只表示本节结束**；下一节新 thread；
   - `chapter_complete` 从 `v_chapter_progress` 读，不从图 END 推断。
 - per-lesson checkpoint 需要保留/清理策略；不要依赖同 thread 重入。
@@ -217,7 +219,9 @@ interrupt payload 带 `fields: [{key,label,unit}]`（`_fields_from_spec` 白名�
 - numeric 题提示文本与 payload 不得包含 `answer_spec` 的 `value` / `tolerance`；short_text 不照抄参考答案/解答步骤；
 - 生成结果写 state `hint_text`，resume 重建 payload 不复调 LLM；只记 `event.name=8 (hint_used)`，不写 `answer` / mastery。
 
-**学生提问**：在 `review` / `explain` / `worked_example` / `practice` / `feedback` 后都允许 `question` 事件，**先不设次数上限**；由 40 分钟时间预算和成本上限兜底。`question` 先进入 `student_turn` 闸门并交给 `followup_agent`；回答完按 `last_node` 回原阶段：`review` / `worked_example` / `practice` 回到原节点重新 interrupt 同一题（不换题、不推进 `review_index`、保留 `hint_level`/`hint_text`/`answer_attempt`），`explain_kp` / `grade` 回到 `student_turn` 闸门；`student_turn` 的 interrupt payload 不变。作答前的追问不能给答案/完整解法；feedback 后的追问可以讲错因，但不能改 verdict/mastery；追问不写 `answer` / `kp_progress`。`last_node` 由 review/explain_kp/worked_example/practice/grade 写，`review_grade`/`example_grade` 不写；落点由静态表决定。
+**学生提问**：在 `review` / `explain` / `worked_example` / `practice` / `feedback` 后都允许 `question` 事件，**先不设次数上限**；由 40 分钟时间预算和成本上限兜底。`question` 先进入 `student_turn` 闸门并交给 `followup_agent`；回答完按 `last_node` 回原阶段：`review` / `worked_example` / `practice` 回到原节点重新 interrupt 同一题（不换题、不推进 `review_index`、保留 `hint_level`/`hint_text`/`answer_attempt`），`explain_kp` / `grade` / `review_feedback` 回到 `student_turn` 闸门；`student_turn` 的 interrupt payload 为 `{type:"student_turn", last_node, options}`。作答前的追问不能给答案/完整解法；feedback（`grade` / `review_feedback`）后的追问可以讲错因，但不能改 verdict/mastery；追问不写 `answer` / `kp_progress`。`last_node` 由 review/explain_kp/worked_example/practice/grade/review_feedback 写（`review_grade` 写 `last_node="review_feedback"`），`example_grade` 不写；落点由静态表决定。
+
+**复习反馈停顿**：`review_grade` 判分后写 `review_result = {item_version_id, verdict, score, detail, feedback, index, total, has_more}`（0-based index）并保留 `last_feedback`，推进 `review_index`/`review_done`，进入 `student_turn` 且 `last_node="review_feedback"`；payload 为 `{type:"student_turn", last_node:"review_feedback", options:["continue","question"]}`（**无 retry/hint**）。`continue`：还有复习题 → 下一道 `review`（不重复推进 index），否则 → `review_end` → join `explain_kp`；`question` → `followup_agent` 按 after-feedback 处理，回答后回 `student_turn` 重新停在 feedback gate；`retry` 报错拒绝。复习不写 `kp_progress`/mastery，answer source 仍为 `2 (diagnostic)`。`review` 在未到 deadline 时收到 `continue` 无害重出同一题（不推进 `review_index`）；到/过 deadline 时 `continue` 仍走 `review_end` + `review_timeout=True`。
 
 ### `answer_spec` JSON 示例
 
@@ -325,3 +329,27 @@ SELECT * FROM answer WHERE student_id = ? ORDER BY created_at DESC LIMIT 20;
 - 隐私：不写原始聊天/PII；不推断敏感特征；真实学生前做 redaction（脱敏）/DPIA（数据保护影响评估）。
 - M1a 最小：lesson_summary + 从 `answer.strategy` 聚合的 strategy_effect + misconception 标签；不做 LLM extractor。
 - M2 完整：`student_memory` + `MemoryExtractor` + `MemoryRead/MemoryWrite middleware`（读写中间件）+ 管理员确认。
+
+## 13. Turn 适配层持久化（P9 schema）
+
+适配层（未来 API/BFF，当前只建表 + 契约）使用两张主库表；图节点不直接写。
+
+| 表 | 作用 | 关键约束 |
+|---|---|---|
+| `turn_idempotency` | `(lesson_session_id, action_id)` 幂等记录：`turn_id`、归一化 `action_payload` JSON、`status`、`final_version`、completed 回放 `result_snapshot` JSON、`created_at/updated_at` | `UNIQUE(lesson_session_id, action_id)`；`status=1 (completed)` 必须有 `final_version` 与 `result_snapshot`；failed 可同 `action_id` 重跑；completed 直接回放；`action_id` 查询先于 `expected_version` 版本冲突 |
+| `turn_log` | append-only timeline 条目 + prompt 快照：`seq`、`turn_id`、`entry_id`/`prompt_id`、`kind`、`payload` JSON、`at_ms`；`lesson_session.last_seq` 追踪 lesson 级单调序号 | `UNIQUE(lesson_session_id, seq)`；entry/prompt id per lesson 唯一；`kind=6` prompt snapshot 必须 `prompt_id` 且 `entry_id IS NULL`，`kind 0..5` 必须 `entry_id` 且 `prompt_id IS NULL`；UPDATE/DELETE trigger 拒绝 |
+
+`lesson_session` 追加 `version`（快照/乐观锁版本，默认 0）与 `last_seq`（monotonic 事件序号，默认 0）。
+
+| 表.字段 | 值 |
+|---|---|
+| `turn_idempotency.status` | `0=running`, `1=completed`, `2=failed` |
+| `turn_log.kind` | `0=explain`, `1=followup`, `2=example`, `3=practice`, `4=review`, `5=summary`, `6=prompt_snapshot` |
+
+`turn_log.payload` 归一化 JSON 约定（最少字段；适配层追加字段向后兼容）：
+- `explain`: 段元信息（`segment_id`/`index`/`total`/`title`/`goal`/`kp_id`/`visuals`/`equations`）与文本/流关联；
+- `followup`: 学生问题原文 `question`、`stage`（`last_node`）、回答 `answer`；
+- `example`: `submitted`/`skipped`/`self_check {verdict, detail, score}`/`solution {text, steps}`；
+- `practice` / `review`: `submitted`、`verdict`、`detail`、`feedback`、`hint_level`、`hints`、`attempt`（`{current,max}`）、`question_id`、`item_version_id`；
+- `summary`: `covered_kp_ids`、`weak_kp_ids`、`chapter_complete`；
+- `prompt_snapshot`（`kind=6`）: `prompt_id`、`question_id`、prompt 类型/`actions`、`hint`/`hints`、`at_ms` 等下发时快照。

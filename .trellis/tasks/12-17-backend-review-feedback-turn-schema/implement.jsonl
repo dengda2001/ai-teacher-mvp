@@ -1,0 +1,4 @@
+{"file": "docs/contracts.md", "reason": "数据契约、枚举、恢复语义、schema 表数量"}
+{"file": "docs/teaching-graph.md", "reason": "教学图节点/时间盒/review 流程设计"}
+{"file": "docs/graph-handoff.md", "reason": "节点输入输出与验收标准"}
+{"file": "db/schema.sql", "reason": "schema 规范与新增表"}

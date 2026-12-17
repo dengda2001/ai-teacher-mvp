@@ -89,8 +89,10 @@ class BeginTest(unittest.TestCase):
         self.assertEqual(out["context_pack"], {})
         # strategy/cycle 由 prepare 初始化，begin 不越权设置
         self.assertNotIn("strategy", out)
-        self.assertEqual(sessions.expire_calls, [(1_700_000_000_000, 60)])
+        # 有 active 时先加载，不调用 expire_stale（避免静默过期待结算课次）。
+        self.assertEqual(sessions.expire_calls, [])
         self.assertEqual(progress.calls, [(2, 1)])
+        self.assertIsNone(out["review_result"])
 
     def test_no_active_session_raises(self) -> None:
         sessions = FakeSessionRepo(None)

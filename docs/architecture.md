@@ -90,7 +90,7 @@ Student (web)                 Admin (web)
 ## 5. 数据模型
 
 > 完整 DDL：`db/schema.sql`；枚举与规则：`docs/contracts.md`。
-> M1：**17 表 + 1 视图**。
+> M1：**19 表 + 1 视图**。
 
 ### 5.1 表清单
 
@@ -104,6 +104,7 @@ Student (web)                 Admin (web)
 | 学习 | `kp_progress` `answer` | 教学游标 + 掌握（合并）；作答证据 |
 | 记忆 | `student_memory` | misconception / preference / strategy_effect / lesson_summary / goal |
 | 分析 | `event` | 产品事件日志 |
+| 适配层（P9） | `turn_idempotency` `turn_log` | action_id 幂等/回放快照；append-only timeline/prompt 日志（`lesson_session.version/last_seq` 计数） |
 | 视图 | `v_chapter_progress` | 章节 gate/coverage |
 
 ### 5.2 关键决策
@@ -147,7 +148,7 @@ START
 ### 6.2 状态与线程
 
 - `thread_id = student_id:chapter_id:lesson_session_id`（每节课一个 thread）。
-- **LangGraph state（执行态，最小集）**：`tenant_id`、`student_id`、`chapter_id`、`kp_id`、`lesson_session_id`、`current_item_version_id`、`strategy`、`cycle`、`answer_attempt`、`explain_segments`、`explain_plan_key`、`explain_index`、`explain_done`、`review_done`、`review_timeout`、`review_items`、`review_index`、`review_deadline_ms`、`last_node`、`pending_question`、`last_verdict`、`last_feedback`、`hint_level`、`hint_text`、`submission`、`example_result`、`ends_at_ms`、`assessment_mode`、`threshold`、`min_evidence`、`chapter_complete`、`kp_outcome`、`context_pack`、`memory_pack`、`messages`。
+- **LangGraph state（执行态，最小集）**：`tenant_id`、`student_id`、`chapter_id`、`kp_id`、`lesson_session_id`、`current_item_version_id`、`strategy`、`cycle`、`answer_attempt`、`explain_segments`、`explain_plan_key`、`explain_index`、`explain_done`、`review_done`、`review_timeout`、`review_items`、`review_index`、`review_deadline_ms`、`review_result`、`last_node`、`pending_question`、`last_verdict`、`last_feedback`、`last_submission`、`hint_level`、`hint_text`、`submission`、`example_result`、`ends_at_ms`、`assessment_mode`、`threshold`、`min_evidence`、`chapter_complete`、`kp_outcome`、`context_pack`、`memory_pack`、`messages`。
 - **DB（领域态）**：`kp_progress`、`answer`、`lesson_session`、`credit_txn`、`student_memory`。
 - **一致性**：`commit_step()` 唯一写入口；checkpoint 主、`kp_progress` 投影；`submission_id` 幂等；resume 时对账。
 
@@ -168,7 +169,7 @@ START
 - 下一节：同 thread；`start_lesson` 注入新 session/time；继续。
 - checkpoint 丢失：从 `kp_progress` + `answer` 重建；丢 messages/interrupt，从当前 phase/item 继续。
 - **对账**：`submission_id` 服务端派生；DB 写幂等；resume 时若 `answer` 缺当前 `submission_id`，重放 DB 写；`kp_progress` 从 `answer` 当前 cycle 重算，不信任增量；补“kill between checkpoint and DB”故障测试。
-- stale active：`started_at + time_budget_s + grace < now` → `expired`；同一学生同章只能一个 active lesson；`chapter_id` NOT NULL。
+- 过期语义：active 课次即使超过 40 分钟 + grace 也不静默过期（仍可 resume，由 `summary` 以 TIMEOUT 结算）；`expire_stale` 只清理未开始的 stale `scheduled`；同一学生同章只能一个 active lesson；`chapter_id` NOT NULL。
 
 ### 6.5 分段讲解与 explain_agent（M2）
 

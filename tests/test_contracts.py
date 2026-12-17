@@ -16,7 +16,7 @@ class ContractsTest(unittest.TestCase):
             "tenant_id", "student_id", "chapter_id", "kp_id", "lesson_session_id",
             "current_item_version_id", "strategy", "cycle", "answer_attempt",
             "explain_segments", "explain_plan_key", "explain_index", "explain_done",
-            "review_done", "review_timeout", "review_items", "review_index", "review_deadline_ms",
+            "review_done", "review_timeout", "review_items", "review_index", "review_deadline_ms", "review_result",
             "last_node", "pending_question", "last_verdict", "last_feedback", "last_submission", "hint_level",
             "submission", "example_result", "ends_at_ms",
             "assessment_mode", "threshold", "min_evidence", "chapter_complete", "kp_outcome",

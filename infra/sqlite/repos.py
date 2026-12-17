@@ -36,15 +36,20 @@ class SqliteSessionRepo:
         self.conn = conn
 
     def expire_stale(self, now_ms: int, grace_s: int = 60) -> int:
+        """只过期从未开始且已超时的 scheduled 课次。
+
+        active 课次即使超过 40 分钟 + grace 也不静默过期：学生仍可 resume，
+        由 `summary` 写 lesson_summary、发 lesson_timeout 事件并以 timeout 结束。
+        """
         with self.conn:
             cur = self.conn.execute(
                 "UPDATE lesson_session SET status=?, updated_at=? "
-                "WHERE status=? AND started_at IS NOT NULL "
-                "AND started_at + time_budget_s * 1000 + ? * 1000 < ?",
+                "WHERE status=? AND started_at IS NULL "
+                "AND created_at + time_budget_s * 1000 + ? * 1000 < ?",
                 (
                     int(LessonStatus.EXPIRED),
                     now_ms,
-                    int(LessonStatus.ACTIVE),
+                    int(LessonStatus.SCHEDULED),
                     grace_s,
                     now_ms,
                 ),
@@ -106,7 +111,8 @@ class SqliteSessionRepo:
     def update(self, lesson_session_id: int, **fields: Any) -> None:
         allowed = {
             "status", "started_at", "ends_at", "remaining_s",
-            "credits_charged", "ended_reason", "updated_at",
+            "credits_charged", "ended_reason", "version", "last_seq",
+            "updated_at",
         }
         updates = {key: value for key, value in fields.items() if key in allowed}
         if not updates:

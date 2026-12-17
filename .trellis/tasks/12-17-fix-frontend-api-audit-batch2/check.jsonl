@@ -1,0 +1,3 @@
+{"file": "docs/frontend-api.md", "reason": "核验契约文档与类型/fixture/原型一致性"}
+{"file": "docs/frontend-contract/types.ts", "reason": "核验 TS 严格类型检查"}
+{"file": "docs/prototypes/screens", "reason": "核验截图清单与 §12 索引"}

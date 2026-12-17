@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import unittest
 from typing import Any
+from unittest.mock import patch
 
 from runtime.teaching.contracts import RunContext
 from runtime.teaching.events import EventType
@@ -130,6 +131,101 @@ class StudentTurnTest(unittest.TestCase):
             event={"type": EventType.CONTINUE},
         )
         self.assertEqual(cmd.goto, "review")
+
+    def test_review_feedback_payload_only_continue_and_question(self) -> None:
+        state = make_state(
+            "review_feedback",
+            review_items=[11, 12],
+            review_index=1,
+            review_done=False,
+            review_result={"item_version_id": 11},
+            last_submission={"type": "submit"},
+        )
+        with patch(
+            "runtime.teaching.nodes.interrupt",
+            return_value={"type": EventType.CONTINUE},
+        ) as fake_interrupt:
+            cmd = student_turn(
+                state,  # type: ignore[arg-type]
+                repos=None,  # type: ignore[arg-type]
+                ctx=make_ctx(),
+            )
+        payload = fake_interrupt.call_args.args[0]
+        self.assertEqual(
+            payload,
+            {
+                "type": "student_turn",
+                "last_node": "review_feedback",
+                "options": ["continue", "question"],
+            },
+        )
+        self.assertEqual(cmd.goto, "review")
+        self.assertNotIn("review_index", cmd.update)
+
+    def test_review_feedback_continue_goes_to_next_review_question(self) -> None:
+        cmd = student_turn(
+            make_state(
+                "review_feedback",
+                review_items=[11, 12],
+                review_index=1,
+                review_done=False,
+                review_result={"item_version_id": 11},
+                last_submission={"type": "submit"},
+            ),  # type: ignore[arg-type]
+            repos=None,  # type: ignore[arg-type]
+            ctx=make_ctx(),
+            event={"type": EventType.CONTINUE},
+        )
+        self.assertEqual(cmd.goto, "review")
+        self.assertNotIn("review_index", cmd.update)
+        self.assertIsNone(cmd.update["review_result"])
+        self.assertIsNone(cmd.update["last_submission"])
+
+    def test_review_feedback_continue_after_last_goes_to_review_end(self) -> None:
+        cmd = student_turn(
+            make_state(
+                "review_feedback",
+                review_items=[11, 12],
+                review_index=2,
+                review_done=True,
+                review_result={"item_version_id": 12, "has_more": False},
+            ),  # type: ignore[arg-type]
+            repos=None,  # type: ignore[arg-type]
+            ctx=make_ctx(),
+            event={"type": EventType.CONTINUE},
+        )
+        self.assertEqual(cmd.goto, "review_end")
+        self.assertTrue(cmd.update["review_done"])
+        self.assertIsNone(cmd.update["review_result"])
+
+    def test_review_feedback_question_goes_to_followup(self) -> None:
+        cmd = student_turn(
+            make_state(
+                "review_feedback",
+                review_items=[11, 12],
+                review_index=1,
+                review_done=False,
+            ),  # type: ignore[arg-type]
+            repos=None,  # type: ignore[arg-type]
+            ctx=make_ctx(),
+            event={"type": EventType.QUESTION, "text": "why?"},
+        )
+        self.assertEqual(cmd.goto, "followup_agent")
+        self.assertEqual(cmd.update["pending_question"], "why?")
+
+    def test_review_feedback_rejects_retry(self) -> None:
+        with self.assertRaises(ValueError):
+            student_turn(
+                make_state(
+                    "review_feedback",
+                    review_items=[11, 12],
+                    review_index=1,
+                    review_done=False,
+                ),  # type: ignore[arg-type]
+                repos=None,  # type: ignore[arg-type]
+                ctx=make_ctx(),
+                event={"type": EventType.RETRY},
+            )
 
     def test_unknown_last_node_goes_to_summary(self) -> None:
         cmd = student_turn(

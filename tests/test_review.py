@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import unittest
 from typing import Any
+from unittest.mock import patch
 
 from domain.repositories import Repos
 from runtime.teaching.contracts import RunContext
@@ -188,6 +189,73 @@ class ReviewTest(unittest.TestCase):
         )
         self.assertEqual(cmd.goto, "review")
         self.assertEqual(cmd.update["current_item_version_id"], 11)
+
+    def test_continue_before_deadline_reinterrupts_same_question(self) -> None:
+        state = {  # type: ignore[arg-type]
+            "student_id": 2,
+            "chapter_id": 1,
+            "review_items": [11, 12],
+            "review_index": 0,
+            "review_deadline_ms": 5000,
+            "current_item_version_id": 11,
+        }
+        with patch(
+            "runtime.teaching.nodes.interrupt",
+            return_value={"type": "continue"},
+        ) as fake_interrupt:
+            cmd = review(
+                state,
+                repos=make_repos(self.items),
+                ctx=make_ctx(),
+                now_ms=1000,
+                event=None,
+            )
+        fake_interrupt.assert_called_once()
+        payload = fake_interrupt.call_args.args[0]
+        self.assertEqual(payload["type"], "review_question")
+        self.assertEqual(payload["q_id"], 11)
+        self.assertEqual(payload["index"], 0)
+        # 无害自循环：不推进 index、不进入判分，下次仍出同一题。
+        self.assertEqual(cmd.goto, "review")
+        self.assertEqual(cmd.update["current_item_version_id"], 11)
+        self.assertNotIn("review_index", cmd.update)
+        self.assertNotIn("review_done", cmd.update)
+
+    def test_explicit_continue_before_deadline_reinterrupts_same_item(self) -> None:
+        cmd = review(
+            {  # type: ignore[arg-type]
+                "student_id": 2,
+                "chapter_id": 1,
+                "review_items": [11, 12],
+                "review_index": 0,
+                "review_deadline_ms": 5000,
+            },
+            repos=make_repos(self.items),
+            ctx=make_ctx(),
+            now_ms=1000,
+            event={"type": "continue"},
+        )
+        self.assertEqual(cmd.goto, "review")
+        self.assertEqual(cmd.update["current_item_version_id"], 11)
+        self.assertNotIn("review_index", cmd.update)
+
+    def test_continue_at_deadline_skips_to_review_end(self) -> None:
+        cmd = review(
+            {  # type: ignore[arg-type]
+                "student_id": 2,
+                "chapter_id": 1,
+                "review_items": [11, 12],
+                "review_index": 0,
+                "review_deadline_ms": 2000,
+            },
+            repos=make_repos(self.items),
+            ctx=make_ctx(),
+            now_ms=2000,
+            event={"type": "continue"},
+        )
+        self.assertEqual(cmd.goto, "review_end")
+        self.assertTrue(cmd.update["review_done"])
+        self.assertTrue(cmd.update["review_timeout"])
 
 
 if __name__ == "__main__":

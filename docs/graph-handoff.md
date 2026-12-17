@@ -20,12 +20,12 @@
 - **目的**：读取/恢复当前 active（进行中）课次；注入时间预算；检查章节是否已完成。
 - **输入**：`student_id`、`chapter_id`、`lesson_session` repo、`v_chapter_progress`。
 - **输出**：`lesson_session_id`、`ends_at_ms`、`chapter_complete`；`time_budget_s` 从 `lesson_session` 读，`remaining_s` 现算；章节完成由 `v_chapter_progress` 判断。
-- **DB**：只读 `lesson_session`；清理 stale（过期）active。
-- **不变量**：一个学生同章最多一个 active；`chapter_id` 非空；**不扣课时**。
-- **失败**：没有 active → 让 API 建；stale → 标记 expired；章节完成 → 去 `summary`。
-- **验收**：能 resume 同一 active；expired 能清理；章节完成能识别。
-- **提示**：先找 active；有就复用 `ends_at`；没有/过期就返回错误让 API 建新 session；扣费在 API，不在这里。
-- **不要做**：创建 session、扣课时、读整章内容。
+- **DB**：先 `get_active` 读 `lesson_session`；只有没有 active 时才调用 `expire_stale`（只清理 `started_at IS NULL` 且超时的 `scheduled` → `expired`）。
+- **不变量**：一个学生同章最多一个 active；`chapter_id` 非空；**不扣课时**；**overdue active 不静默过期**。
+- **失败**：没有 active → 让 API 建；章节完成 / 时间到 → 去 `summary`。
+- **验收**：能 resume 同一 active（含超过 40 分钟 + 60s grace 的 overdue active，由 `route_after_begin` 的 `time_check` → `summary` 结算 TIMEOUT）；scheduled 过期能清理；章节完成能识别。
+- **提示**：先找 active；有就复用 `ends_at`（即使已超时，也交给 summary 以 `ended_reason=TIMEOUT` 收尾）；没有才让 API 建新 session；扣费在 API，不在这里。
+- **不要做**：创建 session、扣课时、读整章内容、静默过期 active 课次。
 
 ### `prepare`
 
@@ -57,22 +57,23 @@
 
 - **目的**：`interrupt` 出 `review_items[review_index]` 这一道复习题，只收学生答案；不判分、不写库。
 - **输入**：`review_items`、`review_index`、item、`now_ms`、`review_deadline_ms`。
-- **输出**：`submission`（当前题答案）；下一节点 `review_grade`。
+- **输出**：`submission`（当前题答案）→ `review_grade`；`question` → `student_turn`（`last_node="review"`）。
+- **continue**：未到 deadline 时收到 `continue` 视为无害重发：自循环重新 interrupt 同一题（同一 `q_id`，不推进 `review_index`）；到/过 deadline 时在解析事件前直接走超时分支。
 - **DB**：只读；写 event；**不写 answer/mastery**。
 - **不变量**：一题一题出；`review_items` 预选后不重选；5 分钟；复习不阻塞本节。
 - **失败**：学生提问 → `student_turn`，`last_node="review"`；followup 回答完直接回 `review` 重新 interrupt 当前题；超时 → `review_done=True`、`review_timeout=True` → `explain_kp`（先做薄弱点回顾，不结束本节）。
 - **不要做**：不要在 `review` 里判分；不要重新选 `review_items`。
-- **验收**：resume 后回到同一 `review_index`；超时不直接 summary；`review` 本身不产生 mastery。
+- **验收**：resume 后回到同一 `review_index`；continue 重发不换题/不推进；超时不直接 summary；`review` 本身不产生 mastery。
 
 ### `review_grade`
 
 - **目的**：对 `submission` 调用 `grade_item(source=2)`，写 `answer(source=2, attempt_no=1)`，生成当前题反馈；不计 mastery。
 - **输入**：`submission`、`review_index`、`review_items`、`now_ms`。
-- **输出**：`last_feedback`；`review_index+1`；还有题 → `review`，否则 `review_done=True` → `explain_kp`。
-- **DB**：写 `answer(source=2)`；**不写 `kp_progress`/mastery/memory**。
-- **不变量**：`source=2`；`attempt_no=1`；`submission_id` 含 source；`submission` 用后清空；不接收 `question`/`last_node`。
-- **失败**：判分异常 → `needs_judge`；仍然推进下一题或结束复习。
-- **验收**：`answer(source=2)` 幂等；mastery 不变；`review_index` 正确推进；同题 practice/diagnostic 不撞唯一键。
+- **输出**：`last_feedback`、`last_submission`、`review_result={item_version_id, verdict, score, detail, feedback, index, total, has_more}`、`last_node="review_feedback"`；`review_index+1`、`review_done=not has_more`；`Command(goto="student_turn")`。
+- **DB**：写 `answer(source=2)` + `answer_submitted` event；**不写 `kp_progress`/mastery/memory**。
+- **不变量**：`source=2`；`attempt_no=1`；`submission_id` 含 source；`submission` 用后清空；不接收 `question`；判分后必须经 `student_turn` 的 `review_feedback` 闸门（`options=["continue","question"]`，无 retry）。
+- **失败**：判分异常 → `needs_judge`；仍然进入反馈闸门。
+- **验收**：`answer(source=2)` 幂等；mastery 不变；`review_index` 正确推进；同题 practice/diagnostic 不撞唯一键；feedback 闸门 payload 正确。
 
 ### `explain_plan`
 
@@ -155,19 +156,19 @@
 
 ### `student_turn` / `followup_agent`
 
-- **目的**：共享追问闸门；5 个入口（review 作答中 / explain_kp 后 / worked_example 后 / practice 中 / grade feedback 后）；不设次数上限。
-- **输入**：`event.type`、`last_node`、`pending_question`、question、context、memory。
-- **输出**：`Command(goto=...)`；`pending_question` 用后清空；`messages` 按需追加；`student_turn` 的 interrupt payload 不变。
+- **目的**：共享追问/反馈闸门；入口（review 作答中 / explain_kp 后 / worked_example 后 / practice 中 / grade feedback 后 / review_feedback 后）；不设次数上限。
+- **输入**：`event.type`、`last_node`、`pending_question`、`review_items`/`review_index`/`review_done`、question、context、memory。
+- **输出**：`Command(goto=...)`；`pending_question` 用后清空；`messages` 按需追加；`student_turn` interrupt payload 为 `{type:"student_turn", last_node, options}`。
 - **已有 pending_question**：先 `followup_agent`，不要重复 interrupt。
-- **continue 落点**：review→review；explain→下一段/worked_example；worked→worked；practice→practice；grade→decide。
-- **question 落点**：`question` 进 `followup_agent`；回答完按 `last_node` 回原阶段：review/worked_example/practice → 原节点重新 interrupt 同一题（不换题、不推进 index、不判分、保留 hint）；explain_kp/grade → `student_turn` 闸门。
-- **retry**：只有 grade feedback 允许，复用当前题，`answer_attempt+1`；不增加 mastery evidence。
+- **continue 落点**：review→review；explain→下一段/worked_example；worked→worked；practice→practice；**review_feedback→还有题 review / 否则 review_end**；grade→decide。
+- **question 落点**：`question` 进 `followup_agent`；回答完按 `last_node` 回原阶段：review/worked_example/practice → 原节点重新 interrupt 同一题（不换题、不推进 index、不判分、保留 hint）；explain_kp/grade/**review_feedback** → `student_turn` 闸门。
+- **retry**：只有 grade feedback 允许，复用当前题，`answer_attempt+1`；不增加 mastery evidence；`review_feedback` 不提供并拒绝 retry。
 - **DB**：只读；写 trace；M2 可产出 candidate memory。
-- **不变量**：`last_node` 由 review/explain_kp/worked_example/practice/grade 写，`review_grade`/`example_grade` 不写；不改 verdict/mastery；不写 `answer`/`kp_progress`。
-- **可见性**：`last_node=="grade"` → after_feedback；其余 → before_answer。before_answer 不给答案/完整解法；after_feedback 可讲错因。
-- **followup_agent**：`Teacher.answer_stream(question, kp, context_pack, state, on_chunk)`；发 `followup_chunk`；写 `AIMessage(kind="followup")`；清 `pending_question`；按 `last_node` `Command(goto=原阶段 | "student_turn")`（空问题早退同规则）。
+- **不变量**：`last_node` 由 review/explain_kp/worked_example/practice/grade/review_feedback 写（`review_grade` 写 `review_feedback`），`example_grade` 不写；不改 verdict/mastery；不写 `answer`/`kp_progress`；review_feedback continue 不清空/推进 `review_index`。
+- **可见性**：`last_node in {grade, review_feedback}` → after_feedback；其余 → before_answer。before_answer 不给答案/完整解法；after_feedback 可讲错因。
+- **followup_agent**：`Teacher.answer_stream(question, kp, context_pack, state, on_chunk)`；发 `followup_chunk`；写 `AIMessage(kind="followup")`；清 `pending_question`；按 `last_node` `Command(goto=原阶段 | "student_turn")`（空问题早退同规则）。`review_feedback` 不在 `FOLLOWUP_REENTER_NODES`，回答后回 `student_turn` 重出反馈闸门，保留 `review_result`。
 - **失败**：模型超时/超步 → 模板回答；然后按 `last_node` 回原阶段。
-- **验收**：5 个入口的 continue 落点正确；5 个入口追问回答后回原阶段/闸门正确且不换题；explain 的 `explain_index` 能推进；`retry` 只回 practice；追问不改 verdict/库。
+- **验收**：各入口的 continue 落点正确；追问回答后回原阶段/闸门正确且不换题；review feedback 阶段 options 仅为 continue/question；explain 的 `explain_index` 能推进；`retry` 只回 practice；追问不改 verdict/库。
 
 ### `decide`
 
@@ -213,17 +214,21 @@
 | needs_judge | 不计 evidence；不卡死 |
 | explanation_only | 讲完即 passed |
 | 40 分钟到点 | summary，章节 in_progress |
+| overdue active（>40min+60s） | resume/continue 仍加载 → summary 结算 TIMEOUT（lesson_summary + lesson_timeout + ENDED） |
 | resume active | 同一 `lesson_session` |
 | 作答前提问 | 不泄漏答案 |
-| review 一题一题出 | `review_index` 0→1；resume 不重选 `review_items` |
+| review 一题一题出 | `review_index` 0→1；resume 不重选 `review_items`；continue 重发不推进 |
 | review 作答中提问 | `last_node="review"`，followup 回答完回 `review` 重新 interrupt 同题，不进入 `review_grade` |
+| review 提交后 | `review_grade` → `student_turn` payload `{last_node:"review_feedback", options:["continue","question"]}`；state 有 `review_result` |
+| review feedback continue | 还有题 → 下一道 `review_question`（不重复推进）；最后题 → `review_end` → `explain_kp` 流式 |
+| review feedback 提问 | after_feedback 可见；回答完回 `student_turn` 重新停在 `review_feedback`；不改 verdict/库 |
 | worked/practice 提问 | followup 回答完回原节点重新 interrupt 同题（practice 保留 hint） |
 | explain/grade 提问 | followup 回答完回 `student_turn` 闸门 |
-| review_grade | 写 `answer(source=2)`；mastery 不变；index+1 |
+| review_grade | 写 `answer(source=2)`；mastery 不变；index+1；写 `last_node="review_feedback"` |
 | worked_example skip | 直接进 `example_solution`；不写 `answer` |
 | example_grade | 只算结果；不写 `answer`/`kp_progress` |
 | feedback 后追问 | verdict/mastery 不变 |
-| `last_node` | 由 review/explain_kp/worked_example/practice/grade 写；review_grade/example_grade 不写 |
+| `last_node` | 由 review/explain_kp/worked_example/practice/grade/review_feedback 写；example_grade 不写 |
 | 下节 prepare | 新 thread；能读到上节 lesson_summary |
 
 ## 3. dd 的实现顺序（对应 T2 D1–D8）
@@ -235,7 +240,7 @@
 3. **D2**：`review` + `review_grade`：一题一题出、resume 不重选、`source=2` 不写 mastery。
 4. **D3**：`explain_kp` + `worked_example` + `example_grade` + `example_solution`：解答先藏、skip 直接 solution。
 5. **D4**：`practice` + `grade`：`submission`、`answer_attempt`、首次作答计 evidence、幂等。
-6. **D5**：`student_turn` + `followup_agent`：`last_node` 静态表、`pending_question`、5 个入口。
+6. **D5**：`student_turn` + `followup_agent`：`last_node` 静态表、`pending_question`、各入口（含 `review_feedback`）。
 7. **D6**：`decide` + `finish_kp` + `next_kp` + `summary` + `time_check`：四条出口。
 8. **D7/D8**：interrupt 重跑/恢复、per-lesson checkpoint、转移测试与 graph eval case。
 9. 每完成一个节点，向 Claude 讲输入/输出/失败路径；Claude review，不代写。

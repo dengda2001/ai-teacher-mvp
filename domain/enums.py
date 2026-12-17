@@ -122,3 +122,23 @@ class EventName(IntEnum):
     REFUND = 12
 
 
+class TurnStatus(IntEnum):
+    """turn_idempotency.status：适配层 turn 幂等记录状态。"""
+
+    RUNNING = 0
+    COMPLETED = 1
+    FAILED = 2
+
+
+class TurnLogKind(IntEnum):
+    """turn_log.kind：timeline 条目 / prompt 快照类型。"""
+
+    EXPLAIN = 0
+    FOLLOWUP = 1
+    EXAMPLE = 2
+    PRACTICE = 3
+    REVIEW = 4
+    SUMMARY = 5
+    PROMPT_SNAPSHOT = 6
+
+

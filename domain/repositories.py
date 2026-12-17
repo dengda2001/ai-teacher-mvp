@@ -42,7 +42,11 @@ class SessionRepo(Protocol):
         """更新课次字段（status/remaining_s/ended_reason 等）。"""
 
     def expire_stale(self, now_ms: int, grace_s: int = 60) -> int:
-        """把 started_at + time_budget_s + grace < now 的 active 课次标 expired；返回数量。"""
+        """把从未开始（started_at IS NULL）且 created_at + time_budget_s + grace < now
+        的 scheduled 课次标 expired；返回数量。
+
+        active 课次即使超时也不静默过期：仍可加载并由 summary 以 TIMEOUT 结算。
+        """
 
 
 class ProgressRepo(Protocol):

@@ -9,7 +9,12 @@ from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
 
 from app.seed import seed_ch23
-from domain.enums import EventName, LessonEndReason, LessonStatus
+from domain.enums import (
+    EventName,
+    LessonEndReason,
+    LessonStatus,
+    MemoryKind,
+)
 from infra.sqlite import open_store
 from runtime.teaching.contracts import Explanation, GradeResult, RunContext
 from runtime.teaching.graph import GraphDeps, build_graph
@@ -122,6 +127,65 @@ class GraphTimeboxCheckpointTest(unittest.TestCase):
         self.assertEqual(answers, 0)
         events = self.store.conn.execute("SELECT name FROM event").fetchall()
         self.assertIn(int(EventName.LESSON_TIMEOUT), [row["name"] for row in events])
+
+    def _assert_timeout_settled(self, session_id: int) -> None:
+        session = self.repos.sessions.get(session_id)
+        self.assertEqual(session["status"], int(LessonStatus.ENDED))
+        self.assertEqual(session["ended_reason"], int(LessonEndReason.TIMEOUT))
+        events = self.store.conn.execute(
+            "SELECT name FROM event WHERE lesson_session_id=? ORDER BY id",
+            (session_id,),
+        ).fetchall()
+        names = [row["name"] for row in events]
+        self.assertIn(int(EventName.LESSON_TIMEOUT), names)
+        memories = self.repos.memory.list(
+            2, kind=int(MemoryKind.LESSON_SUMMARY)
+        )
+        self.assertTrue(
+            any(
+                row["memory_key"] == f"lesson_summary:{session_id}"
+                for row in memories
+            ),
+            f"期望 lesson_summary memory，实际 {memories}",
+        )
+        answers = self.store.conn.execute("SELECT COUNT(*) FROM answer").fetchone()[0]
+        self.assertEqual(answers, 0)
+
+    def test_overdue_active_lesson_begin_routes_to_summary_without_raising(self) -> None:
+        start_ms = 2_000_000_000_000
+        ends_ms = start_ms + 60_000
+        # 已超过 40 分钟 + 60s grace：仍必须能加载并结算，而不是静默 expired。
+        now_box = [ends_ms + 61_000]
+        session_id, graph, config = self._make_graph(start_ms, ends_ms, now_box)
+
+        overdue = self.repos.sessions.get_active(2, 1)
+        self.assertIsNotNone(overdue)
+        self.assertEqual(overdue["id"], session_id)
+
+        out = graph.invoke(
+            {"tenant_id": 1, "student_id": 2, "chapter_id": 1}, config=config
+        )
+        self.assertFalse(out.get("__interrupt__"))
+        self._assert_timeout_settled(session_id)
+        self.assertIsNone(self.repos.sessions.get_active(2, 1))
+
+    def test_overdue_active_lesson_resume_continue_settles_via_summary(self) -> None:
+        start_ms = 2_000_000_000_000
+        ends_ms = start_ms + 60_000
+        now_box = [start_ms + 1_000]
+        session_id, graph, config = self._make_graph(start_ms, ends_ms, now_box)
+        out = graph.invoke(
+            {"tenant_id": 1, "student_id": 2, "chapter_id": 1}, config=config
+        )
+        payload = out["__interrupt__"][0].value
+        self.assertEqual(payload["type"], "student_turn")
+
+        # 等待期间超过 deadline 且超过 60s grace；continue 仍走 summary 结算。
+        now_box[0] = ends_ms + 61_000
+        self.assertIsNotNone(self.repos.sessions.get_active(2, 1))
+        out = graph.invoke(Command(resume={"type": "continue"}), config=config)
+        self.assertFalse(out.get("__interrupt__"))
+        self._assert_timeout_settled(session_id)
 
     def test_current_item_version_id_is_persisted_before_example_and_practice_interrupts(self) -> None:
         start_ms = 2_000_000_000_000

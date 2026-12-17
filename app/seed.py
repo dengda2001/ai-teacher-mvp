@@ -187,7 +187,7 @@ def _schema_tables(conn: sqlite3.Connection) -> set[str]:
     }
 
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 def ensure_schema(conn: sqlite3.Connection) -> bool:
@@ -198,6 +198,7 @@ def ensure_schema(conn: sqlite3.Connection) -> bool:
         "equation", "lesson_block", "visual", "item", "item_version",
         "lesson_product", "lesson_session", "credit_txn", "kp_progress",
         "answer", "event", "student_memory",
+        "turn_idempotency", "turn_log",
     }
     version = int(conn.execute("PRAGMA user_version").fetchone()[0])
     if required.issubset(tables) and version >= SCHEMA_VERSION:

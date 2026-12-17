@@ -1,7 +1,8 @@
 """M1a schema tests (stdlib unittest, zero third-party deps).
 
-覆盖：16 表 + 1 视图；核心 CHECK / partial unique / FK；
-      v_chapter_progress、账本余额、current item 查询。
+覆盖：19 表 + 1 视图；核心 CHECK / partial unique / FK；
+      v_chapter_progress、账本余额、current item 查询；
+      turn_idempotency / turn_log（P9 适配层持久化表）。
 
 运行：python3 -m unittest tests.test_schema -v
 """
@@ -73,8 +74,11 @@ class SchemaTest(unittest.TestCase):
     # ---------------------------------------------------------------- objects
 
     def test_objects(self):
-        self.assertEqual(self._count("table"), 17)
+        self.assertEqual(self._count("table"), 19)
         self.assertEqual(self._count("view"), 1)
+        self.assertEqual(
+            self.con.execute("PRAGMA user_version").fetchone()[0], 2
+        )
         names = {
             r[0]
             for r in self.con.execute(
@@ -86,6 +90,7 @@ class SchemaTest(unittest.TestCase):
             "equation", "lesson_block", "visual", "item", "item_version",
             "lesson_product", "lesson_session", "credit_txn", "kp_progress",
             "answer", "event", "student_memory",
+            "turn_idempotency", "turn_log",
         ):
             self.assertIn(required, names)
         self.assertNotIn("mastery", names)
@@ -219,6 +224,141 @@ class SchemaTest(unittest.TestCase):
                 "INSERT INTO app_user(id,tenant_id,email,display_name,role,status,created_at,updated_at) "
                 "VALUES(99,999,'x@example.com','X',0,0,0,0)"
             )
+
+    # ---------------------------------------------------------------- turn tables
+
+    def _insert_turn_idempotency(self, **overrides):
+        row = {
+            "id": 1,
+            "tenant_id": 1,
+            "lesson_session_id": 1,
+            "action_id": "act-1",
+            "turn_id": "turn-1",
+            "action_payload": '{"type":"continue"}',
+            "status": 0,
+            "final_version": None,
+            "result_snapshot": None,
+            "created_at": 0,
+            "updated_at": 0,
+        }
+        row.update(overrides)
+        self.con.execute(
+            "INSERT INTO turn_idempotency("
+            "id,tenant_id,lesson_session_id,action_id,turn_id,action_payload,"
+            "status,final_version,result_snapshot,created_at,updated_at"
+            ") VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            tuple(row.values()),
+        )
+        return row
+
+    def test_turn_idempotency_dedupe_and_completed_check(self) -> None:
+        self._insert_turn_idempotency()
+        with self.assertRaises(sqlite3.IntegrityError):
+            self._insert_turn_idempotency(
+                id=2, turn_id="turn-2", action_id="act-1"
+            )
+        # completed 必须有 final_version 与回放 snapshot
+        with self.assertRaises(sqlite3.IntegrityError):
+            self._insert_turn_idempotency(
+                id=3, action_id="act-2", turn_id="turn-3", status=1
+            )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self._insert_turn_idempotency(
+                id=4, action_id="act-3", turn_id="turn-4", status=1,
+                final_version=2,
+            )
+        self._insert_turn_idempotency(
+            id=5, action_id="act-4", turn_id="turn-5", status=1,
+            final_version=2, result_snapshot='{"version":2}',
+        )
+        # failed 可重跑（同 action_id 更新为 running 不被唯一键阻挡）
+        self._insert_turn_idempotency(
+            id=6, action_id="act-5", turn_id="turn-6", status=2
+        )
+        self.con.execute(
+            "UPDATE turn_idempotency SET status=0, updated_at=1 WHERE id=6"
+        )
+        # 非法 status
+        with self.assertRaises(sqlite3.IntegrityError):
+            self._insert_turn_idempotency(
+                id=7, action_id="act-6", turn_id="turn-7", status=9
+            )
+
+    def test_turn_log_seq_kind_and_identity_checks(self) -> None:
+        def insert(**overrides):
+            row = {
+                "id": 1,
+                "tenant_id": 1,
+                "lesson_session_id": 1,
+                "turn_id": "turn-1",
+                "seq": 1,
+                "entry_id": "tl_1",
+                "prompt_id": None,
+                "kind": 0,
+                "payload": '{"kind":"explain"}',
+                "at_ms": 1000,
+                "created_at": 1000,
+            }
+            row.update(overrides)
+            self.con.execute(
+                "INSERT INTO turn_log("
+                "id,tenant_id,lesson_session_id,turn_id,seq,entry_id,prompt_id,"
+                "kind,payload,at_ms,created_at"
+                ") VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                tuple(row.values()),
+            )
+
+        insert()
+        # 同 lesson seq 唯一
+        with self.assertRaises(sqlite3.IntegrityError):
+            insert(id=2, seq=1, entry_id="tl_2")
+        # entry_id 每 lesson 唯一
+        with self.assertRaises(sqlite3.IntegrityError):
+            insert(id=3, seq=2, entry_id="tl_1")
+        # prompt snapshot 用 prompt_id、entry_id 必须为空
+        with self.assertRaises(sqlite3.IntegrityError):
+            insert(id=4, seq=2, entry_id="tl_x", prompt_id="p_1", kind=6)
+        with self.assertRaises(sqlite3.IntegrityError):
+            insert(id=5, seq=2, entry_id=None, prompt_id=None, kind=6)
+        insert(
+            id=6, seq=3, entry_id=None, prompt_id="p_1", kind=6,
+            payload='{"kind":"question"}',
+        )
+        with self.assertRaises(sqlite3.IntegrityError):
+            insert(id=7, seq=4, entry_id=None, prompt_id="p_1", kind=6)
+        # kind/seq 范围
+        with self.assertRaises(sqlite3.IntegrityError):
+            insert(id=8, seq=5, entry_id="tl_9", kind=99)
+        with self.assertRaises(sqlite3.IntegrityError):
+            insert(id=9, seq=0, entry_id="tl_10")
+        # FK 到 lesson_session
+        with self.assertRaises(sqlite3.IntegrityError):
+            insert(id=10, seq=6, entry_id="tl_11", lesson_session_id=999)
+
+    def test_turn_log_is_append_only(self) -> None:
+        self.con.execute(
+            "INSERT INTO turn_log("
+            "id,tenant_id,lesson_session_id,turn_id,seq,entry_id,prompt_id,"
+            "kind,payload,at_ms,created_at"
+            ") VALUES (1,1,1,'turn-1',1,'tl_1',NULL,0,'{}',1000,1000)"
+        )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.con.execute("UPDATE turn_log SET payload='{}' WHERE id=1")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.con.execute("DELETE FROM turn_log WHERE id=1")
+
+    def test_lesson_session_version_and_seq_counters(self) -> None:
+        row = self.con.execute(
+            "SELECT version, last_seq FROM lesson_session WHERE id=1"
+        ).fetchone()
+        self.assertEqual((row[0], row[1]), (0, 0))
+        self.con.execute(
+            "UPDATE lesson_session SET version=1, last_seq=5 WHERE id=1"
+        )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.con.execute("UPDATE lesson_session SET version=-1 WHERE id=1")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.con.execute("UPDATE lesson_session SET last_seq=-1 WHERE id=1")
 
 
 if __name__ == "__main__":

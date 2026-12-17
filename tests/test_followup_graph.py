@@ -50,7 +50,7 @@ class FakeTeacher:
             {
                 "question": question,
                 "last_node": state.get("last_node"),
-                "before_answer": state.get("last_node") != "grade",
+                "before_answer": state.get("last_node") not in ("grade", "review_feedback"),
                 "current_item": state.get("current_item"),
                 "current_segment": state.get("current_segment"),
             }
@@ -407,6 +407,178 @@ class FollowupGraphTest(unittest.TestCase):
         session = self.repos.sessions.get(session_id)
         self.assertEqual(session["status"], int(LessonStatus.ENDED))
         self.assertEqual(session["ended_reason"], int(LessonEndReason.TIMEOUT))
+        self.assertEqual(self._snapshot()[1], 0)
+
+    def test_review_submit_pauses_for_feedback_then_continue_advances(self) -> None:
+        teacher = FakeTeacher()
+        graph, config, session_id = self._make_graph(
+            teacher=teacher, weak_kp_ids=[2]
+        )
+        _, first = self._reach_interrupt(graph, config, "review_question")
+        self.assertEqual(first["index"], 0)
+        self.assertEqual(first["total"], 2)
+        first_q_id = int(first["q_id"])
+        snapshot_before = self._snapshot()
+
+        out = graph.invoke(
+            Command(resume={"type": "submit", "answer": "fake answer"}),
+            config=config,
+        )
+        payload = self._payload(out)
+        self.assertEqual(
+            payload,
+            {
+                "type": "student_turn",
+                "last_node": "review_feedback",
+                "options": ["continue", "question"],
+            },
+        )
+        self.assertNotIn("retry", payload["options"])
+        state = graph.get_state(config).values
+        self.assertEqual(state["last_node"], "review_feedback")
+        self.assertEqual(state["review_index"], 1)
+        self.assertFalse(state["review_done"])
+        self.assertIsNone(state["pending_question"])
+        result = state["review_result"]
+        self.assertEqual(result["item_version_id"], first_q_id)
+        self.assertEqual(result["verdict"], int(Verdict.CORRECT))
+        self.assertEqual(result["index"], 0)
+        self.assertEqual(result["total"], 2)
+        self.assertTrue(result["has_more"])
+        self.assertEqual(result["feedback"], "ok")
+        self.assertEqual(state["last_feedback"], "ok")
+        self.assertEqual(
+            [row["source"] for row in self._snapshot()[2]],
+            [2],
+        )
+        progress_after_first = self._snapshot()[0]
+        self.assertEqual(progress_after_first, snapshot_before[0])
+
+        out = graph.invoke(Command(resume={"type": "continue"}), config=config)
+        second = self._payload(out)
+        self.assertEqual(second["type"], "review_question")
+        self.assertEqual(second["index"], 1)
+        self.assertEqual(second["total"], 2)
+        self.assertNotEqual(int(second["q_id"]), first_q_id)
+        second_q_id = int(second["q_id"])
+        state = graph.get_state(config).values
+        self.assertEqual(state["review_index"], 1)
+        self.assertIsNone(state["review_result"])
+        self.assertEqual(int(state["current_item_version_id"]), second_q_id)
+
+        out = graph.invoke(
+            Command(resume={"type": "submit", "answer": "fake answer"}),
+            config=config,
+        )
+        payload = self._payload(out)
+        self.assertEqual(payload["type"], "student_turn")
+        self.assertEqual(payload["last_node"], "review_feedback")
+        self.assertEqual(payload["options"], ["continue", "question"])
+        state = graph.get_state(config).values
+        self.assertTrue(state["review_done"])
+        self.assertEqual(state["review_index"], 2)
+        self.assertFalse(state["review_result"]["has_more"])
+        self.assertEqual(state["review_result"]["index"], 1)
+        self.assertEqual(state["review_result"]["item_version_id"], second_q_id)
+        rows = self._snapshot()[2]
+        self.assertEqual([row["source"] for row in rows], [2, 2])
+        self.assertEqual([row["attempt_no"] for row in rows], [1, 1])
+        self.assertEqual(self._snapshot()[0], snapshot_before[0])
+
+        # 最后一题 feedback continue → review_end → join explain_kp → 同 turn 讲解。
+        out = graph.invoke(Command(resume={"type": "continue"}), config=config)
+        payload = self._payload(out)
+        self.assertEqual(payload["type"], "student_turn")
+        self.assertEqual(payload["last_node"], "explain_kp")
+        self.assertTrue(teacher.explain_materials)
+        self.assertEqual(self._snapshot()[0], snapshot_before[0])
+        self.assertEqual(len(self._snapshot()[2]), 2)
+        session = self.repos.sessions.get(session_id)
+        self.assertEqual(session["status"], int(LessonStatus.ACTIVE))
+
+    def test_review_feedback_question_uses_after_feedback_and_returns_to_gate(self) -> None:
+        teacher = FakeTeacher()
+        graph, config, _ = self._make_graph(
+            teacher=teacher, weak_kp_ids=[2]
+        )
+        _, first = self._reach_interrupt(graph, config, "review_question")
+        q_id = int(first["q_id"])
+        out = graph.invoke(
+            Command(resume={"type": "submit", "answer": "fake answer"}),
+            config=config,
+        )
+        feedback_payload = self._payload(out)
+        self.assertEqual(feedback_payload["last_node"], "review_feedback")
+        snapshot_after_submit = self._snapshot()
+        result_before = graph.get_state(config).values["review_result"]
+
+        out = graph.invoke(
+            Command(resume={"type": "question", "text": "为什么这题这样算?"}),
+            config=config,
+        )
+        payload = self._payload(out)
+        self.assertEqual(payload, feedback_payload)
+        state = graph.get_state(config).values
+        self.assertEqual(state["last_node"], "review_feedback")
+        self.assertEqual(state["review_result"], result_before)
+        self.assertIsNone(state["pending_question"])
+        self.assertEqual(int(state["current_item_version_id"]), q_id)
+        self._assert_followup_message(out)
+        self.assertEqual(self._snapshot(), snapshot_after_submit)
+        self.assertEqual(len(teacher.answer_calls), 1)
+        self.assertEqual(teacher.answer_calls[0]["last_node"], "review_feedback")
+        self.assertFalse(teacher.answer_calls[0]["before_answer"])
+        self.assertEqual(
+            int(teacher.answer_calls[0]["current_item"]["item_version_id"]), q_id
+        )
+
+        # 追问后 continue 仍正常进入下一题反馈流程。
+        out = graph.invoke(Command(resume={"type": "continue"}), config=config)
+        second = self._payload(out)
+        self.assertEqual(second["type"], "review_question")
+        self.assertEqual(second["index"], 1)
+
+    def test_review_continue_before_deadline_reinterrupts_same_question(self) -> None:
+        teacher = FakeTeacher()
+        graph, config, _ = self._make_graph(
+            teacher=teacher, weak_kp_ids=[2]
+        )
+        _, first = self._reach_interrupt(graph, config, "review_question")
+        snapshot_before = self._snapshot()
+
+        out = graph.invoke(Command(resume={"type": "continue"}), config=config)
+        payload = self._payload(out)
+        self.assertEqual(payload["type"], "review_question")
+        self.assertEqual(payload, first)
+        state = graph.get_state(config).values
+        self.assertEqual(state["review_index"], 0)
+        self.assertFalse(state["review_done"])
+        self.assertEqual(int(state["current_item_version_id"]), int(first["q_id"]))
+        self.assertEqual(self._snapshot(), snapshot_before)
+        self.assertEqual(teacher.answer_calls, [])
+
+    def test_review_continue_at_deadline_times_out_to_explain(self) -> None:
+        teacher = FakeTeacher()
+        graph, config, _ = self._make_graph(
+            teacher=teacher, weak_kp_ids=[2]
+        )
+        _, first = self._reach_interrupt(graph, config, "review_question")
+        self.now_box[0] = int(first["deadline_ms"])
+
+        out = graph.invoke(Command(resume={"type": "continue"}), config=config)
+        payload = self._payload(out)
+        self.assertEqual(payload["type"], "student_turn")
+        self.assertEqual(payload["last_node"], "explain_kp")
+        state = graph.get_state(config).values
+        self.assertTrue(state["review_done"])
+        # review_timeout 已被 review_end -> explain_kp 消费并清掉；直接用 last_feedback 验证走了超时分支。
+        self.assertFalse(state["review_timeout"])
+        self.assertEqual(state["review_index"], 0)
+        self.assertEqual(
+            state["last_feedback"],
+            "复习时间到，接下来先回顾薄弱点，再进行本章讲解。",
+        )
+        self.assertTrue(teacher.explain_materials)
         self.assertEqual(self._snapshot()[1], 0)
 
     def test_review_deadline_applies_on_followup_reentry(self) -> None:

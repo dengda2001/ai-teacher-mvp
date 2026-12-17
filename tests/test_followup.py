@@ -87,21 +87,23 @@ class FollowupTest(unittest.TestCase):
         self.assertTrue(teacher.seen_state["last_node"] == "practice")
 
     def test_after_feedback_visibility_marked(self) -> None:
-        events: list[dict[str, Any]] = []
-        with patch(
-            "runtime.teaching.nodes.get_stream_writer",
-            return_value=events.append,
-        ):
-            cmd = followup_agent(
-                make_state(last_node="grade"),  # type: ignore[arg-type]
-                repos=None,  # type: ignore[arg-type]
-                ctx=make_ctx(),
-                teacher=FakeTeacher(),  # type: ignore[arg-type]
-            )
-        meta = cmd.update["messages"][0].response_metadata["meta"]
-        self.assertFalse(meta["before_answer"])
-        self.assertEqual(meta["last_node"], "grade")
-        self.assertEqual(cmd.goto, "student_turn")
+        for last_node in ("grade", "review_feedback"):
+            with self.subTest(last_node=last_node):
+                events: list[dict[str, Any]] = []
+                with patch(
+                    "runtime.teaching.nodes.get_stream_writer",
+                    return_value=events.append,
+                ):
+                    cmd = followup_agent(
+                        make_state(last_node=last_node),  # type: ignore[arg-type]
+                        repos=None,  # type: ignore[arg-type]
+                        ctx=make_ctx(),
+                        teacher=FakeTeacher(),  # type: ignore[arg-type]
+                    )
+                meta = cmd.update["messages"][0].response_metadata["meta"]
+                self.assertFalse(meta["before_answer"])
+                self.assertEqual(meta["last_node"], last_node)
+                self.assertEqual(cmd.goto, "student_turn")
 
     def test_reenter_stages_and_gate_targets(self) -> None:
         cases = {
@@ -110,6 +112,7 @@ class FollowupTest(unittest.TestCase):
             "practice": "practice",
             "explain_kp": "student_turn",
             "grade": "student_turn",
+            "review_feedback": "student_turn",
             None: "student_turn",
             "wat": "student_turn",
         }

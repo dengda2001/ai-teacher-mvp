@@ -156,8 +156,8 @@ class SeedAndSqliteTest(unittest.TestCase):
         self.assertEqual(count, 1)
         self.assertEqual(len(self.repos.answers.first_attempts(2, 1, 0)), 1)
 
-    def test_stale_session_expired(self) -> None:
-        self.repos.sessions.create(
+    def test_stale_session_expiry_semantics(self) -> None:
+        session_id = self.repos.sessions.create(
             tenant_id=1,
             student_id=2,
             product_id=1,
@@ -167,8 +167,25 @@ class SeedAndSqliteTest(unittest.TestCase):
             started_at=1_000_000,
             ends_at=3_400_000,
         )
+        # overdue active 不能被静默过期：仍返回 active，等待 summary 结算。
+        self.assertEqual(self.repos.sessions.expire_stale(10_000_000), 0)
+        active = self.repos.sessions.get_active(2, 1)
+        self.assertIsNotNone(active)
+        self.assertEqual(active["id"], session_id)
+        self.assertEqual(active["status"], 1)
+
+        # 从未开始的 stale scheduled 才会被清理为 expired。
+        self.store.conn.execute(
+            "INSERT INTO lesson_session("
+            "id,tenant_id,student_id,product_id,chapter_id,status,started_at,"
+            "ends_at,time_budget_s,credits_charged,created_at,updated_at"
+            ") VALUES (900,1,2,1,1,0,NULL,NULL,2400,0,0,0)"
+        )
+        self.store.conn.commit()
         self.assertEqual(self.repos.sessions.expire_stale(10_000_000), 1)
-        self.assertIsNone(self.repos.sessions.get_active(2, 1))
+        scheduled = self.repos.sessions.get(900)
+        self.assertEqual(scheduled["status"], 4)
+        self.assertEqual(self.repos.sessions.get_active(2, 1)["id"], session_id)
 
     def test_memory_upsert_and_load_pack(self) -> None:
         self.repos.memory.upsert(

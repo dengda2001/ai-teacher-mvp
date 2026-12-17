@@ -1,0 +1,2092 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AI Teacher · 学生端交互原型</title>
+<style>
+  :root {
+    --paper: #f4f0e7;
+    --surface: #fbf9f4;
+    --surface-2: #f7f3ea;
+    --ink: #1e2633;
+    --ink-2: #3c4656;
+    --muted: #73777f;
+    --line: #ddd6c8;
+    --line-strong: #c9c0ae;
+    --accent: #1d4e89;
+    --accent-ink: #163c6b;
+    --accent-soft: #e7eef6;
+    --amber: #9a5f1b;
+    --amber-soft: #f6ead6;
+    --green: #2c6e49;
+    --green-soft: #e3efe6;
+    --red: #a9442f;
+    --red-soft: #f7e4dd;
+    --shadow: 0 1px 2px rgba(30, 38, 51, 0.05), 0 8px 28px rgba(30, 38, 51, 0.06);
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", "Songti SC", Georgia, serif;
+    --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", Arial, sans-serif;
+    --mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--paper);
+    color: var(--ink);
+    font: 15px/1.6 var(--sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+
+  /* ---------- prototype chrome ---------- */
+  .proto-bar {
+    background: #232a35;
+    color: #e9e4d8;
+    padding: 10px 22px;
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    flex-wrap: wrap;
+    flex: 0 0 auto;
+    z-index: 50;
+  }
+  body.clean .proto-bar { display: none; }
+  .proto-title { font-weight: 650; letter-spacing: .02em; font-size: 13px; }
+  .proto-note { font-size: 12px; color: #a9b0bc; margin-right: auto; }
+  .scenario-tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+  .scenario-tab {
+    border: 1px solid transparent;
+    background: transparent;
+    color: #c9cfd8;
+    font-size: 12px;
+    padding: 5px 10px;
+    border-radius: 999px;
+  }
+  .scenario-tab:hover { color: #fff; background: rgba(255,255,255,.07); }
+  .scenario-tab.active { background: #f4f0e7; color: #232a35; font-weight: 600; }
+
+  /* ---------- app shell ---------- */
+  .app {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background:
+      radial-gradient(1200px 500px at 12% -10%, rgba(29, 78, 137, .05), transparent 60%),
+      var(--paper);
+  }
+  .app-header {
+    height: 64px;
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    padding: 0 26px;
+    background: rgba(251, 249, 244, .92);
+    border-bottom: 1px solid var(--line);
+  }
+  .wordmark {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    font-family: var(--serif);
+    font-size: 19px;
+    font-weight: 700;
+    letter-spacing: -.01em;
+    white-space: nowrap;
+  }
+  .wordmark small {
+    font-family: var(--sans);
+    font-size: 10.5px;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: var(--muted);
+    font-weight: 600;
+  }
+  .header-divider { width: 1px; height: 24px; background: var(--line); }
+  .course-meta { min-width: 0; }
+  .course-meta .eyebrow { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  .course-meta .title { font-family: var(--serif); font-size: 16px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .header-spacer { flex: 1; }
+  .timer {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface);
+    font-variant-numeric: tabular-nums;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  .timer .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+  .timer.warn .dot { background: var(--red); }
+  .timer.warn { border-color: #e3bfb5; }
+  .timer b { font-family: var(--mono); font-weight: 600; }
+
+  .app-body {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 272px minmax(0, 1fr);
+  }
+
+  /* ---------- sidebar ---------- */
+  .rail {
+    border-right: 1px solid var(--line);
+    background: rgba(251, 249, 244, .55);
+    padding: 22px 18px 24px 22px;
+    overflow-y: auto;
+  }
+  .rail-label {
+    font-size: 11px;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: var(--muted);
+    font-weight: 650;
+    margin: 0 0 10px;
+  }
+  .kp-list { list-style: none; margin: 0 0 22px; padding: 0; display: flex; flex-direction: column; gap: 1px; }
+  .kp-item {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr) auto;
+    gap: 8px;
+    align-items: start;
+    padding: 7px 8px;
+    border-radius: 7px;
+    font-size: 13px;
+    color: var(--ink-2);
+  }
+  .kp-item .num { font-family: var(--mono); font-size: 11px; color: var(--muted); padding-top: 2px; }
+  .kp-item .name { line-height: 1.35; }
+  .kp-item .state { font-size: 11px; color: var(--muted); padding-top: 2px; }
+  .kp-item.current { background: var(--accent-soft); color: var(--accent-ink); }
+  .kp-item.current .num, .kp-item.current .state { color: var(--accent); font-weight: 650; }
+  .kp-item.done .name { color: var(--muted); }
+  .kp-item.done .state::before { content: "✓"; color: var(--green); font-weight: 700; margin-right: 3px; }
+  .kp-item.done .state { font-size: 0; }
+
+  .rail-rule { border: 0; border-top: 1px solid var(--line); margin: 18px 0; }
+  .mastery-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 6px; }
+  .mastery-head .kp { font-size: 12.5px; color: var(--ink-2); font-weight: 600; }
+  .mastery-head .val { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  .bar {
+    position: relative;
+    height: 5px;
+    background: #e9e3d6;
+    border-radius: 3px;
+    overflow: visible;
+  }
+  .bar > i { position: absolute; inset: 0 auto 0 0; background: var(--accent); border-radius: 3px; transition: width .5s ease; }
+  .bar > em {
+    position: absolute;
+    top: -3px;
+    bottom: -3px;
+    width: 1.5px;
+    background: var(--ink-2);
+    opacity: .55;
+  }
+  .bar-caption { margin-top: 7px; font-size: 11.5px; color: var(--muted); }
+
+  .formula-card {
+    margin-top: 20px;
+    padding: 14px 14px 12px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    border-radius: 10px;
+  }
+  .formula-card .rail-label { margin-bottom: 8px; }
+  .formula {
+    font-family: var(--serif);
+    font-size: 15px;
+    font-style: italic;
+    line-height: 1.9;
+    color: var(--ink);
+  }
+  .formula span { font-style: normal; color: var(--muted); font-family: var(--sans); font-size: 12px; margin-left: 6px; }
+
+  /* ---------- workspace ---------- */
+  .workspace {
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .mobile-progress { display: none; }
+  .rail-close { display: none; }
+  .rail-backdrop { display: none; }
+  .timeline {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 30px 32px 34px;
+  }
+  .timeline-inner { max-width: 760px; margin: 0 auto; }
+  .timeline-divider {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    color: var(--muted);
+    font-size: 11.5px;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    margin: 4px 0 22px;
+  }
+  .timeline-divider::before, .timeline-divider::after { content: ""; height: 1px; background: var(--line); flex: 1; }
+
+  .entry { margin-bottom: 30px; }
+  .entry-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11.5px;
+    letter-spacing: .07em;
+    text-transform: uppercase;
+    color: var(--muted);
+    font-weight: 650;
+    margin-bottom: 8px;
+  }
+  .entry-meta .sep { opacity: .45; }
+  .entry-title {
+    font-family: var(--serif);
+    font-size: 21px;
+    line-height: 1.3;
+    margin: 0 0 8px;
+    font-weight: 650;
+    letter-spacing: -.01em;
+  }
+  .prose { font-size: 15.5px; line-height: 1.9; color: var(--ink); white-space: pre-wrap; margin: 0; text-wrap: pretty; }
+  .equation-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 12px;
+    font-family: var(--serif);
+    font-style: italic;
+    font-size: 17px;
+    padding: 7px 14px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+  }
+  .equation-row .k { font-family: var(--sans); font-style: normal; font-size: 11px; color: var(--muted); letter-spacing: .06em; text-transform: uppercase; }
+
+  .figure {
+    margin: 16px 0 0;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 14px 16px 12px;
+    display: grid;
+    grid-template-columns: 200px minmax(0, 1fr);
+    gap: 16px;
+    align-items: center;
+  }
+  .figure img { width: 100%; height: auto; display: block; background: #fff; border: 1px solid #eee8dc; border-radius: 8px; }
+  .figure figcaption { font-size: 12.5px; color: var(--muted); line-height: 1.55; }
+  .figure figcaption b { display: block; color: var(--ink-2); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; margin-bottom: 4px; }
+
+  .cursor {
+    display: inline-block;
+    width: 2px;
+    height: 1.1em;
+    background: var(--accent);
+    vertical-align: -0.18em;
+    margin-left: 2px;
+    animation: blink 1s steps(1) infinite;
+  }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  /* followup */
+  .qa-question {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 10px 14px;
+    margin-bottom: 12px;
+    font-size: 14.5px;
+  }
+  .qa-question .who { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 650; display: block; margin-bottom: 2px; }
+  .qa-answer .who { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); font-weight: 650; display: block; margin-bottom: 4px; }
+
+  /* history cards */
+  .hist {
+    border: 1px solid var(--line);
+    background: var(--surface);
+    border-radius: 10px;
+    padding: 12px 14px;
+  }
+  .hist-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; flex-wrap: wrap; }
+  .hist-head .label { font-size: 11px; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); font-weight: 650; }
+  .hist-stem { font-family: var(--serif); font-size: 15px; line-height: 1.5; margin: 0 0 8px; }
+  .hist-sub { font-size: 13px; color: var(--ink-2); }
+  .hist-values { display: flex; gap: 14px; flex-wrap: wrap; margin: 6px 0; font-size: 13px; }
+  .hist-values span b { font-family: var(--mono); font-weight: 600; }
+  .steps { margin: 8px 0 0; padding-left: 20px; font-size: 13.5px; line-height: 1.7; color: var(--ink-2); }
+  .solution-box { margin-top: 8px; padding: 9px 12px; background: var(--surface-2); border-radius: 8px; font-size: 13.5px; }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    font-weight: 650;
+    padding: 2px 8px;
+    border-radius: 999px;
+    letter-spacing: .02em;
+    white-space: nowrap;
+  }
+  .badge.ok { background: var(--green-soft); color: var(--green); }
+  .badge.bad { background: var(--red-soft); color: var(--red); }
+  .badge.warn { background: var(--amber-soft); color: var(--amber); }
+  .badge.neutral { background: #eceae4; color: var(--ink-2); }
+  .badge.blue { background: var(--accent-soft); color: var(--accent-ink); }
+
+  /* ---------- fixed interaction dock ---------- */
+  .dock-wrap {
+    flex: 0 0 auto;
+    max-height: 62vh;
+    overflow-y: auto;
+    border-top: 1px solid var(--line-strong);
+    background: rgba(251, 249, 244, .96);
+    box-shadow: 0 -10px 30px rgba(30, 38, 51, .05);
+  }
+  .dock { max-width: 760px; margin: 0 auto; padding: 16px 32px 20px; }
+  .dock-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+  .dock-meta .kicker { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--accent); font-weight: 700; }
+  .dock-meta .kp { font-size: 12px; color: var(--muted); }
+  .dock-meta .progress { font-family: var(--mono); font-size: 11.5px; color: var(--muted); margin-left: auto; }
+  .dock-stem { font-family: var(--serif); font-size: 18px; line-height: 1.45; margin: 0 0 12px; font-weight: 600; letter-spacing: -.005em; text-wrap: pretty; }
+
+  .field-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+  .field label { display: block; font-size: 11.5px; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
+  .input-shell {
+    display: flex;
+    align-items: center;
+    background: #fff;
+    border: 1px solid var(--line-strong);
+    border-radius: 8px;
+    padding: 0 10px;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  .input-shell:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(29, 78, 137, .12); }
+  .input-shell input {
+    border: 0;
+    outline: 0;
+    background: transparent;
+    width: 100%;
+    padding: 9px 0;
+    font-family: var(--mono);
+    font-size: 15px;
+    font-variant-numeric: tabular-nums;
+  }
+  .input-shell .unit { font-size: 12.5px; color: var(--muted); padding-left: 6px; white-space: nowrap; }
+  .textarea {
+    width: 100%;
+    min-height: 84px;
+    resize: vertical;
+    background: #fff;
+    border: 1px solid var(--line-strong);
+    border-radius: 8px;
+    padding: 9px 11px;
+    font-size: 14.5px;
+    line-height: 1.6;
+    outline: 0;
+    display: block;
+    margin-bottom: 12px;
+  }
+  .textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(29, 78, 137, .12); }
+  .textarea[disabled] { background: var(--surface-2); color: var(--muted); }
+
+  .hint-box {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    background: var(--amber-soft);
+    border: 1px solid #e8d3b4;
+    border-radius: 9px;
+    padding: 9px 12px;
+    margin-bottom: 12px;
+    font-size: 13.5px;
+    line-height: 1.6;
+    color: #5d3d12;
+  }
+  .hint-box .tag { flex: 0 0 auto; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--amber); padding-top: 1px; }
+
+  .actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .actions .spacer { flex: 1; }
+  .btn {
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+    color: var(--ink);
+    padding: 8px 14px;
+    border-radius: 8px;
+    font-size: 13.5px;
+    font-weight: 600;
+    line-height: 1.2;
+    transition: background .15s, border-color .15s, transform .05s;
+  }
+  .btn:hover:not(:disabled) { border-color: #a99f8c; background: #fff; }
+  .btn:active:not(:disabled) { transform: translateY(1px); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary:hover:not(:disabled) { background: var(--accent-ink); border-color: var(--accent-ink); }
+  .btn.secondary { background: #fff; }
+  .btn.ghost { background: transparent; border-color: transparent; color: var(--muted); font-weight: 550; padding-left: 8px; padding-right: 8px; }
+  .btn.ghost:hover:not(:disabled) { background: rgba(30, 38, 51, .05); color: var(--ink); border-color: transparent; }
+  .btn:disabled { opacity: .45; }
+
+  .ask-bar {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px dashed var(--line);
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+  }
+  .ask-bar .ask-field { flex: 1; }
+  .ask-bar textarea {
+    width: 100%;
+    min-height: 40px;
+    max-height: 120px;
+    resize: vertical;
+    border: 1px solid var(--line-strong);
+    border-radius: 8px;
+    background: #fff;
+    padding: 8px 10px;
+    font-size: 14px;
+    line-height: 1.5;
+    outline: 0;
+  }
+  .ask-bar textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(29, 78, 137, .12); }
+  .ask-hint { font-size: 11.5px; color: var(--muted); margin-top: 5px; }
+
+  .streaming-dock .dock-meta .kicker { color: var(--amber); }
+  .streaming-note { font-size: 13.5px; color: var(--muted); margin: 0 0 4px; }
+
+  .feedback-box {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    padding: 11px 13px;
+    border-radius: 10px;
+    margin-bottom: 12px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+  }
+  .feedback-box.ok { background: var(--green-soft); border-color: #bcd8c5; }
+  .feedback-box.bad { background: var(--red-soft); border-color: #e6c0b6; }
+  .feedback-box.warn { background: var(--amber-soft); border-color: #e8d3b4; }
+  .feedback-box.neutral { background: #f1efe9; border-color: var(--line); }
+  .feedback-box .fb-text { font-size: 14.5px; line-height: 1.65; }
+  .feedback-box .fb-title { font-weight: 700; font-size: 13px; margin-bottom: 2px; display: flex; gap: 6px; align-items: center; }
+  .mastery-line { font-size: 12px; color: var(--muted); margin-top: 6px; font-variant-numeric: tabular-nums; }
+
+  .expired-banner {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: var(--red-soft);
+    border: 1px solid #e6c0b6;
+    color: #7c2f1f;
+    border-radius: 9px;
+    padding: 9px 12px;
+    margin-bottom: 12px;
+    font-size: 13.5px;
+    font-weight: 600;
+  }
+  .summary-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 10px 0 14px; }
+  .summary-cell { background: var(--surface); border: 1px solid var(--line); border-radius: 9px; padding: 10px 12px; }
+  .summary-cell .k { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 650; margin-bottom: 3px; }
+  .summary-cell .v { font-size: 13.5px; }
+
+  .review-countdown { font-family: var(--mono); font-size: 12px; color: var(--amber); font-weight: 600; }
+  .review-countdown.zero { color: var(--red); }
+
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: 26px;
+    transform: translate(-50%, 20px);
+    background: #232a35;
+    color: #f3efe5;
+    padding: 9px 16px;
+    border-radius: 8px;
+    font-size: 13px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .2s, transform .2s;
+    z-index: 80;
+    max-width: 80vw;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  @media (max-width: 920px) {
+    .proto-bar { padding: 8px 12px; gap: 8px; }
+    .proto-note { display: none; }
+    .scenario-tab { padding: 4px 8px; font-size: 11px; }
+    .app-body { grid-template-columns: 1fr; }
+    .rail { display: none; }
+    .rail-close { display: inline-flex; margin-bottom: 12px; }
+    body.rail-open .rail {
+      display: block;
+      position: fixed;
+      inset: 0;
+      z-index: 75;
+      background: var(--surface);
+      padding: 18px 18px 28px;
+      overflow-y: auto;
+      border-right: 0;
+    }
+    body.rail-open .rail-backdrop {
+      display: block;
+      position: fixed;
+      inset: 0;
+      z-index: 70;
+      background: rgba(30, 38, 51, .35);
+    }
+    .mobile-progress {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex: 0 0 auto;
+      padding: 7px 12px;
+      border-bottom: 1px solid var(--line);
+      background: rgba(251, 249, 244, .92);
+      font-size: 12px;
+    }
+    .mobile-progress .mp-toggle {
+      flex: 0 0 auto;
+      border: 1px solid var(--line-strong);
+      background: var(--surface);
+      border-radius: 7px;
+      padding: 4px 9px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .mobile-progress .mp-text { min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+    .mobile-progress .mp-text b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 650; }
+    .mobile-progress .mp-text span { color: var(--muted); font-size: 11px; }
+    .timeline { padding: 18px 14px 22px; }
+    .dock { padding: 12px 14px 16px; }
+    .dock-wrap { max-height: 58vh; }
+    .field-grid { grid-template-columns: 1fr; }
+    .figure { grid-template-columns: 1fr; }
+    .course-meta .title { max-width: 46vw; }
+    .wordmark small { display: none; }
+    .app-header { height: 56px; padding: 0 14px; gap: 10px; }
+    .toast { bottom: 14px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .cursor { animation: none; }
+    .bar > i { transition: none; }
+    .btn, .input-shell, .toast { transition: none; }
+  }
+</style>
+</head>
+<body>
+  <div class="proto-bar" id="protoBar">
+    <div class="proto-title">交互原型 · 学生端</div>
+    <div class="proto-note">时间线 + 固定交互区 · 单请求 SSE · 视图模型契约见 docs/frontend-api.md</div>
+    <div class="scenario-tabs" id="scenarioTabs"></div>
+  </div>
+
+  <div class="rail-backdrop" id="railBackdrop"></div>
+  <div class="app">
+    <header class="app-header">
+      <div class="wordmark">AI Teacher <small>Leaving Cert</small></div>
+      <div class="header-divider"></div>
+      <div class="course-meta">
+        <div class="eyebrow">Physics · Chapter 23</div>
+        <div class="title">Heating Effect of an Electric Current</div>
+      </div>
+      <div class="header-spacer"></div>
+      <div class="timer" id="lessonTimer" role="timer" aria-live="polite"><span class="dot"></span>本节剩余 <b>38:12</b></div>
+    </header>
+
+    <div class="app-body">
+      <aside class="rail" id="rail"></aside>
+      <main class="workspace">
+        <div class="mobile-progress" id="mobileProgress"></div>
+        <section class="timeline" id="timeline"><div class="timeline-inner" id="timelineInner"></div></section>
+        <div class="dock-wrap"><section class="dock" id="dock"></section></div>
+      </main>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  const QUERY = new URLSearchParams(location.search);
+  const KP = [
+    { id: "kp_1", ordinal: 1, title: "Heat and electrical power", threshold: 0.75 },
+    { id: "kp_2", ordinal: 2, title: "Current, voltage, and a hot filament", threshold: 0.75 },
+    { id: "kp_3", ordinal: 3, title: "High voltage reduces cable heating", threshold: 1.0, only: true },
+    { id: "kp_4", ordinal: 4, title: "Domestic supply and circuit layout", threshold: 0.75 },
+    { id: "kp_5", ordinal: 5, title: "Earthing and electric shock", threshold: 0.75 },
+    { id: "kp_6", ordinal: 6, title: "Fuses and miniature circuit breakers", threshold: 0.75 },
+    { id: "kp_7", ordinal: 7, title: "Residual current devices", threshold: 1.0, only: true },
+    { id: "kp_8", ordinal: 8, title: "Kilowatt-hours and electricity cost", threshold: 0.75 },
+    { id: "kp_9", ordinal: 9, title: "Heating water and efficiency", threshold: 0.75 }
+  ];
+  const KP_BY_ID = Object.fromEntries(KP.map((k) => [k.id, k]));
+  const kpTitle = (id) => (KP_BY_ID[id] ? KP_BY_ID[id].title : String(id));
+
+  const STEM_PRACTICE = "A 12 V supply sends 3.0 A through a heater for 4.0 minutes. Calculate the resistance, power, and energy transfer.";
+  const STEM_EXAMPLE = "A 20 Ω heating element carries a steady current of 2.0 A for 3.0 minutes. Calculate its voltage, power, and energy transfer.";
+  const STEM_REVIEW = "Explain what is meant by resistance.";
+  const STEM_REVIEW_2 = "State Ohm's law and write the formula linking voltage, current, and resistance.";
+  const REVIEW_ANSWER_BAD = "Resistance is how much a component resists current.";
+  const REVIEW_DETAIL_BAD = "缺少关键点：电阻是导体对电流的阻碍作用。";
+  const REVIEW_FEEDBACK_BAD = "方向对了，但还差关键一点：电阻表示导体对电流的阻碍作用，用定义式 R = V / I 定量描述。";
+  const EXPLAIN_TEXT = "电流通过电阻时会把电能转化成热。先看电功率：P = VI，代入 V = IR 就得到 P = I²R。热量 W 就是功率乘以时间：W = Pt。注意时间要用秒（s），能量单位是焦耳（J）。";
+  const FOLLOWUP_Q = "为什么电阻要用 R = V / I？";
+  const FOLLOWUP_A = "欧姆定律（Ohm's law）说，在温度不变时，导体两端的电压 V 与通过它的电流 I 成正比，比例系数就是电阻 R，所以写成 V = IR，移项得到 R = V / I。";
+  const HINT_1 = "题目要求三个量：Resistance、Power、Energy。先把时间 4.0 minutes 换成秒，再想哪些公式能把电压 V、电流 I 和电阻 R 联系起来。";
+  const HINT_2 = "先用 R = V / I 求电阻；再用 P = VI 求功率；最后用 W = Pt 求能量，t 用秒。";
+  const HINT_3 = "把已知量代入公式，逐项计算并写上单位：R = V / I，P = VI，W = Pt（t 用秒）。";
+
+  const VISUAL = {
+    id: "v_1",
+    kind: "svg",
+    url: "../../assets/ch23-heating-effect-of-an-electric-current_1_svg.svg",
+    description: "Figure 23.1 · Ohmic resistor. Equal voltage steps give equal increases in current."
+  };
+  const NUMERIC_SPEC = {
+    kind: "numeric",
+    fields: [
+      { key: "R", label: "Resistance", unit: "Ω", input_mode: "decimal" },
+      { key: "P", label: "Power", unit: "W", input_mode: "decimal" },
+      { key: "W", label: "Energy", unit: "J", input_mode: "decimal" }
+    ]
+  };
+  const SHORT_SPEC = { kind: "short_text", placeholder: "写下你的答案…" };
+
+  const EXPLAIN_ENTRY = {
+    id: "tl_1",
+    at_ms: 1765960001500,
+    kind: "explain",
+    kp_id: "kp_1",
+    kp_title: "Heat and electrical power",
+    segment_id: "kp_1:s1",
+    segment_index: 1,
+    segment_total: 2,
+    title: "电功率与热量",
+    goal: "说清电功、电功率与焦耳热的关系",
+    text: EXPLAIN_TEXT,
+    visuals: [VISUAL],
+    equations: [{ text: "P = VI = I²R = V²/R", format: "plain" }]
+  };
+
+  function exampleEntry(overrides = {}) {
+    return Object.assign({
+      id: "tl_ex",
+      at_ms: 1765960010000,
+      kind: "example",
+      question_id: "iv_1",
+      stem: STEM_EXAMPLE,
+      input: JSON.parse(JSON.stringify(SHORT_SPEC)),
+      submitted: null,
+      skipped: true,
+      self_check: null,
+      solution: {
+        text: "V = 40 V，P = 80 W，W = 14.4 kJ",
+        steps: [
+          "Time: t = 3.0 × 60 = 180 s.",
+          "Voltage: V = IR = 2.0 × 20 = 40 V.",
+          "Power: P = I²R = 2.0² × 20 = 80 W.",
+          "Energy: W = Pt = 80 × 180 = 14 400 J = 14.4 kJ."
+        ]
+      }
+    }, overrides);
+  }
+
+  const PRACTICE_DONE = {
+    id: "tl_3",
+    at_ms: 1765960020000,
+    kind: "practice",
+    question_id: "iv_9",
+    stem: STEM_PRACTICE,
+    input: JSON.parse(JSON.stringify(NUMERIC_SPEC)),
+    submitted: { kind: "numeric", values: { R: "5.0", P: "36", W: "8640" } },
+    verdict: "partial",
+    detail: "需检查字段：R",
+    feedback: "功率和能量都算对了，电阻这一步再检查一下：R = V / I = 12 / 3.0 = 4.0 Ω。",
+    hint_level: 0,
+    hints: [],
+    attempt: { current: 1, max: 2 }
+  };
+
+  const FOLLOWUP_ENTRY_STATIC = {
+    id: "tl_fu_static",
+    at_ms: 1765960025000,
+    kind: "followup",
+    question: FOLLOWUP_Q,
+    answer: "",
+    stage: "practice",
+    kp_id: "kp_1"
+  };
+
+  const REVIEW_DONE = {
+    id: "tl_rev_1",
+    at_ms: 1765960028000,
+    kind: "review",
+    question_id: "iv_10",
+    stem: STEM_REVIEW,
+    input: JSON.parse(JSON.stringify(SHORT_SPEC)),
+    submitted: { kind: "short_text", text: REVIEW_ANSWER_BAD },
+    verdict: "incorrect",
+    detail: REVIEW_DETAIL_BAD,
+    feedback: REVIEW_FEEDBACK_BAD,
+    attempt: { current: 1, max: 1 }
+  };
+
+  const PRACTICE_ACTIONS = () => [
+    { id: "submit", label: "提交答案", variant: "primary" },
+    { id: "hint", label: "给点提示", variant: "secondary" },
+    { id: "question", label: "问老师", variant: "ghost" }
+  ];
+
+  function continuePrompt() {
+    return {
+      kind: "continue",
+      prompt_id: "pr_1",
+      stage: "explain",
+      kp_id: "kp_1",
+      kp_title: "Heat and electrical power",
+      label: "继续下一段",
+      actions: [
+        { id: "continue", label: "继续下一段", variant: "primary" },
+        { id: "question", label: "问老师", variant: "ghost" }
+      ]
+    };
+  }
+
+  function examplePrompt() {
+    return {
+      kind: "question",
+      prompt_id: "pr_ex_1",
+      stage: "example",
+      question_id: "iv_1",
+      kp_id: "kp_1",
+      kp_title: "Heat and electrical power",
+      stem: STEM_EXAMPLE,
+      input: JSON.parse(JSON.stringify(SHORT_SPEC)),
+      hint: null,
+      actions: [
+        { id: "submit", label: "提交自检", variant: "primary" },
+        { id: "skip", label: "看解答", variant: "secondary" },
+        { id: "question", label: "问老师", variant: "ghost" }
+      ]
+    };
+  }
+
+  function practicePrompt(opts = {}) {
+    const hints = opts.hints ? JSON.parse(JSON.stringify(opts.hints)) : [];
+    return {
+      kind: "question",
+      prompt_id: opts.prompt_id || "pr_p_1",
+      stage: "practice",
+      question_id: "iv_9",
+      kp_id: "kp_1",
+      kp_title: "Heat and electrical power",
+      stem: STEM_PRACTICE,
+      input: JSON.parse(JSON.stringify(NUMERIC_SPEC)),
+      progress: { index: 1, total: 2 },
+      hint: opts.hint || (hints.length ? hints[hints.length - 1] : null),
+      hints,
+      attempt: opts.attempt || { current: 1, max: 2 },
+      actions: [
+        { id: "submit", label: "提交答案", variant: "primary" },
+        { id: "hint", label: opts.hintLabel || (hints.length ? "再给一点提示" : "给点提示"), variant: "secondary" },
+        { id: "question", label: "问老师", variant: "ghost" }
+      ]
+    };
+  }
+
+  function reviewPrompt(opts = {}) {
+    return {
+      kind: "question",
+      prompt_id: opts.prompt_id || "pr_rv_1",
+      stage: "review",
+      question_id: opts.question_id || "iv_10",
+      kp_id: "kp_1",
+      kp_title: "Heat and electrical power",
+      stem: opts.stem || STEM_REVIEW,
+      input: JSON.parse(JSON.stringify(SHORT_SPEC)),
+      progress: opts.progress || { index: 1, total: 2 },
+      hint: null,
+      deadline: { kind: "review", at_ms: 1765960300000 },
+      actions: [
+        { id: "submit", label: "提交答案", variant: "primary" },
+        { id: "question", label: "问老师", variant: "ghost" }
+      ]
+    };
+  }
+
+  function reviewFeedbackPrompt(opts = {}) {
+    const progress = opts.progress || { index: 1, total: 2 };
+    const isLast = progress.index >= progress.total;
+    return {
+      kind: "feedback",
+      prompt_id: opts.prompt_id || "pr_rfb_1",
+      stage: "review",
+      question_id: opts.question_id || "iv_10",
+      verdict: opts.verdict || "incorrect",
+      detail: opts.detail || REVIEW_DETAIL_BAD,
+      feedback: opts.feedback || REVIEW_FEEDBACK_BAD,
+      progress,
+      actions: [
+        { id: "continue", label: opts.continueLabel || (isLast ? "继续" : "继续下一题"), variant: "primary" },
+        { id: "question", label: "问老师", variant: "ghost" }
+      ]
+    };
+  }
+
+  function feedbackPrompt(opts = {}) {
+    return {
+      kind: "feedback",
+      prompt_id: opts.prompt_id || "pr_fb_1",
+      stage: "practice",
+      question_id: opts.question_id || "iv_9",
+      verdict: opts.verdict || "partial",
+      detail: opts.detail,
+      feedback: opts.feedback || PRACTICE_DONE.feedback,
+      mastery: opts.mastery || { level: 0.3333, threshold: 0.75, evidence_n: 1 },
+      actions: opts.actions || [
+        { id: "continue", label: "继续", variant: "primary" },
+        { id: "retry", label: "再试一次", variant: "secondary" },
+        { id: "question", label: "问老师", variant: "ghost" }
+      ]
+    };
+  }
+
+  function summaryPrompt(complete = false) {
+    if (complete) {
+      return {
+        kind: "summary",
+        prompt_id: "pr_sum_done",
+        lesson_status: "ended",
+        chapter_complete: true,
+        text: "本章 9 个教学知识点已全部完成。",
+        covered_kp_ids: KP.map((k) => k.id),
+        weak_kp_ids: [],
+        next: { kind: "chapter_complete", label: "本章已完成" },
+        actions: []
+      };
+    }
+    return {
+      kind: "summary",
+      prompt_id: "pr_sum_1",
+      lesson_status: "ended",
+      chapter_complete: false,
+      text: "本节覆盖 1 个知识点：Heat and electrical power；需要复习：Heat and electrical power。",
+      covered_kp_ids: ["kp_1"],
+      weak_kp_ids: ["kp_1"],
+      next: { kind: "next_lesson", label: "开始下一节" },
+      actions: []
+    };
+  }
+
+  const HINT_1_OBJ = { level: 1, text: HINT_1 };
+
+  const SCENARIOS = {
+    explain: {
+      tab: "讲解流式",
+      lessonSec: 38 * 60 + 12,
+      kpState: { current: "kp_1", mastery: 0, evidence_n: 0 },
+      timeline: [EXPLAIN_ENTRY],
+      prompt: null,
+      streaming: { kind: "explain", entryId: "tl_1", full: EXPLAIN_TEXT },
+      askOpen: true,
+      draftAsk: "为什么热量公式里时间要用秒？"
+    },
+    cont: {
+      tab: "等待继续",
+      lessonSec: 37 * 60 + 58,
+      kpState: { current: "kp_1", mastery: 0, evidence_n: 0 },
+      timeline: [EXPLAIN_ENTRY],
+      prompt: continuePrompt()
+    },
+    example: {
+      tab: "例题",
+      lessonSec: 37 * 60 + 20,
+      kpState: { current: "kp_1", mastery: 0, evidence_n: 0 },
+      timeline: [EXPLAIN_ENTRY],
+      prompt: examplePrompt()
+    },
+    practice: {
+      tab: "多字段练习",
+      lessonSec: 36 * 60 + 40,
+      kpState: { current: "kp_1", mastery: 0, evidence_n: 0 },
+      timeline: [EXPLAIN_ENTRY, exampleEntry({ id: "tl_2", skipped: true })],
+      prompt: practicePrompt()
+    },
+    hint: {
+      tab: "提示",
+      lessonSec: 36 * 60 + 5,
+      kpState: { current: "kp_1", mastery: 0, evidence_n: 0 },
+      timeline: [EXPLAIN_ENTRY, exampleEntry({ id: "tl_2", skipped: true })],
+      values: { R: "4.0", P: "36", W: "" },
+      hints: [HINT_1_OBJ],
+      prompt: practicePrompt({ prompt_id: "pr_p_2", hint: HINT_1_OBJ, hints: [HINT_1_OBJ] })
+    },
+    feedback: {
+      tab: "判分反馈",
+      lessonSec: 35 * 60 + 30,
+      kpState: { current: "kp_1", mastery: 0.3333, evidence_n: 1 },
+      timeline: [EXPLAIN_ENTRY, exampleEntry({ id: "tl_2", skipped: true }), PRACTICE_DONE],
+      prompt: feedbackPrompt()
+    },
+    followup: {
+      tab: "追问流式",
+      lessonSec: 35 * 60 + 12,
+      kpState: { current: "kp_1", mastery: 0, evidence_n: 0 },
+      timeline: [EXPLAIN_ENTRY, exampleEntry({ id: "tl_2", skipped: true }), FOLLOWUP_ENTRY_STATIC],
+      streaming: { kind: "followup", entryId: "tl_fu_static", full: FOLLOWUP_A },
+      values: { R: "4.0", P: "36", W: "" },
+      hints: [HINT_1_OBJ],
+      prompt: practicePrompt({ prompt_id: "pr_p_3", hint: HINT_1_OBJ, hints: [HINT_1_OBJ] })
+    },
+    review: {
+      tab: "复习倒计时",
+      lessonSec: 4 * 60 + 50,
+      reviewSec: 4 * 60 + 38,
+      kpState: { current: "kp_2", mastery: 0, evidence_n: 0, done: ["kp_1"] },
+      reviewIntro: "上节回顾 · 先做 2 道诊断题，不计入掌握度",
+      timeline: [],
+      prompt: reviewPrompt()
+    },
+    review_feedback: {
+      tab: "复习反馈",
+      lessonSec: 4 * 60 + 15,
+      reviewSec: 4 * 60 + 2,
+      kpState: { current: "kp_2", mastery: 0, evidence_n: 0, done: ["kp_1"] },
+      reviewIntro: "上节回顾 · 先做 2 道诊断题，不计入掌握度",
+      timeline: [REVIEW_DONE],
+      prompt: reviewFeedbackPrompt()
+    },
+    expired: {
+      tab: "到点提示",
+      lessonSec: 33 * 60 + 5,
+      reviewSec: 0,
+      kpState: { current: "kp_1", mastery: 0, evidence_n: 0 },
+      reviewIntro: "上节回顾 · 先做 2 道诊断题，不计入掌握度",
+      timeline: [],
+      values: { text: "Resistance is the opposition of a conductor to the flow of electric current." },
+      expired: "review",
+      prompt: reviewPrompt()
+    },
+    timeout: {
+      tab: "本节超时",
+      lessonSec: 0,
+      kpState: { current: "kp_1", mastery: 0, evidence_n: 0 },
+      timeline: [EXPLAIN_ENTRY, exampleEntry({ id: "tl_2", skipped: true })],
+      values: { R: "4.0", P: "36", W: "8640" },
+      prompt: practicePrompt()
+    },
+    summary: {
+      tab: "本节总结",
+      lessonSec: 20 * 60,
+      endedReason: "completed",
+      kpState: { current: "kp_1", mastery: 0.3333, evidence_n: 1 },
+      timeline: [EXPLAIN_ENTRY, exampleEntry({ id: "tl_2", skipped: true }), PRACTICE_DONE],
+      prompt: summaryPrompt(false)
+    },
+    complete: {
+      tab: "章节完成",
+      lessonSec: 0,
+      endedReason: "completed",
+      kpState: { current: null, mastery: 1, evidence_n: 1, done: KP.map((k) => k.id) },
+      timeline: [EXPLAIN_ENTRY, exampleEntry({ id: "tl_2", skipped: true }), PRACTICE_DONE],
+      prompt: summaryPrompt(true)
+    }
+  };
+
+  const state = {
+    scenario: "explain",
+    streaming: false,
+    streamKind: null,
+    streamEntryId: null,
+    streamFull: "",
+    streamShown: "",
+    streamTimer: null,
+    askOpen: false,
+    askDraft: "",
+    values: {},
+    hints: [],
+    timeline: [],
+    prompt: null,
+    kpState: {},
+    reviewSec: 0,
+    lessonSec: 0,
+    lessonTimer: null,
+    staticExpired: null,
+    endedReason: null,
+    railOpen: false,
+    fuSeq: 0,
+    practiceAttempt: 1
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const deepClone = (v) => JSON.parse(JSON.stringify(v));
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const fmt = (sec) => {
+    sec = Math.max(0, Math.floor(sec));
+    return String(Math.floor(sec / 60)).padStart(2, "0") + ":" + String(sec % 60).padStart(2, "0");
+  };
+  function current() { return SCENARIOS[state.scenario]; }
+  function hasAction(prompt, id) {
+    return Boolean(prompt && Array.isArray(prompt.actions) && prompt.actions.some((a) => a.id === id));
+  }
+  function kpCurrentId() {
+    if (state.prompt && state.prompt.kp_id) return state.prompt.kp_id;
+    if (state.kpState && state.kpState.current) return state.kpState.current;
+    return "kp_1";
+  }
+  function stageName(stage) {
+    return stage === "practice" ? "练习" : stage === "example" ? "例题" : stage === "review" ? "复习" : stage === "feedback" ? "反馈后" : stage === "explain" ? "讲解" : "课堂";
+  }
+  function stageFollowupLabel(stage) {
+    return stage === "practice" ? "练习中" : stage === "example" ? "例题中" : stage === "review" ? "复习中" : stage === "feedback" ? "反馈后" : "讲解中";
+  }
+
+  function formattedMastery() {
+    const st = state.kpState || {};
+    return { mastery: Number(st.mastery) || 0, evidence_n: Number(st.evidence_n) || 0 };
+  }
+
+  function buildKpState() {
+    const st = state.kpState || {};
+    return KP.map((kp) => {
+      let status = "pending";
+      if (st.done && st.done.includes(kp.id)) status = "passed";
+      if (st.current === kp.id) status = "current";
+      return { ...kp, status, ordinal: kp.ordinal };
+    });
+  }
+
+  // ---- expired state is derived dynamically from remaining seconds (+ explicit static scenario) ----
+  function isReviewStage(prompt) {
+    return Boolean(prompt && prompt.stage === "review" && (prompt.kind === "question" || prompt.kind === "feedback"));
+  }
+  function expiredKind() {
+    if (!state.prompt || state.prompt.kind === "summary") return null;
+    if (state.staticExpired === "lesson") return "lesson";
+    if (state.staticExpired === "review" && isReviewStage(state.prompt)) return "review";
+    if (state.lessonSec <= 0) return "lesson";
+    if (isReviewStage(state.prompt) && state.reviewSec <= 0) return "review";
+    return null;
+  }
+
+  // ---- submit enabled only when at least one answer field is non-empty (P6) ----
+  function allAnswerFieldsEmpty(prompt) {
+    if (!prompt || prompt.kind !== "question" || !prompt.input) return true;
+    if (prompt.input.kind === "short_text") return !String(state.values.text || "").trim();
+    if (prompt.input.kind === "numeric") {
+      const fields = prompt.input.fields || [];
+      if (!fields.length) return true;
+      return fields.every((f) => !String(state.values[f.key] || "").trim());
+    }
+    return true;
+  }
+  function submitShouldDisable(prompt) {
+    if (!prompt || prompt.kind !== "question") return true;
+    const unsupported = !["numeric", "short_text"].includes(prompt.input && prompt.input.kind);
+    return unsupported || allAnswerFieldsEmpty(prompt) || Boolean(expiredKind());
+  }
+  function refreshSubmitDisabled() {
+    const dock = $("dock");
+    if (!dock) return;
+    const btn = dock.querySelector('[data-action="submit"]');
+    if (!btn) return;
+    btn.disabled = state.streaming || submitShouldDisable(state.prompt);
+  }
+
+  function renderTabs() {
+    const el = $("scenarioTabs");
+    el.innerHTML = Object.entries(SCENARIOS).map(([key, sc]) =>
+      `<button type="button" class="scenario-tab ${key === state.scenario ? "active" : ""}" data-scenario="${key}">${esc(sc.tab)}</button>`
+    ).join("");
+    el.querySelectorAll("[data-scenario]").forEach((b) => {
+      b.onclick = () => setScenario(b.dataset.scenario);
+    });
+  }
+
+  function renderRail() {
+    const kps = buildKpState();
+    const cur = kps.find((k) => k.id === kpCurrentId()) || kps.find((k) => k.status === "current") || kps[0];
+    const { mastery, evidence_n } = formattedMastery();
+    const pct = Math.min(100, Math.round((mastery / Math.max(cur.threshold, 0.01)) * 100));
+    $("rail").innerHTML = `
+      <button type="button" class="btn ghost rail-close" data-rail-close aria-label="关闭进度面板">关闭进度</button>
+      <h2 class="rail-label">本章进度 · 9 个教学知识点</h2>
+      <ul class="kp-list">
+        ${kps.map((kp) => `
+          <li class="kp-item ${kp.status === "current" ? "current" : ""} ${kp.status === "passed" ? "done" : ""}">
+            <span class="num">${String(kp.ordinal).padStart(2, "0")}</span>
+            <span class="name">${esc(kp.title)}</span>
+            <span class="state">${kp.status === "current" ? "学习中" : kp.status === "passed" ? "已通过" : kp.status === "abandoned" ? "已放弃" : ""}</span>
+          </li>`).join("")}
+      </ul>
+      <hr class="rail-rule" />
+      <h2 class="rail-label">当前知识点掌握度</h2>
+      <div class="mastery-head">
+        <span class="kp">${esc(cur.title)}</span>
+        <span class="val">${mastery.toFixed(2)} / ${cur.threshold.toFixed(2)}</span>
+      </div>
+      <div class="bar">
+        <i style="width:${Math.max(2, Math.min(100, (mastery / cur.threshold) * 100))}%"></i>
+        <em style="left:calc(${Math.min(96, (cur.threshold / Math.max(cur.threshold * 1.25, 1)) * 100)}% - 1px)"></em>
+      </div>
+      <div class="bar-caption">${evidence_n > 0 ? `已计入 ${evidence_n} 次首次作答 · 竖线为通过阈值` : "尚未有作答证据 · 竖线为通过阈值"}</div>
+      <div class="formula-card">
+        <h2 class="rail-label">本节公式卡</h2>
+        <div class="formula">
+          P = VI = I²R = V²/R<br />
+          W = Pt <span>t 用秒 (s)</span><br />
+          E = mcΔT <span>水的比热容 c = 4180</span>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderMobileProgress() {
+    const kps = buildKpState();
+    const cur = kps.find((k) => k.id === kpCurrentId()) || kps.find((k) => k.status === "current") || null;
+    const { mastery } = formattedMastery();
+    const done = kps.filter((k) => k.status === "passed").length;
+    const label = cur ? `KP ${cur.ordinal} · ${cur.title}` : "本章已完成";
+    $("mobileProgress").innerHTML = `
+      <button type="button" class="mp-toggle" data-rail-toggle aria-expanded="${state.railOpen ? "true" : "false"}" aria-controls="rail">进度</button>
+      <div class="mp-text">
+        <b>${esc(label)}</b>
+        <span>已通过 ${done}/${kps.length} · 掌握度 ${mastery.toFixed(2)}</span>
+      </div>`;
+  }
+
+  function renderHeaderTimer() {
+    const el = $("lessonTimer");
+    const endedCompleted = Boolean(state.prompt && state.prompt.kind === "summary" && state.endedReason === "completed");
+    const expired = state.lessonSec <= 0 && !endedCompleted;
+    const warn = !endedCompleted && state.lessonSec > 0 && state.lessonSec <= 300;
+    el.className = "timer" + (warn || expired ? " warn" : "");
+    if (endedCompleted) {
+      el.innerHTML = `<span class="dot"></span>本节已结束`;
+    } else if (expired) {
+      el.innerHTML = `<span class="dot"></span>本节时间已到`;
+    } else {
+      el.innerHTML = `<span class="dot"></span>本节剩余 <b>${fmt(state.lessonSec)}</b>`;
+    }
+  }
+
+  function verdictMeta(v) {
+    switch (v) {
+      case "correct": return { label: "答对了", badge: "ok", box: "ok" };
+      case "incorrect": return { label: "还不对", badge: "bad", box: "bad" };
+      case "partial": return { label: "部分正确 · 按未通过计", badge: "warn", box: "warn" };
+      case "needs_judge": return { label: "暂时无法自动判定 · 已记录、不计分", badge: "neutral", box: "neutral" };
+      case "error": return { label: "判分服务暂时不可用 · 已记录、不计分", badge: "neutral", box: "neutral" };
+      case "not_graded": return { label: "未判分", badge: "neutral", box: "neutral" };
+      default: return { label: String(v || "未判分"), badge: "neutral", box: "neutral" };
+    }
+  }
+
+  function renderSubmission(input, submitted) {
+    if (!submitted) return "";
+    if (submitted.kind === "numeric") {
+      const fields = (input && input.kind === "numeric" && input.fields) ? input.fields : Object.keys(submitted.values || {}).map((k) => ({ key: k, label: k }));
+      return `<div class="hist-values">${fields.map((f) => {
+        const v = (submitted.values || {})[f.key];
+        return `<span>${esc(f.key)} = <b>${esc(v == null || v === "" ? "—" : v)} ${esc(f.unit || "")}</b></span>`;
+      }).join("")}</div>`;
+    }
+    if (submitted.kind === "short_text") return `<div class="hist-sub"><b>作答：</b>${esc(submitted.text || "（空）")}</div>`;
+    if (submitted.kind === "symbolic") return `<div class="hist-sub"><b>作答：</b>${esc(submitted.expression || "")}</div>`;
+    return `<div class="hist-sub">${esc(JSON.stringify(submitted))}</div>`;
+  }
+
+  function isNearBottom(tl) {
+    return Boolean(tl) && (tl.scrollHeight - tl.scrollTop - tl.clientHeight) < 120;
+  }
+
+  function renderTimeline() {
+    const sc = current();
+    const inner = $("timelineInner");
+    const parts = [];
+    const streamingExplainId = state.streaming && state.streamKind === "explain" ? state.streamEntryId : null;
+    const streamingFollowupId = state.streaming && state.streamKind === "followup" ? state.streamEntryId : null;
+    if (sc.reviewIntro) {
+      // Render-only helper; not a contract TimelineEntry kind.
+      parts.push(`
+        <article class="entry entry-review-intro">
+          <div class="hist">
+            <div class="hist-head"><span class="label">Review</span><span class="badge blue">诊断题 · 不计掌握度</span></div>
+            <div class="hist-sub">${esc(sc.reviewIntro)}</div>
+          </div>
+        </article>`);
+    }
+    parts.push(`<div class="timeline-divider">${state.streaming ? "正在上课" : "本节课 · 课堂时间线"}</div>`);
+    const entries = state.timeline || [];
+    if (!entries.length) {
+      parts.push(`<p class="prose" style="color:var(--muted)">打开本节课后，老师的讲解会出现在这里。</p>`);
+    }
+    for (const entry of entries) {
+      if (!entry || !entry.kind) continue;
+      if (entry.kind === "explain") {
+        const streaming = streamingExplainId === entry.id;
+        const text = streaming ? state.streamShown : entry.text;
+        const cursor = streaming ? `<span class="cursor"></span>` : "";
+        const visuals = (!streaming && Array.isArray(entry.visuals)) ? entry.visuals : [];
+        const equations = Array.isArray(entry.equations) ? entry.equations : [];
+        parts.push(`
+          <article class="entry entry-explain" data-entry="${esc(entry.id)}">
+            <div class="entry-meta"><span>讲解</span><span class="sep">·</span><span>第 ${esc(entry.segment_index)}/${esc(entry.segment_total)} 段${entry.title ? " · " + esc(entry.title) : ""}</span><span class="sep">·</span><span>${esc(entry.kp_title || kpTitle(entry.kp_id))}</span></div>
+            <h3 class="entry-title">${esc(entry.title || "讲解")}</h3>
+            <p class="prose">${esc(text)}${cursor}</p>
+            ${equations.map((eq) => `<div class="equation-row"><span class="k">公式</span>${esc(eq.text)}</div>`).join("")}
+            ${visuals.map((v) => v.kind === "svg" ? `
+              <figure class="figure">
+                <img src="${esc(v.url)}" alt="${esc(v.description || v.id)}" />
+                <figcaption><b>图示 · ${esc(v.id)}</b>${esc(v.description || "")}</figcaption>
+              </figure>` : `<div class="hist-sub">图示（${esc(v.kind)}）：${esc(v.description || v.url)}</div>`).join("")}
+          </article>`);
+      } else if (entry.kind === "followup") {
+        const streaming = streamingFollowupId === entry.id;
+        const answer = streaming ? state.streamShown : entry.answer;
+        const cursor = streaming ? `<span class="cursor"></span>` : "";
+        parts.push(`
+          <article class="entry entry-followup" data-entry="${esc(entry.id)}">
+            <div class="entry-meta"><span>追问</span><span class="sep">·</span><span>${esc(stageFollowupLabel(entry.stage))}</span></div>
+            <div class="qa-question"><span class="who">你问</span>${esc(entry.question)}</div>
+            <div class="qa-answer"><span class="who">老师回答</span><p class="prose">${esc(answer)}${cursor}</p></div>
+          </article>`);
+      } else if (entry.kind === "example") {
+        const vm = entry.self_check ? verdictMeta(entry.self_check.verdict) : null;
+        parts.push(`
+          <article class="entry entry-example">
+            <div class="entry-meta"><span>例题</span><span class="sep">·</span><span>${entry.skipped ? "已看解答" : "已提交自检"}</span></div>
+            <div class="hist">
+              <div class="hist-head">
+                <span class="label">Worked example</span>
+                <span class="badge neutral">不计入掌握度</span>
+                ${vm ? `<span class="badge ${vm.badge}">${esc(vm.label)}</span>` : `<span class="badge neutral">${entry.skipped ? "已跳过自检" : "未自检"}</span>`}
+              </div>
+              <p class="hist-stem">${esc(entry.stem)}</p>
+              ${!entry.skipped && entry.submitted ? `<div class="hist-sub"><b>你的作答：</b>${renderSubmission(entry.input, entry.submitted)}</div>` : ""}
+              ${entry.self_check ? `<div class="hist-sub" style="margin-top:6px"><span class="badge ${vm.badge}">${esc(vm.label)}</span> ${esc(entry.self_check.detail || "")}</div>` : ""}
+              ${entry.skipped ? `<div class="hist-sub" style="margin-top:6px;color:var(--muted)">已跳过自检，直接查看解答。</div>` : ""}
+              <div class="solution-box"><b>解答：</b>${esc(entry.solution.text)}</div>
+              <ol class="steps">${entry.solution.steps.map((s) => `<li>${esc(s)}</li>`).join("")}</ol>
+            </div>
+          </article>`);
+      } else if (entry.kind === "practice" || entry.kind === "review") {
+        const vm = verdictMeta(entry.verdict);
+        const attemptBadge = entry.attempt ? `<span class="badge neutral">第 ${esc(entry.attempt.current)}/${esc(entry.attempt.max)} 次作答</span>` : "";
+        parts.push(`
+          <article class="entry entry-${esc(entry.kind)}">
+            <div class="entry-meta"><span>${entry.kind === "practice" ? "练习" : "复习"}</span><span class="sep">·</span><span>已提交</span></div>
+            <div class="hist">
+              <div class="hist-head"><span class="label">${entry.kind === "practice" ? "Practice" : "Review"}</span><span class="badge ${vm.badge}">${esc(vm.label)}</span>${attemptBadge}${entry.kind === "practice" && entry.hint_level > 0 ? `<span class="badge neutral">用过 ${esc(entry.hint_level)} 级提示</span>` : ""}</div>
+              <p class="hist-stem">${esc(entry.stem)}</p>
+              ${renderSubmission(entry.input, entry.submitted)}
+              ${entry.detail ? `<div class="ask-hint"><b>细节：</b>${esc(entry.detail)}</div>` : ""}
+              <div class="hist-sub">${esc(entry.feedback)}</div>
+            </div>
+          </article>`);
+      } else if (entry.kind === "summary") {
+        parts.push(`
+          <article class="entry entry-summary">
+            <div class="entry-meta"><span>总结</span></div>
+            <div class="hist"><div class="hist-sub">${esc(entry.text)}</div></div>
+          </article>`);
+      }
+      // Unknown entry kinds are ignored (contract fallback); do not crash.
+    }
+    inner.innerHTML = parts.join("");
+  }
+
+  function actionButton(a, opts = {}) {
+    if (!a || !a.id) return "";
+    const variant = a.variant === "primary" ? "primary" : a.variant === "secondary" ? "secondary" : "ghost";
+    const attrs = [`type="button"`, `class="btn ${variant}"`, `data-action="${esc(a.id)}"`];
+    if (a.id === "question") {
+      attrs.push(`aria-expanded="${state.askOpen ? "true" : "false"}"`, `aria-controls="askPanel"`);
+    }
+    if (opts.disabled) attrs.push("disabled");
+    return `<button ${attrs.join(" ")}>${esc(a.label)}</button>`;
+  }
+
+  const KNOWN_ACTION_IDS = new Set(["submit", "question", "hint", "continue", "retry", "skip"]);
+  function renderActions(actions, opts = {}) {
+    return (actions || []).map((a) => {
+      if (!KNOWN_ACTION_IDS.has(a.id)) return "";
+      return actionButton(a, opts);
+    }).join("");
+  }
+
+  function askBarHtml(disabled, placeholder) {
+    if (!state.askOpen) return "";
+    const hint = disabled
+      ? "老师正在讲解/回答中，本段结束后可以发送；草稿会保留。"
+      : "提问不会提交答案，也不会影响判分；作答前的回答不会透露最终答案。";
+    return `
+      <div class="ask-bar" id="askPanel">
+        <div class="ask-field">
+          <textarea data-ask aria-label="向老师提问" placeholder="${esc(placeholder || "向老师提问，例如：为什么这里要除以时间？")}">${esc(state.askDraft)}</textarea>
+          <div class="ask-hint">${esc(hint)}</div>
+        </div>
+        <button type="button" class="btn primary" data-ask-send ${(!state.askDraft.trim() || disabled) ? "disabled" : ""}>${disabled ? "讲解中…" : "发送"}</button>
+        <button type="button" class="btn ghost" data-ask-close>收起</button>
+      </div>`;
+  }
+
+  function inputHtml(p) {
+    const disabled = Boolean(expiredKind());
+    if (!p || !p.input) return "";
+    if (p.input.kind === "short_text") {
+      return `<textarea class="textarea" data-value="text" aria-label="你的答案" placeholder="${esc(p.input.placeholder || "写下你的答案…")}" ${disabled ? "disabled" : ""}>${esc(state.values.text || "")}</textarea>`;
+    }
+    if (p.input.kind === "numeric") {
+      return `<div class="field-grid">${p.input.fields.map((f) => `
+        <div class="field">
+          <label for="f_${esc(f.key)}">${esc(f.label)}</label>
+          <div class="input-shell">
+            <input id="f_${esc(f.key)}" data-value="${esc(f.key)}" inputmode="${f.input_mode === "integer" ? "numeric" : "decimal"}" autocomplete="off"
+              value="${esc(state.values[f.key] || "")}" placeholder="—" ${disabled ? "disabled" : ""} />
+            <span class="unit">${esc(f.unit || "")}</span>
+          </div>
+        </div>`).join("")}</div>`;
+    }
+    return `<div class="expired-banner" style="background:var(--surface-2);color:var(--ink-2);border-color:var(--line)">暂不支持此题型（${esc(p.input.kind)}）；无法提交。</div>`;
+  }
+
+  function hintHtml(prompt) {
+    const hints = (prompt && Array.isArray(prompt.hints) && prompt.hints.length) ? prompt.hints : state.hints;
+    if (!hints || !hints.length) return "";
+    const h = hints[hints.length - 1];
+    return `<div class="hint-box"><span class="tag">Hint · Lv.${esc(h.level)}</span><span>${esc(h.text)}</span></div>`;
+  }
+
+  function reviewTimerHtml() {
+    const zero = state.reviewSec <= 0;
+    return `<span class="review-countdown ${zero ? "zero" : ""}" id="reviewCountdown">复习剩余 ${fmt(state.reviewSec)}</span>`;
+  }
+
+  function renderDock() {
+    const dock = $("dock");
+    const prompt = state.prompt;
+    const streaming = state.streaming;
+    const expired = expiredKind();
+    const kpNow = KP_BY_ID[kpCurrentId()] || KP[0];
+    const kpLabel = "KP " + kpNow.ordinal + " · " + kpNow.title;
+
+    // ---- explain streaming: submit disabled, ask draft can be typed ----
+    if (streaming && state.streamKind === "explain") {
+      const actions = continuePrompt().actions;
+      dock.innerHTML = `
+        <div class="streaming-dock">
+          <div class="dock-meta">
+            <span class="kicker">正在讲解</span>
+            <span class="kp">${esc(kpLabel)} · 第 1/2 段</span>
+            <span class="progress">可先写下问题</span>
+          </div>
+          <p class="streaming-note">老师正在讲解这一段。你可以先打字，流式结束后发送按钮会恢复；现在不能提交。</p>
+          <div class="actions">${renderActions(actions, { disabled: true })}</div>
+          ${askBarHtml(true, "先写下你的问题…")}
+        </div>`;
+      bindDockEvents();
+      return;
+    }
+
+    // ---- followup streaming: answer inputs remain editable per contract, actions disabled ----
+    if (streaming && state.streamKind === "followup") {
+      if (prompt && prompt.kind === "question") {
+        const stageLabel = stageName(prompt.stage);
+        const reviewTimer = isReviewStage(prompt) ? `<span class="progress" style="margin-left:8px">${reviewTimerHtml()}</span>` : "";
+        dock.innerHTML = `
+          <div class="streaming-dock">
+            <div class="dock-meta">
+              <span class="kicker">${esc(stageLabel)}</span>
+              <span class="kp">${esc(kpLabel)}</span>
+              <span class="progress">老师正在回答你的追问…</span>
+              ${reviewTimer}
+            </div>
+            <p class="streaming-note">老师正在回答你的追问；答案输入框仍可编辑，回答完会回到当前题目并保留已填内容。</p>
+            <h2 class="dock-stem">${esc(prompt.stem)}</h2>
+            ${hintHtml(prompt)}
+            ${inputHtml(prompt)}
+            <div class="actions">${renderActions(prompt.actions, { disabled: true })}</div>
+            ${state.askOpen ? askBarHtml(true, "老师正在回答，请稍候…") : ""}
+          </div>`;
+      } else {
+        let body = "";
+        if (prompt && prompt.kind === "feedback") {
+          const vm = verdictMeta(prompt.verdict);
+          body = `<div class="feedback-box ${vm.box}"><div><div class="fb-title">${esc(vm.label)}</div>${prompt.detail ? `<div class="ask-hint">${esc(prompt.detail)}</div>` : ""}<div class="fb-text">${esc(prompt.feedback)}</div></div></div>`;
+        } else if (prompt && prompt.kind === "continue") {
+          body = `<h2 class="dock-stem">这一段讲完了。继续下一段？</h2>`;
+        }
+        const reviewTimer = isReviewStage(prompt) ? `<span class="progress" style="margin-left:8px">${reviewTimerHtml()}</span>` : "";
+        dock.innerHTML = `
+          <div class="streaming-dock">
+            <div class="dock-meta">
+              <span class="kicker">正在回答追问</span>
+              <span class="kp">${esc(kpLabel)}</span>
+              <span class="progress">老师正在回答…</span>
+              ${reviewTimer}
+            </div>
+            <p class="streaming-note">回答完会回到当前阶段。</p>
+            ${body}
+            <div class="actions">${renderActions((prompt && prompt.actions) || [], { disabled: true })}</div>
+            ${state.askOpen ? askBarHtml(true, "老师正在回答，请稍候…") : ""}
+          </div>`;
+      }
+      bindDockEvents();
+      return;
+    }
+
+    if (!prompt) {
+      dock.innerHTML = `
+        <div class="streaming-dock">
+          <div class="dock-meta"><span class="kicker">准备中</span><span class="kp">${esc(kpLabel)}</span></div>
+          <p class="streaming-note">老师正在准备本节内容…</p>
+        </div>`;
+      bindDockEvents();
+      return;
+    }
+
+    if (prompt.kind === "continue") {
+      dock.innerHTML = `
+        <div class="dock-meta">
+          <span class="kicker">讲解结束</span>
+          <span class="kp">${esc(kpLabel)}</span>
+        </div>
+        <h2 class="dock-stem">这一段讲完了。继续下一段？</h2>
+        <div class="actions">${renderActions(prompt.actions)}</div>
+        ${state.askOpen ? askBarHtml(false) : ""}`;
+    } else if (prompt.kind === "question") {
+      const stageLabel = stageName(prompt.stage);
+      const isReview = isReviewStage(prompt);
+      const reviewTimer = isReview ? `<span class="progress" style="margin-left:8px">${reviewTimerHtml()}</span>` : "";
+      const progressText = prompt.progress ? `第 ${prompt.progress.index} / ${prompt.progress.total} 题` : "";
+      const inputUnsupported = !["numeric", "short_text"].includes(prompt.input && prompt.input.kind);
+      if (expired) {
+        const bannerText = expired === "review" ? "复习时间到（5:00）" : "本节时间已到（40:00）";
+        const btnLabel = expired === "review" ? "跳过剩余复习，进入本章讲解" : "查看本节总结";
+        dock.innerHTML = `
+          <div class="dock-meta">
+            <span class="kicker">${esc(stageLabel)}</span>
+            <span class="kp">${esc(kpLabel)}</span>
+            ${progressText ? `<span class="progress">${esc(progressText)}</span>` : ""}
+            ${reviewTimer}
+          </div>
+          <div class="expired-banner" role="alert">
+            <span>${esc(bannerText)}</span>
+            <span style="font-weight:400;color:#8a4a3a">不会自动提交；点击右侧按钮结算当前状态。</span>
+          </div>
+          <h2 class="dock-stem">${esc(prompt.stem)}</h2>
+          ${hintHtml(prompt)}
+          ${inputHtml(prompt)}
+          <div class="actions">
+            <span class="spacer"></span>
+            <button type="button" class="btn primary" data-action="continue">${esc(btnLabel)}</button>
+          </div>`;
+      } else {
+        const actionsHtml = (prompt.actions || []).map((a) => {
+          if (!KNOWN_ACTION_IDS.has(a.id)) return "";
+          return actionButton(a, { disabled: a.id === "submit" && (inputUnsupported || allAnswerFieldsEmpty(prompt)) });
+        }).join("");
+        dock.innerHTML = `
+          <div class="dock-meta">
+            <span class="kicker">${esc(stageLabel)}</span>
+            <span class="kp">${esc(kpLabel)}</span>
+            ${progressText ? `<span class="progress">${esc(progressText)}</span>` : ""}
+            ${reviewTimer}
+          </div>
+          <h2 class="dock-stem">${esc(prompt.stem)}</h2>
+          ${inputUnsupported ? `<div class="ask-hint" style="margin-bottom:8px">暂不支持此题型，提交按钮已禁用。</div>` : ""}
+          ${hintHtml(prompt)}
+          ${inputHtml(prompt)}
+          <div class="actions">${actionsHtml}</div>
+          ${state.askOpen && hasAction(prompt, "question") ? askBarHtml(false) : ""}`;
+      }
+    } else if (prompt.kind === "feedback") {
+      const vm = verdictMeta(prompt.verdict);
+      const isReview = prompt.stage === "review";
+      const reviewTimer = isReview ? `<span class="progress" style="margin-left:8px">${reviewTimerHtml()}</span>` : "";
+      const progressText = prompt.progress ? `第 ${prompt.progress.index} / ${prompt.progress.total} 题` : (isReview ? "" : "第 1 / 2 题");
+      const mastery = prompt.mastery
+        ? `<div class="mastery-line">掌握度 ${prompt.mastery.level.toFixed(2)} / 阈值 ${prompt.mastery.threshold.toFixed(2)} · 已计入 ${prompt.mastery.evidence_n} 次首次作答 · 继续后按当前策略进入下一题或重讲</div>`
+        : "";
+      const retryNote = (prompt.verdict === "needs_judge" || prompt.verdict === "error") && hasAction(prompt, "retry")
+        ? `<div class="ask-hint">重试会重新判分，不计入掌握度（${prompt.verdict === "needs_judge" ? "无法自动判定" : "判分服务异常"}）。</div>`
+        : "";
+      const expiredLabel = expired === "review" ? "跳过剩余复习，进入本章讲解" : "查看本节总结";
+      const actionsHtml = expired
+        ? `<span class="spacer"></span><button type="button" class="btn primary" data-action="continue">${esc(expiredLabel)}</button>`
+        : renderActions(prompt.actions);
+      const expiredBanner = expired === "review"
+        ? "复习时间到（5:00）"
+        : "本节时间已到（40:00）";
+      dock.innerHTML = `
+        <div class="dock-meta">
+          <span class="kicker">${isReview ? "复习反馈" : "判分反馈"}</span>
+          <span class="kp">${esc(kpLabel)}</span>
+          ${progressText ? `<span class="progress">${esc(progressText)}</span>` : ""}
+          ${reviewTimer}
+        </div>
+        ${expired ? `<div class="expired-banner" role="alert"><span>${esc(expiredBanner)}</span><span style="font-weight:400;color:#8a4a3a">不会自动提交；点击右侧按钮结算当前状态。</span></div>` : ""}
+        <div class="feedback-box ${vm.box}">
+          <div>
+            <div class="fb-title">${esc(vm.label)}</div>
+            ${prompt.detail ? `<div class="ask-hint">${esc(prompt.detail)}</div>` : ""}
+            <div class="fb-text">${esc(prompt.feedback)}</div>
+            ${retryNote}
+            ${mastery}
+          </div>
+        </div>
+        <div class="actions">${actionsHtml}</div>
+        ${!expired && state.askOpen && hasAction(prompt, "question") ? askBarHtml(false) : ""}`;
+    } else if (prompt.kind === "summary") {
+      const covered = (prompt.covered_kp_ids || []).map(kpTitle).join("、") || "无";
+      const weak = (prompt.weak_kp_ids || []).map(kpTitle).join("、") || "无";
+      let nextHtml = "";
+      if (prompt.next && prompt.next.kind === "chapter_complete") {
+        nextHtml = `
+          <div class="actions">
+            <span class="spacer"></span>
+            <button type="button" class="btn primary" disabled>${esc(prompt.next.label)}</button>
+          </div>
+          <div class="ask-hint" style="text-align:right">本章已完成，无需再开新节。</div>`;
+      } else if (prompt.next && prompt.next.kind === "next_lesson") {
+        nextHtml = `
+          <div class="actions">
+            <span class="spacer"></span>
+            <button type="button" class="btn primary" data-action="next_lesson">${esc(prompt.next.label)}</button>
+          </div>`;
+      } else {
+        nextHtml = `<div class="ask-hint">本节已结束。</div>`;
+      }
+      dock.innerHTML = `
+        <div class="dock-meta">
+          <span class="kicker">本节总结</span>
+          <span class="kp">${esc(kpLabel)}</span>
+          <span class="progress">summary → END</span>
+        </div>
+        <h2 class="dock-stem">${esc(prompt.text)}</h2>
+        <div class="summary-grid">
+          <div class="summary-cell"><div class="k">本节覆盖</div><div class="v">${esc(covered)}</div></div>
+          <div class="summary-cell"><div class="k">需要复习</div><div class="v">${esc(weak)}</div></div>
+        </div>
+        ${nextHtml}`;
+    } else {
+      // Unknown Prompt.kind fallback: keep UI alive, do not crash.
+      dock.innerHTML = `
+        <div class="streaming-dock">
+          <div class="dock-meta"><span class="kicker">提示</span><span class="kp">${esc(kpLabel)}</span></div>
+          <p class="streaming-note">暂不支持此交互类型（${esc(prompt.kind)}）。</p>
+        </div>`;
+    }
+    bindDockEvents();
+  }
+
+  function bindDockEvents() {
+    const dock = $("dock");
+    dock.querySelectorAll("[data-value]").forEach((el) => {
+      el.addEventListener("input", () => {
+        state.values[el.dataset.value] = el.value;
+        refreshSubmitDisabled();
+      });
+    });
+    const ask = dock.querySelector("[data-ask]");
+    if (ask) {
+      ask.addEventListener("input", () => {
+        state.askDraft = ask.value;
+        const send = dock.querySelector("[data-ask-send]");
+        if (send) send.disabled = state.streaming || !state.askDraft.trim();
+      });
+    }
+    const askSend = dock.querySelector("[data-ask-send]");
+    if (askSend) askSend.addEventListener("click", sendAsk);
+    const askClose = dock.querySelector("[data-ask-close]");
+    if (askClose) askClose.addEventListener("click", () => { state.askOpen = false; renderDock(); });
+    dock.querySelectorAll("[data-action]").forEach((b) => {
+      b.addEventListener("click", () => handleAction(b.dataset.action));
+    });
+  }
+
+  function buildSubmittedInput(prompt) {
+    if (prompt && prompt.input && prompt.input.kind === "numeric") {
+      const values = {};
+      (prompt.input.fields || []).forEach((f) => { values[f.key] = String(state.values[f.key] ?? ""); });
+      return { kind: "numeric", values };
+    }
+    return { kind: "short_text", text: String(state.values.text || "") };
+  }
+
+  function enterReviewFeedback(entry, prompt) {
+    const idx = (prompt && prompt.progress && prompt.progress.index) || 1;
+    const total = (prompt && prompt.progress && prompt.progress.total) || 2;
+    state.scenario = "review_feedback";
+    state.streaming = false;
+    state.askOpen = false;
+    state.askDraft = "";
+    state.timeline = deepClone(state.timeline).concat([entry]);
+    state.prompt = reviewFeedbackPrompt({
+      prompt_id: "pr_rfb_" + entry.question_id,
+      question_id: entry.question_id,
+      verdict: entry.verdict,
+      detail: entry.detail,
+      feedback: entry.feedback,
+      progress: { index: idx, total },
+      continueLabel: idx < total ? "继续下一题" : "继续"
+    });
+    state.values = {};
+    state.hints = [];
+    renderTabs();
+    renderAll();
+    scrollTimelineToBottom();
+    showToast("已提交复习答案 · 不计入掌握度");
+  }
+
+  function continueReviewFeedback() {
+    const prompt = state.prompt;
+    if (!prompt || prompt.kind !== "feedback" || prompt.stage !== "review") return;
+    const idx = (prompt.progress && prompt.progress.index) || 1;
+    const total = (prompt.progress && prompt.progress.total) || 1;
+    if (idx < total) {
+      state.scenario = "review";
+      state.streaming = false;
+      state.askOpen = false;
+      state.askDraft = "";
+      state.prompt = reviewPrompt({
+        prompt_id: "pr_rv_" + (idx + 1),
+        question_id: "iv_" + (10 + idx),
+        stem: STEM_REVIEW_2,
+        progress: { index: idx + 1, total }
+      });
+      state.values = {};
+      state.hints = [];
+      renderTabs();
+      renderAll();
+      scrollTimelineToBottom();
+      showToast("进入下一道复习题（原型演示）");
+    } else {
+      showToast("复习结束，进入本章讲解（原型演示）");
+      setScenario("explain");
+    }
+  }
+
+  function enterPracticeFromTimeline(timeline, toastMsg) {
+    if (state.streamTimer) { clearInterval(state.streamTimer); state.streamTimer = null; }
+    state.scenario = "practice";
+    state.streaming = false;
+    state.streamKind = null;
+    state.streamEntryId = null;
+    state.streamShown = "";
+    state.askOpen = false;
+    state.askDraft = "";
+    state.timeline = deepClone(timeline);
+    state.values = {};
+    state.hints = [];
+    state.prompt = practicePrompt({ prompt_id: "pr_p_1" });
+    state.reviewSec = 0;
+    state.staticExpired = null;
+    state.endedReason = null;
+    state.railOpen = false;
+    document.body.classList.remove("rail-open");
+    renderTabs();
+    renderAll();
+    scrollTimelineToBottom();
+    if (toastMsg) showToast(toastMsg);
+  }
+
+  function handleAction(action) {
+    if (state.streaming) return;
+    const prompt = state.prompt;
+    const expired = expiredKind();
+    if (action === "question") {
+      if (!prompt || !hasAction(prompt, "question")) return;
+      state.askOpen = !state.askOpen;
+      renderDock();
+      const ask = $("dock").querySelector("[data-ask]");
+      if (ask) ask.focus();
+      return;
+    }
+    if (action === "next_lesson") {
+      if (prompt && prompt.next && prompt.next.kind === "chapter_complete") return;
+      showToast("原型演示：调用 POST /api/lessons 创建下一节课（不自动扣课时）");
+      return;
+    }
+    if (action === "continue") {
+      if (expired === "review") {
+        showToast("已跳过剩余复习，进入本章讲解（原型演示）");
+        setScenario("cont");
+        return;
+      }
+      if (expired === "lesson") {
+        showToast("已结算本节，进入总结（原型演示）");
+        setScenario("summary");
+        return;
+      }
+      if (prompt && prompt.kind === "feedback") {
+        if (prompt.stage === "review") {
+          continueReviewFeedback();
+          return;
+        }
+        showToast("继续 · decide 进入下一阶段（原型演示）");
+        setScenario("summary");
+        return;
+      }
+      if (prompt && prompt.kind === "continue") {
+        setScenario("explain");
+        return;
+      }
+      return;
+    }
+    if (action === "submit") {
+      if (!prompt || prompt.kind !== "question") return;
+      if (submitShouldDisable(prompt)) return;
+      if (prompt.stage === "practice") {
+        const submitted = buildSubmittedInput(prompt);
+        const entry = {
+          id: "tl_p_" + Date.now(),
+          at_ms: Date.now(),
+          kind: "practice",
+          question_id: prompt.question_id,
+          stem: prompt.stem,
+          input: deepClone(prompt.input),
+          submitted,
+          verdict: "partial",
+          detail: PRACTICE_DONE.detail,
+          feedback: PRACTICE_DONE.feedback,
+          hint_level: state.hints.length,
+          hints: deepClone(state.hints),
+          attempt: deepClone(prompt.attempt || { current: 1, max: 2 })
+        };
+        state.timeline = deepClone(state.timeline).concat([entry]);
+        state.practiceAttempt = (prompt.attempt && prompt.attempt.current) || 1;
+        state.prompt = feedbackPrompt({
+          prompt_id: "pr_fb_" + entry.question_id,
+          question_id: prompt.question_id,
+          verdict: "partial",
+          detail: PRACTICE_DONE.detail,
+          feedback: PRACTICE_DONE.feedback,
+          actions: state.practiceAttempt < 2
+            ? undefined
+            : [
+                { id: "continue", label: "继续", variant: "primary" },
+                { id: "question", label: "问老师", variant: "ghost" }
+              ]
+        });
+        state.scenario = "practice";
+        state.askOpen = false;
+        state.askDraft = "";
+        renderTabs();
+        renderAll();
+        scrollTimelineToBottom();
+        showToast("已提交答案，查看反馈（原型演示）");
+        return;
+      }
+      if (prompt.stage === "example") {
+        const raw = String(state.values.text || "");
+        const submitted = { kind: "short_text", text: raw };
+        const selfCheck = raw.trim()
+          ? { verdict: "correct", detail: "数值与单位都正确。", score: 1 }
+          : { verdict: "incorrect", detail: "还没有填写答案。", score: 0 };
+        const entry = exampleEntry({
+          id: "tl_ex_" + Date.now(),
+          at_ms: Date.now(),
+          submitted,
+          skipped: false,
+          self_check: selfCheck
+        });
+        const timeline = deepClone(state.timeline).concat([entry]);
+        enterPracticeFromTimeline(timeline, "自检完成，展示解答并进入练习（原型演示）");
+        return;
+      }
+      if (prompt.stage === "review") {
+        const raw = String(state.values.text || "");
+        if (!raw.trim()) return;
+        const isOhm = prompt.question_id === "iv_11" || /Ohm/i.test(prompt.stem);
+        const good = isOhm ? /V\s*=\s*I|I\s*=\s*V\s*\/\s*R|ohm/i.test(raw) : /oppos|阻碍|ratio|V\s*\/\s*I/i.test(raw);
+        const verdict = good ? "correct" : "incorrect";
+        const detail = good
+          ? (isOhm ? "公式与变量含义都正确。" : "定义与单位都正确。")
+          : (isOhm ? "缺少关键公式：Ohm's law 写作 V = IR。" : REVIEW_DETAIL_BAD);
+        const feedback = good
+          ? (isOhm ? "正确：Ohm's law 写作 V = IR（也可写成 R = V / I）。" : "正确：电阻表示导体对电流的阻碍作用，定义式 R = V / I。")
+          : (isOhm ? "再想想 Ohm's law 的公式：电压 V、电流 I 与电阻 R 满足 V = IR。" : REVIEW_FEEDBACK_BAD);
+        const entry = {
+          id: "tl_rev_" + Date.now(),
+          at_ms: Date.now(),
+          kind: "review",
+          question_id: prompt.question_id,
+          stem: prompt.stem,
+          input: deepClone(prompt.input),
+          submitted: buildSubmittedInput(prompt),
+          verdict,
+          detail,
+          feedback,
+          attempt: { current: 1, max: 1 }
+        };
+        enterReviewFeedback(entry, prompt);
+        return;
+      }
+      return;
+    }
+    if (action === "hint") {
+      if (!prompt || !hasAction(prompt, "hint")) return;
+      const level = state.hints.length + 1;
+      const text = level === 1 ? HINT_1 : level === 2 ? HINT_2 : HINT_3;
+      state.hints.push({ level, text });
+      prompt.hint = { level, text };
+      prompt.hints = deepClone(state.hints);
+      prompt.actions = (prompt.actions || []).map((a) => a.id === "hint" ? { ...a, label: "再给一点提示" } : a);
+      renderDock();
+      showToast("已获得提示 · 不消耗作答次数");
+      return;
+    }
+    if (action === "skip") {
+      if (!prompt || prompt.kind !== "question" || prompt.stage !== "example") return;
+      const entry = exampleEntry({
+        id: "tl_ex_" + Date.now(),
+        at_ms: Date.now(),
+        submitted: null,
+        skipped: true,
+        self_check: null
+      });
+      const timeline = deepClone(state.timeline).concat([entry]);
+      enterPracticeFromTimeline(timeline, "已看例题解答，进入练习（原型演示）");
+      return;
+    }
+    if (action === "retry") {
+      if (!prompt || prompt.kind !== "feedback" || prompt.stage !== "practice" || !hasAction(prompt, "retry")) return;
+      if (state.practiceAttempt >= 2) {
+        showToast("已达到最大作答次数 2/2");
+        return;
+      }
+      // P5: retry keeps question_id, PRESERVES entered input values, CLEARS hints (hint_level=0 / hint_text=None).
+      const nextAttempt = Math.min((state.practiceAttempt || 1) + 1, 2);
+      state.practiceAttempt = nextAttempt;
+      state.scenario = "practice";
+      state.streaming = false;
+      state.askOpen = false;
+      state.askDraft = "";
+      state.prompt = practicePrompt({ prompt_id: "pr_p_retry", attempt: { current: nextAttempt, max: 2 } });
+      state.hints = [];
+      state.reviewSec = 0;
+      state.staticExpired = null;
+      renderTabs();
+      renderAll();
+      scrollTimelineToBottom();
+      showToast("再试一次 · 保留已填答案，提示已清空（作答次数 " + nextAttempt + "/2）");
+      return;
+    }
+  }
+
+  function finishStreamEntry() {
+    const kind = state.streamKind;
+    const entryId = state.streamEntryId;
+    const full = state.streamFull;
+    const entry = state.timeline.find((e) => e.id === entryId);
+    if (entry) {
+      if (kind === "explain") entry.text = full;
+      else if (kind === "followup") entry.answer = full;
+    }
+    if (kind === "explain" && !state.prompt) {
+      state.prompt = continuePrompt();
+    }
+    state.streamShown = "";
+  }
+
+  function renderStreamFrame() {
+    const tl = $("timeline");
+    const stick = tl ? isNearBottom(tl) : true;
+    const prevTop = tl ? tl.scrollTop : 0;
+    renderTimeline();
+    if (tl) {
+      if (stick) tl.scrollTop = tl.scrollHeight;
+      else tl.scrollTop = prevTop;
+    }
+  }
+
+  function startStream(cfg) {
+    if (!cfg) return;
+    state.streaming = true;
+    state.streamKind = cfg.kind;
+    state.streamEntryId = cfg.entryId;
+    state.streamFull = cfg.full;
+    state.streamShown = "";
+    renderAll();
+    const full = state.streamFull;
+    let i = 0;
+    if (state.streamTimer) clearInterval(state.streamTimer);
+    state.streamTimer = setInterval(() => {
+      i = Math.min(full.length, i + 2);
+      state.streamShown = full.slice(0, i);
+      renderStreamFrame();
+      if (i >= full.length) {
+        clearInterval(state.streamTimer);
+        state.streamTimer = null;
+        const kind = state.streamKind;
+        state.streaming = false;
+        finishStreamEntry();
+        state.streamKind = null;
+        state.streamEntryId = null;
+        state.streamFull = "";
+        renderAll();
+        if (kind === "followup") showToast("老师已回答，回到原阶段继续作答");
+      }
+    }, 34);
+  }
+
+  function sendAsk() {
+    if (state.streaming) return;
+    const q = state.askDraft.trim();
+    if (!q) return;
+    const prompt = state.prompt;
+    if (!prompt || !hasAction(prompt, "question")) return;
+    let stage = "explain";
+    if (prompt.kind === "question") stage = prompt.stage;
+    else if (prompt.kind === "feedback") stage = "feedback";
+    const entryId = "tl_fu_" + (++state.fuSeq);
+    const entry = {
+      id: entryId,
+      at_ms: Date.now(),
+      kind: "followup",
+      question: q,
+      answer: "",
+      stage,
+      kp_id: kpCurrentId()
+    };
+    state.timeline.push(entry);
+    state.askDraft = "";
+    state.askOpen = false;
+    startStream({ kind: "followup", entryId, full: FOLLOWUP_A });
+  }
+
+  function renderAll() {
+    const tl = $("timeline");
+    const stick = tl ? isNearBottom(tl) : true;
+    const prevTop = tl ? tl.scrollTop : 0;
+    renderHeaderTimer();
+    renderMobileProgress();
+    renderRail();
+    renderTimeline();
+    renderDock();
+    if (tl) {
+      if (stick) tl.scrollTop = tl.scrollHeight;
+      else tl.scrollTop = prevTop;
+    }
+  }
+
+  function scrollTimelineToBottom() {
+    const tl = $("timeline");
+    if (tl) tl.scrollTop = tl.scrollHeight;
+  }
+
+  function setRailOpen(open) {
+    state.railOpen = Boolean(open);
+    document.body.classList.toggle("rail-open", state.railOpen);
+    renderMobileProgress();
+    if (state.railOpen) renderRail();
+  }
+
+  let toastTimer = null;
+  function showToast(msg) {
+    const t = $("toast");
+    t.textContent = msg;
+    t.classList.add("show");
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove("show"), 2200);
+  }
+
+  function startLessonTick() {
+    if (state.lessonTimer) clearInterval(state.lessonTimer);
+    state.lessonTimer = setInterval(() => {
+      const prevExp = expiredKind();
+      if (state.lessonSec > 0) state.lessonSec -= 1;
+      if (state.reviewSec > 0) state.reviewSec -= 1;
+      const newExp = expiredKind();
+      renderHeaderTimer();
+      const rc = $("reviewCountdown");
+      if (rc) {
+        rc.textContent = "复习剩余 " + fmt(state.reviewSec);
+        rc.classList.toggle("zero", state.reviewSec <= 0);
+      }
+      if (prevExp !== newExp) {
+        renderAll();
+      }
+    }, 1000);
+  }
+
+  function setScenario(name, opts = {}) {
+    if (!SCENARIOS[name]) name = "explain";
+    if (state.streamTimer) { clearInterval(state.streamTimer); state.streamTimer = null; }
+    state.scenario = name;
+    const sc = current();
+    state.streaming = false;
+    state.streamKind = null;
+    state.streamEntryId = null;
+    state.streamFull = "";
+    state.streamShown = "";
+    state.railOpen = false;
+    document.body.classList.remove("rail-open");
+    state.askOpen = Boolean(sc.askOpen);
+    state.askDraft = sc.draftAsk || "";
+    state.values = deepClone(sc.values || {});
+    state.hints = deepClone(sc.hints || (sc.prompt && sc.prompt.hints) || []);
+    state.timeline = deepClone(sc.timeline || []);
+    state.prompt = sc.prompt ? deepClone(sc.prompt) : null;
+    state.kpState = deepClone(sc.kpState || {});
+    const qReview = QUERY.get("reviewSec");
+    const qLesson = QUERY.get("lessonSec");
+    state.reviewSec = (qReview !== null && sc.reviewSec !== undefined && name === (QUERY.get("scenario") || "explain"))
+      ? Math.max(0, Number(qReview) || 0)
+      : (sc.reviewSec != null ? sc.reviewSec : 0);
+    state.lessonSec = (qLesson !== null && name === (QUERY.get("scenario") || "explain"))
+      ? Math.max(0, Number(qLesson) || 0)
+      : (sc.lessonSec != null ? sc.lessonSec : 0);
+    state.staticExpired = sc.expired || null;
+    state.endedReason = sc.endedReason || null;
+    state.fuSeq = 0;
+    state.practiceAttempt = (sc.prompt && sc.prompt.attempt && sc.prompt.attempt.current) || (name === "feedback" ? 1 : 1);
+    renderTabs();
+    renderAll();
+    startLessonTick();
+    if (sc.streaming) {
+      if (!opts.noStream) startStream(sc.streaming);
+    }
+    if (opts.clean) document.body.classList.add("clean");
+    scrollTimelineToBottom();
+  }
+
+  document.addEventListener("click", (e) => {
+    const toggle = e.target.closest && e.target.closest("[data-rail-toggle]");
+    if (toggle) { setRailOpen(!state.railOpen); return; }
+    const close = e.target.closest && e.target.closest("[data-rail-close]");
+    if (close) { setRailOpen(false); return; }
+    if (e.target && e.target.id === "railBackdrop") { setRailOpen(false); }
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && state.railOpen) setRailOpen(false);
+  });
+
+  const initialScenario = QUERY.get("scenario") || "explain";
+  const clean = QUERY.get("clean") === "1";
+  document.body.classList.toggle("clean", clean);
+  setScenario(initialScenario, { clean });
+})();
+</script>
+</body>
+</html>

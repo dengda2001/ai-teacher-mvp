@@ -42,15 +42,16 @@ class TeachingState(MessagesState, total=False):
     review_done: bool              # 本节复习是否完成；两题问完/超时后 True
     review_timeout: bool           # 复习是否因超时跳过剩余题（explain 先做回顾）
     review_items: list[int]        # 预选的 2 个 review item_version_id
-    review_index: int              # 当前复习第几题：0 或 1
+    review_index: int              # 当前复习第几题：0 或 1（判分后指向下一题）
     review_deadline_ms: int        # 复习 5 分钟截止时间（epoch ms）
+    review_result: dict[str, Any] | None  # 最近一次复习判分结果；review_feedback 闸门/适配层用
 
     # ---------------- student_turn / 反馈 ----------------
-    last_node: str | None          # 哪个节点进入 student_turn；查表决定 question/continue 落点
+    last_node: str | None          # 哪个阶段进入 student_turn；查表决定 question/continue 落点
     pending_question: str | None   # 当前学生问题原文；student_turn → followup_agent 用
     last_verdict: dict[str, Any] | None  # {verdict, level, evidence_n}；decide 用
     last_feedback: str | None      # 最近一次给学生看的反馈文本
-    last_submission: dict[str, Any] | None  # 最近一次提交；仅 after_feedback 追问可用
+    last_submission: dict[str, Any] | None  # 最近一次提交；仅 after_feedback（grade/review_feedback）追问可用
     hint_level: int                # 当前题提示等级；0=未使用
     hint_text: str | None          # 当前题最近一级提示文本；hint_level=0 时为空；跨 interrupt 复用
 

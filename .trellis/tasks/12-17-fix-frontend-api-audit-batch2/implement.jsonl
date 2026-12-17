@@ -1,0 +1,4 @@
+{"file": "docs/frontend-api.md", "reason": "主契约文档，批2 P1–P9 定稿"}
+{"file": "docs/frontend-contract/types.ts", "reason": "TypeScript 契约类型定稿"}
+{"file": "docs/frontend-contract/fixtures", "reason": "事件流 fixture 更新与新增 review 反馈 fixture"}
+{"file": "docs/prototypes/student-interaction.html", "reason": "交互原型更新（复习反馈、retry、submit 禁用）"}

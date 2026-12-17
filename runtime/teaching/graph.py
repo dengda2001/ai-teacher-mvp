@@ -2,7 +2,8 @@
 
 图的结构：
     START → begin → prepare
-    prepare ─┬→ review_prev → review → review_grade
+    prepare ─┬→ review_prev → review → review_grade → student_turn(review_feedback)
+             │                    continue → review / review_end
              └→ explain_plan
     review_end + explain_plan → explain_kp（join）
     explain_kp → student_turn → worked_example → example_grade → example_solution

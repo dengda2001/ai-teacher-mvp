@@ -50,7 +50,10 @@ MAX_ATTEMPTS = 2
 # cycle 推进时 strategy 的固定映射；不要用 strategy+1（1+1=2 是没实现的 analogy）。
 NEXT_STRATEGY = {0: 1, 1: 4, 4: None}
 # 追问回答后直接回原交互阶段并重新 interrupt 同一题；其余入口回 student_turn 闸门。
+# review_feedback 故意不在其中：判分后追问要回到 student_turn 反馈闸门。
 FOLLOWUP_REENTER_NODES = frozenset({"review", "worked_example", "practice"})
+# 已经出过反馈的阶段：追问可以讲错因/对照错答（after_feedback）。
+AFTER_FEEDBACK_NODES = frozenset({"grade", "review_feedback"})
 from .state import TeachingState
 
 
@@ -336,19 +339,22 @@ def begin(
 
     边界（重要）：
     - 不创建 lesson_session，不扣课时；创建和扣费由 API 的 begin-lesson 事务负责。
-    - 只清理 stale active；如果没有 active，返回错误让 API 建新 session。
+    - 先取 active；只有不存在 active 时才清理 stale scheduled 课次。
+    - 过期（甚至超过 40 分钟 + grace）的 active 课次不能静默过期：仍加载，
+      交给 `route_after_begin` 的 `time_check` 路由到 `summary` 以 TIMEOUT 收尾。
     - 新 thread 时补上本节默认字段；resume 时保留已有字段，不覆盖进度。
     """
     # 1. 先取学生和章节；这两个值由 API 在启动 graph 时放进 state。
     student_id = _state_int(state, "student_id")
     chapter_id = _state_int(state, "chapter_id")
 
-    # 2. 清理过期 active（begin 只做恢复，不负责新建课次）。
-    #    这一步是幂等的：只会把 stale 的 active 标记为 expired。
-    repos.sessions.expire_stale(now_ms)
-
-    # 3. 查当前 active 课次。一个学生同章最多一个 active（schema 有 partial unique index）。
+    # 2. 先查当前 active 课次（一个学生同章最多一个 active）。
+    #    overdue active 必须保持可加载，才能由 summary 结算（写 memory/event/ENDED）。
     session = repos.sessions.get_active(student_id, chapter_id)
+    if session is None:
+        # 没有 active 时才做一次幂等清理（只处理未开始的 stale scheduled）。
+        repos.sessions.expire_stale(now_ms)
+        session = repos.sessions.get_active(student_id, chapter_id)
     if session is None:
         raise RuntimeError(
             "没有 active lesson_session：请先由 API 的 begin-lesson 创建课次并扣课时"
@@ -382,6 +388,7 @@ def begin(
         "review_items": [],
         "review_index": 0,
         "review_deadline_ms": 0,
+        "review_result": None,
         "last_node": None,
         "pending_question": None,
         "last_verdict": None,
@@ -554,6 +561,7 @@ def prepare(
         "current_item_version_id": None,
         "submission": None,
         "example_result": None,
+        "review_result": None,
         "last_node": None,
         "pending_question": None,
         "last_verdict": None,
@@ -729,6 +737,7 @@ def review(
                 "review_done": True,
                 "review_timeout": False,
                 "submission": None,
+                "review_result": None,
             },
         )
 
@@ -739,6 +748,7 @@ def review(
                 "review_done": True,
                 "review_timeout": False,
                 "submission": None,
+                "review_result": None,
             },
         )
 
@@ -756,6 +766,7 @@ def review(
                 "review_done": True,
                 "review_timeout": False,
                 "submission": None,
+                "review_result": None,
                 "current_item_version_id": None,
                 "last_feedback": "本节时间已到，进入总结。",
             },
@@ -770,6 +781,7 @@ def review(
                 "review_timeout": True,
                 "review_deadline_ms": deadline_ms,
                 "submission": None,
+                "review_result": None,
                 "current_item_version_id": None,
                 "last_feedback": "复习时间到，接下来先回顾薄弱点，再进行本章讲解。",
             },
@@ -785,6 +797,7 @@ def review(
                 "review_timeout": False,
                 "review_deadline_ms": deadline_ms,
                 "submission": None,
+                "review_result": None,
                 "last_feedback": "复习题暂时不可用，先进入本章讲解。",
             },
         )
@@ -800,11 +813,31 @@ def review(
         "deadline_ms": deadline_ms,
     }
 
+    # 显式 continue（如前端重复点击/恢复）在未到 deadline 时无害重出当前题；
+    # 自循环回到 review 重新 interrupt 同一 q_id，不推进 review_index。
+    if event is not None:
+        event_type = get_event_type(event)
+        if event_type is EventType.CONTINUE:
+            return Command(
+                goto="review",
+                update={
+                    "current_item_version_id": version_id,
+                    "submission": None,
+                    "review_result": None,
+                    "review_deadline_ms": deadline_ms,
+                },
+            )
+
     # interrupt 前先把当前题号写进 checkpoint，避免 resume 重跑时换题/丢追问上下文。
     if event is None and state.get("current_item_version_id") != version_id:
         return Command(
             goto="review",
-            update={"current_item_version_id": version_id},
+            update={
+                "current_item_version_id": version_id,
+                "submission": None,
+                "review_result": None,
+                "review_deadline_ms": deadline_ms,
+            },
         )
 
     # interrupt 会暂停；resume 时节点从头重跑，event 为 resume 值。
@@ -813,7 +846,19 @@ def review(
     if not isinstance(event, dict):
         raise ValueError("review 的 resume 值必须是 dict")
 
-    event_type = get_event_type(event) if isinstance(event, dict) else None
+    event_type = get_event_type(event)
+    if event_type is EventType.CONTINUE:
+        # resume 值本身是 continue：同样重出当前题，不进入判分/下一题。
+        return Command(
+            goto="review",
+            update={
+                "current_item_version_id": version_id,
+                "submission": None,
+                "review_result": None,
+                "review_deadline_ms": deadline_ms,
+            },
+        )
+
     if event_type is EventType.QUESTION:
         text = str(event.get("text", "")).strip()
         if not text:
@@ -835,6 +880,7 @@ def review(
             update={
                 "current_item_version_id": version_id,
                 "submission": event,
+                "review_result": None,
                 "review_deadline_ms": deadline_ms,
                 "review_timeout": False,
             },
@@ -853,9 +899,11 @@ def review_grade(
 ) -> Command:
     """判当前复习题：写 answer(source=2)，不更新 kp_progress/mastery。
 
-    反馈后推进 review_index：
-    - 还有题 → review
-    - 没有题 → review_done=True → review_end（等 plan join）
+    判分后暂停在 student_turn 的 review_feedback 闸门（学生看完反馈再 continue/
+    question，不提供 retry）：
+    - 保存 review_result（item_version_id/verdict/score/detail/feedback/index/
+      total/has_more）与 last_feedback；推进 review_index/review_done；
+    - 还有题 → 闸门 continue 后回 review；没有题 → 闸门 continue 后 review_end。
     """
     student_id = _state_int(state, "student_id")
     tenant_id = _state_int(state, "tenant_id")
@@ -870,6 +918,7 @@ def review_grade(
                 "review_done": True,
                 "review_timeout": False,
                 "submission": None,
+                "review_result": None,
             },
         )
 
@@ -958,15 +1007,27 @@ def review_grade(
     else:
         feedback = "这道复习题还需要再看一下。"
 
+    review_result = {
+        "item_version_id": version_id,
+        "verdict": verdict,
+        "score": score,
+        "detail": detail,
+        "feedback": feedback,
+        "index": index,
+        "total": len(review_items),
+        "has_more": has_more,
+    }
     update: dict[str, Any] = {
         "review_index": next_index,
         "review_done": not has_more,
         "review_timeout": False,
         "submission": None,
         "last_feedback": feedback,
+        "last_submission": submission,
+        "review_result": review_result,
+        "last_node": "review_feedback",
     }
-    goto = "review" if has_more else "review_end"
-    return Command(goto=goto, update=update)
+    return Command(goto="student_turn", update=update)
 
 
 def explain_plan(
@@ -1882,18 +1943,19 @@ def student_turn(
     ctx: RunContext,
     event: dict[str, Any] | None = None,
 ) -> Command:
-    """共享追问闸门：等学生 continue / question / retry，并路由到下一节点。
+    """共享追问/反馈闸门：等学生 continue / question / retry，并路由到下一节点。
 
     - pending_question 已存在：先交给 followup_agent，不再 interrupt。
     - question → followup_agent；回答后按 last_node 回原阶段：
         review/worked_example/practice → 原节点重新 interrupt 当前题；
-        explain_kp/grade/其它 → student_turn 闸门。
-    - retry → practice（同一题，answer_attempt+1）。
+        explain_kp/grade/review_feedback/其它 → student_turn 闸门。
+    - retry → 仅 practice 的 grade feedback 允许（review_feedback 不提供 retry）。
     - continue → 按 last_node 决定：
         review → review
         explain_kp → 下一段 / worked_example
         worked_example → worked_example
         practice → practice
+        review_feedback → 还有复习题 review；否则 review_end
         grade → decide
     """
     _ = repos
@@ -1967,6 +2029,23 @@ def student_turn(
                 },
             )
 
+        if last_node == "review_feedback":
+            review_items = state.get("review_items") or []
+            next_index = int(state.get("review_index", 0) or 0)
+            has_more = (
+                not state.get("review_done", False)
+                and next_index < len(review_items)
+            )
+            update: dict[str, Any] = {
+                "pending_question": None,
+                "review_result": None,
+                "last_submission": None,
+            }
+            if has_more:
+                return Command(goto="review", update=update)
+            update["review_done"] = True
+            return Command(goto="review_end", update=update)
+
         target = {
             "review": "review",
             "worked_example": "worked_example",
@@ -1999,11 +2078,11 @@ def followup_agent(
 ) -> Command:
     """回答学生追问；按 last_node 判断可见性；不改 verdict/mastery。
 
-    - last_node != grade：before_answer，不能讲答案/完整解法。
-    - last_node == grade：after_feedback，可以讲错因。
+    - last_node 不在 AFTER_FEEDBACK_NODES：before_answer，不能讲答案/完整解法。
+    - last_node in {grade, review_feedback}：after_feedback，可以讲错因。
     - 流式输出 followup_chunk；最终写 AIMessage 并清空 pending_question。
     - 落点：last_node 为 review/worked_example/practice 时回原节点重新 interrupt
-      同一题；其余（explain_kp/grade/None/未知）回 student_turn 闸门。
+      同一题；其余（explain_kp/grade/review_feedback/None/未知）回 student_turn 闸门。
     """
     _ = repos
 
@@ -2094,7 +2173,7 @@ def followup_agent(
                 "node": "followup_agent",
                 "last_node": last_node,
                 "visibility": "student",
-                "before_answer": last_node != "grade",
+                "before_answer": last_node not in AFTER_FEEDBACK_NODES,
             }
         },
     )
@@ -2323,10 +2402,12 @@ def finish_kp(
             "current_item_version_id": None,
             "submission": None,
             "example_result": None,
+            "review_result": None,
             "last_verdict": None,
             "last_feedback": None,
             "last_node": None,
             "pending_question": None,
+            "last_submission": None,
             "hint_level": 0,
             "hint_text": None,
             "answer_attempt": 1,
@@ -2367,6 +2448,7 @@ def next_kp(
             "current_item_version_id": None,
             "submission": None,
             "example_result": None,
+            "review_result": None,
             "explain_segments": None,
             "explain_plan_key": None,
             "explain_index": 0,
@@ -2375,6 +2457,7 @@ def next_kp(
             "last_feedback": None,
             "last_node": None,
             "pending_question": None,
+            "last_submission": None,
             "hint_level": 0,
             "hint_text": None,
             "answer_attempt": 1,

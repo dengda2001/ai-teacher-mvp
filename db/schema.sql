@@ -7,11 +7,12 @@
 --   * 内容表全局共享（不带 tenant_id）；身份/学习/交易表带 tenant_id。
 --   * 语料原始 ID 放 code TEXT UNIQUE；内部外键用 INTEGER。
 --
--- 表：16 + 1 视图
+-- 表：19 + 1 视图
 --   tenant, app_user, subject, chapter, knowledge_point,
 --   equation, lesson_block, visual, item, item_version,
 --   lesson_product, lesson_session, credit_txn,
---   kp_progress, answer, event
+--   kp_progress, answer, event, student_memory,
+--   turn_idempotency, turn_log
 --   v_chapter_progress
 
 PRAGMA foreign_keys = ON;
@@ -214,7 +215,9 @@ CREATE TABLE lesson_session (
   credits_charged INTEGER NOT NULL DEFAULT 0 CHECK (credits_charged >= 0),
   ended_reason    INTEGER CHECK (ended_reason IS NULL OR ended_reason IN (0, 1, 2, 3)), -- 0=completed,1=timeout,2=user_exit,3=error
   created_at      INTEGER NOT NULL,
-  updated_at      INTEGER NOT NULL
+  updated_at      INTEGER NOT NULL,
+  version         INTEGER NOT NULL DEFAULT 0 CHECK (version >= 0),  -- 适配层快照/乐观锁版本
+  last_seq        INTEGER NOT NULL DEFAULT 0 CHECK (last_seq >= 0)  -- 适配层 lesson 级单调事件序号
 );
 CREATE INDEX ix_lesson_session_student ON lesson_session(student_id, status);
 CREATE INDEX ix_lesson_session_tenant ON lesson_session(tenant_id, status);
@@ -332,6 +335,62 @@ CREATE TABLE student_memory (
 CREATE INDEX ix_student_memory_student ON student_memory(student_id, kind, status);
 CREATE INDEX ix_student_memory_kp ON student_memory(student_id, kp_id);
 
+-- ---------------------------------------------------------------- 适配层 Turn 持久化
+-- 由 API/BFF 适配层读写（图节点不直接写）；支撑 action_id 幂等与 timeline 重建。
+
+CREATE TABLE turn_idempotency (
+  id                INTEGER PRIMARY KEY,
+  tenant_id         INTEGER NOT NULL REFERENCES tenant(id),
+  lesson_session_id INTEGER NOT NULL REFERENCES lesson_session(id),
+  action_id         TEXT NOT NULL,                                  -- 客户端幂等键（每个逻辑提交一个）
+  turn_id           TEXT NOT NULL,                                  -- 适配层生成的 turn 标识
+  action_payload    TEXT NOT NULL,                                  -- JSON 归一化 StudentAction
+  status            INTEGER NOT NULL DEFAULT 0 CHECK (status IN (0, 1, 2)), -- 0=running,1=completed,2=failed
+  final_version     INTEGER CHECK (final_version IS NULL OR final_version >= 0),
+  result_snapshot   TEXT,                                           -- completed 回放快照 JSON（Snapshot）
+  created_at        INTEGER NOT NULL,
+  updated_at        INTEGER NOT NULL,
+  UNIQUE (lesson_session_id, action_id),
+  CHECK (status <> 1 OR (final_version IS NOT NULL AND result_snapshot IS NOT NULL))
+);
+CREATE INDEX ix_turn_idempotency_lesson_status ON turn_idempotency(lesson_session_id, status);
+CREATE INDEX ix_turn_idempotency_turn ON turn_idempotency(lesson_session_id, turn_id);
+
+CREATE TABLE turn_log (
+  id                INTEGER PRIMARY KEY,
+  tenant_id         INTEGER NOT NULL REFERENCES tenant(id),
+  lesson_session_id INTEGER NOT NULL REFERENCES lesson_session(id),
+  turn_id           TEXT NOT NULL,
+  seq               INTEGER NOT NULL CHECK (seq >= 1),              -- lesson 级单调递增
+  entry_id          TEXT,                                           -- timeline 条目 id（kind 0..5）
+  prompt_id         TEXT,                                           -- prompt 快照 id（kind 6）
+  kind              INTEGER NOT NULL CHECK (kind IN (0, 1, 2, 3, 4, 5, 6)),
+  -- 0=explain,1=followup,2=example,3=practice,4=review,5=summary,6=prompt_snapshot
+  payload           TEXT NOT NULL,                                  -- JSON 归一化条目 / prompt 快照
+  at_ms             INTEGER NOT NULL,
+  created_at        INTEGER NOT NULL,
+  UNIQUE (lesson_session_id, seq),
+  CHECK (
+    (kind = 6 AND prompt_id IS NOT NULL AND entry_id IS NULL)
+    OR (kind IN (0, 1, 2, 3, 4, 5) AND entry_id IS NOT NULL AND prompt_id IS NULL)
+  )
+);
+CREATE UNIQUE INDEX ux_turn_log_entry ON turn_log(lesson_session_id, entry_id) WHERE entry_id IS NOT NULL;
+CREATE UNIQUE INDEX ux_turn_log_prompt ON turn_log(lesson_session_id, prompt_id) WHERE prompt_id IS NOT NULL;
+CREATE INDEX ix_turn_log_lesson_turn ON turn_log(lesson_session_id, turn_id, seq);
+
+-- append-only：turn_log 行不可更新/删除（需要修正时追加新条目）。
+CREATE TRIGGER trg_turn_log_no_update
+BEFORE UPDATE ON turn_log
+BEGIN
+  SELECT RAISE(ABORT, 'turn_log is append-only');
+END;
+CREATE TRIGGER trg_turn_log_no_delete
+BEFORE DELETE ON turn_log
+BEGIN
+  SELECT RAISE(ABORT, 'turn_log is append-only');
+END;
+
 -- ---------------------------------------------------------------- 章节 gate 视图
 
 -- 假设学生在开始章节时，已为所有 KP 建了 kp_progress 行（pending）。
@@ -362,4 +421,4 @@ JOIN knowledge_point kp ON kp.id = p.kp_id
 GROUP BY p.tenant_id, p.student_id, p.chapter_id;
 
 -- schema 版本：递增后 app.seed 会重建旧库
-PRAGMA user_version = 1;
+PRAGMA user_version = 2;

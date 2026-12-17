@@ -183,7 +183,7 @@ class LLMTeacher:
             "review_timeout": bool(state.get("review_timeout")),
             "student_answer": (
                 state.get("last_submission")
-                if state.get("last_node") == "grade"
+                if state.get("last_node") in ("grade", "review_feedback")
                 else None
             ),
         }
@@ -230,7 +230,7 @@ class LLMTeacher:
             "review_timeout": bool(state.get("review_timeout")),
             "student_answer": (
                 state.get("last_submission")
-                if state.get("last_node") == "grade"
+                if state.get("last_node") in ("grade", "review_feedback")
                 else None
             ),
         }

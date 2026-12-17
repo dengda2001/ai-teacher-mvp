@@ -1,4 +1,4 @@
-"""review_grade 节点测试：source=2、不更新 kp_progress、推进 review_index。"""
+"""review_grade 节点测试：source=2、不更新 kp_progress、推进 review_index、进入 feedback 闸门。"""
 from __future__ import annotations
 
 import unittest
@@ -75,9 +75,9 @@ class ReviewGradeTest(unittest.TestCase):
         self.answers = FakeAnswerRepo()
         self.repos = make_repos(self.items, self.answers)
 
-    def test_more_items_routes_back_to_review(self) -> None:
+    def test_more_items_routes_to_review_feedback_gate(self) -> None:
         def grader(item: dict[str, Any], submitted: str) -> GradeResult:
-            return GradeResult(verdict=Verdict.CORRECT, score=1.0)
+            return GradeResult(verdict=Verdict.CORRECT, score=1.0, detail="OK")
 
         cmd = review_grade(
             make_state(),  # type: ignore[arg-type]
@@ -86,14 +86,31 @@ class ReviewGradeTest(unittest.TestCase):
             grader=grader,
             now_ms=1000,
         )
-        self.assertEqual(cmd.goto, "review")
+        self.assertEqual(cmd.goto, "student_turn")
+        self.assertEqual(cmd.update["last_node"], "review_feedback")
         self.assertEqual(cmd.update["review_index"], 1)
         self.assertFalse(cmd.update["review_done"])
+        self.assertFalse(cmd.update["review_timeout"])
         self.assertEqual(self.answers.rows[0]["source"], AnswerSource.DIAGNOSTIC)
         self.assertEqual(self.answers.rows[0]["attempt_no"], 1)
         self.assertIsNone(cmd.update["submission"])
+        self.assertEqual(cmd.update["last_feedback"], "OK")
+        self.assertEqual(cmd.update["last_submission"]["answer"], {"P": "36"})
+        self.assertEqual(
+            cmd.update["review_result"],
+            {
+                "item_version_id": 11,
+                "verdict": int(Verdict.CORRECT),
+                "score": 1.0,
+                "detail": "OK",
+                "feedback": "OK",
+                "index": 0,
+                "total": 2,
+                "has_more": True,
+            },
+        )
 
-    def test_last_item_routes_to_explain(self) -> None:
+    def test_last_item_routes_to_review_feedback_gate(self) -> None:
         def grader(item: dict[str, Any], submitted: str) -> GradeResult:
             return GradeResult(verdict=Verdict.CORRECT, score=1.0)
 
@@ -104,10 +121,14 @@ class ReviewGradeTest(unittest.TestCase):
             grader=grader,
             now_ms=1000,
         )
-        self.assertEqual(cmd.goto, "review_end")
+        self.assertEqual(cmd.goto, "student_turn")
+        self.assertEqual(cmd.update["last_node"], "review_feedback")
         self.assertEqual(cmd.update["review_index"], 2)
         self.assertTrue(cmd.update["review_done"])
         self.assertFalse(cmd.update["review_timeout"])
+        self.assertFalse(cmd.update["review_result"]["has_more"])
+        self.assertEqual(cmd.update["review_result"]["index"], 1)
+        self.assertEqual(cmd.update["review_result"]["total"], 2)
 
     def test_partial_and_needs_judge_still_write_answer(self) -> None:
         def grader(item: dict[str, Any], submitted: str) -> GradeResult:
@@ -153,6 +174,7 @@ class ReviewGradeTest(unittest.TestCase):
         )
         self.assertEqual(cmd.goto, "review_end")
         self.assertTrue(cmd.update["review_done"])
+        self.assertIsNone(cmd.update["review_result"])
 
 
 if __name__ == "__main__":
