@@ -49,12 +49,21 @@ MAX_CYCLES = 2
 MAX_ATTEMPTS = 2
 # cycle 推进时 strategy 的固定映射；不要用 strategy+1（1+1=2 是没实现的 analogy）。
 NEXT_STRATEGY = {0: 1, 1: 4, 4: None}
+# 追问回答后直接回原交互阶段并重新 interrupt 同一题；其余入口回 student_turn 闸门。
+FOLLOWUP_REENTER_NODES = frozenset({"review", "worked_example", "practice"})
 from .state import TeachingState
 
 
 # 小于这个值的时间戳，按“秒”解释；否则按“毫秒”解释。
 # 这样兼容旧 seed 里的 0/2400，也兼容 API 写入的 epoch ms。
 _EPOCH_MS_THRESHOLD = 1_000_000_000_000
+
+
+def _followup_return_node(last_node: Any) -> str:
+    """追问回答后的落点：review/worked_example/practice 回原节点，其余回 student_turn。"""
+    if isinstance(last_node, str) and last_node in FOLLOWUP_REENTER_NODES:
+        return last_node
+    return "student_turn"
 
 
 def _state_int(state: TeachingState, key: str) -> int:
@@ -1876,7 +1885,9 @@ def student_turn(
     """共享追问闸门：等学生 continue / question / retry，并路由到下一节点。
 
     - pending_question 已存在：先交给 followup_agent，不再 interrupt。
-    - question → followup_agent；回答后 followup_agent 回到 student_turn。
+    - question → followup_agent；回答后按 last_node 回原阶段：
+        review/worked_example/practice → 原节点重新 interrupt 当前题；
+        explain_kp/grade/其它 → student_turn 闸门。
     - retry → practice（同一题，answer_attempt+1）。
     - continue → 按 last_node 决定：
         review → review
@@ -1986,26 +1997,30 @@ def followup_agent(
     teacher: Teacher,
     event: dict[str, Any] | None = None,
 ) -> Command:
-    """回答学生追问；按 last_node 判断可见性；不改 verdict/mastery；回到 student_turn。
+    """回答学生追问；按 last_node 判断可见性；不改 verdict/mastery。
 
     - last_node != grade：before_answer，不能讲答案/完整解法。
     - last_node == grade：after_feedback，可以讲错因。
     - 流式输出 followup_chunk；最终写 AIMessage 并清空 pending_question。
+    - 落点：last_node 为 review/worked_example/practice 时回原节点重新 interrupt
+      同一题；其余（explain_kp/grade/None/未知）回 student_turn 闸门。
     """
     _ = repos
+
+    last_node = state.get("last_node")
+    return_node = _followup_return_node(last_node)
 
     question = str(state.get("pending_question") or "").strip()
     if not question and isinstance(event, dict):
         question = str(event.get("text") or "").strip()
     if not question:
         return Command(
-            goto="student_turn",
+            goto=return_node,
             update={"pending_question": None},
         )
 
     context_pack = state.get("context_pack", {}) or {}
     kp = context_pack.get("kp", {}) or {}
-    last_node = state.get("last_node")
 
     writer = None
     try:
@@ -2084,7 +2099,7 @@ def followup_agent(
         },
     )
     return Command(
-        goto="student_turn",
+        goto=return_node,
         update={
             "messages": [message],
             "pending_question": None,

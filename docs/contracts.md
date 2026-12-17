@@ -217,7 +217,7 @@ interrupt payload 带 `fields: [{key,label,unit}]`（`_fields_from_spec` 白名�
 - numeric 题提示文本与 payload 不得包含 `answer_spec` 的 `value` / `tolerance`；short_text 不照抄参考答案/解答步骤；
 - 生成结果写 state `hint_text`，resume 重建 payload 不复调 LLM；只记 `event.name=8 (hint_used)`，不写 `answer` / mastery。
 
-**学生提问**：在 `review` / `explain` / `worked_example` / `practice` / `feedback` 后都允许 `question` 事件，**先不设次数上限**；由 40 分钟时间预算和成本上限兜底。作答前的追问不能给答案/完整解法；feedback 后的追问可以讲错因，但不能改 verdict/mastery。`last_node` 由 review/explain_kp/worked_example/practice/grade 写，`review_grade`/`example_grade` 不写；落点由静态表决定。
+**学生提问**：在 `review` / `explain` / `worked_example` / `practice` / `feedback` 后都允许 `question` 事件，**先不设次数上限**；由 40 分钟时间预算和成本上限兜底。`question` 先进入 `student_turn` 闸门并交给 `followup_agent`；回答完按 `last_node` 回原阶段：`review` / `worked_example` / `practice` 回到原节点重新 interrupt 同一题（不换题、不推进 `review_index`、保留 `hint_level`/`hint_text`/`answer_attempt`），`explain_kp` / `grade` 回到 `student_turn` 闸门；`student_turn` 的 interrupt payload 不变。作答前的追问不能给答案/完整解法；feedback 后的追问可以讲错因，但不能改 verdict/mastery；追问不写 `answer` / `kp_progress`。`last_node` 由 review/explain_kp/worked_example/practice/grade 写，`review_grade`/`example_grade` 不写；落点由静态表决定。
 
 ### `answer_spec` JSON 示例
 

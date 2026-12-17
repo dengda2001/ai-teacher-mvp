@@ -80,7 +80,7 @@ class FollowupTest(unittest.TestCase):
                 ctx=make_ctx(),
                 teacher=teacher,  # type: ignore[arg-type]
             )
-        self.assertEqual(cmd.goto, "student_turn")
+        self.assertEqual(cmd.goto, "practice")
         self.assertIsNone(cmd.update["pending_question"])
         self.assertEqual(cmd.update["messages"][0].content, "part1 part2")
         self.assertEqual(events[0]["type"], "followup_chunk")
@@ -101,6 +101,28 @@ class FollowupTest(unittest.TestCase):
         meta = cmd.update["messages"][0].response_metadata["meta"]
         self.assertFalse(meta["before_answer"])
         self.assertEqual(meta["last_node"], "grade")
+        self.assertEqual(cmd.goto, "student_turn")
+
+    def test_reenter_stages_and_gate_targets(self) -> None:
+        cases = {
+            "review": "review",
+            "worked_example": "worked_example",
+            "practice": "practice",
+            "explain_kp": "student_turn",
+            "grade": "student_turn",
+            None: "student_turn",
+            "wat": "student_turn",
+        }
+        for last_node, expected in cases.items():
+            with self.subTest(last_node=last_node):
+                cmd = followup_agent(
+                    make_state(last_node=last_node),  # type: ignore[arg-type]
+                    repos=None,  # type: ignore[arg-type]
+                    ctx=make_ctx(),
+                    teacher=FakeTeacher(),  # type: ignore[arg-type]
+                )
+                self.assertEqual(cmd.goto, expected)
+                self.assertIsNone(cmd.update["pending_question"])
 
     def test_teacher_failure_falls_back(self) -> None:
         events: list[dict[str, Any]] = []
@@ -117,9 +139,18 @@ class FollowupTest(unittest.TestCase):
         self.assertIn("暂时没法回答", cmd.update["messages"][0].content)
         self.assertTrue(events)
 
-    def test_no_pending_question_returns_to_student_turn(self) -> None:
+    def test_no_pending_question_routes_by_last_node(self) -> None:
         cmd = followup_agent(
             make_state(pending_question=None),  # type: ignore[arg-type]
+            repos=None,  # type: ignore[arg-type]
+            ctx=make_ctx(),
+            teacher=FakeTeacher(),  # type: ignore[arg-type]
+        )
+        self.assertEqual(cmd.goto, "practice")
+        self.assertIsNone(cmd.update["pending_question"])
+
+        cmd = followup_agent(
+            make_state(pending_question=None, last_node="grade"),  # type: ignore[arg-type]
             repos=None,  # type: ignore[arg-type]
             ctx=make_ctx(),
             teacher=FakeTeacher(),  # type: ignore[arg-type]

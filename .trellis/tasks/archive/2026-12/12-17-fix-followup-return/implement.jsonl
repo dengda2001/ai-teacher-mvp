@@ -1,0 +1,3 @@
+{"file": "docs/teaching-graph.md", "reason": "追问落点与节点重入契约"}
+{"file": "docs/graph-handoff.md", "reason": "followup_agent/student_turn/各交互节点契约"}
+{"file": "docs/contracts.md", "reason": "追问与交互事件契约"}

@@ -1,0 +1,3 @@
+{"file": "docs/teaching-graph.md", "reason": "验收追问回到原阶段的行为"}
+{"file": "docs/graph-handoff.md", "reason": "验收 followup_agent 输出落点"}
+{"file": "docs/contracts.md", "reason": "验收事件与状态契约"}

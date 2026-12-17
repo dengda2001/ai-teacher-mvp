@@ -60,7 +60,7 @@
 - **输出**：`submission`（当前题答案）；下一节点 `review_grade`。
 - **DB**：只读；写 event；**不写 answer/mastery**。
 - **不变量**：一题一题出；`review_items` 预选后不重选；5 分钟；复习不阻塞本节。
-- **失败**：学生提问 → `student_turn`，`last_node="review"`；超时 → `review_done=True`、`review_timeout=True` → `explain_kp`（先做薄弱点回顾，不结束本节）。
+- **失败**：学生提问 → `student_turn`，`last_node="review"`；followup 回答完直接回 `review` 重新 interrupt 当前题；超时 → `review_done=True`、`review_timeout=True` → `explain_kp`（先做薄弱点回顾，不结束本节）。
 - **不要做**：不要在 `review` 里判分；不要重新选 `review_items`。
 - **验收**：resume 后回到同一 `review_index`；超时不直接 summary；`review` 本身不产生 mastery。
 
@@ -103,10 +103,10 @@
 
 - **目的**：`interrupt` 出 1 道例题；学生可以提交、跳过或提问；解答在提交/跳过后才显示。
 - **输入**：`context_pack.examples`、`current_item_version_id`、item。
-- **输出**：`Command`：`submit → example_grade`，`skip → example_solution`，`question → student_turn`（`last_node="worked_example"`）。
+- **输出**：`Command`：`submit → example_grade`，`skip → example_solution`，`question → student_turn`（`last_node="worked_example"`）；followup 回答完直接回 `worked_example` 重新 interrupt 同一例题。
 - **DB**：只读；写 event；**不写 `answer`/`mastery`**。
 - **不变量**：解答在提交/跳过前不可见；例题不计分；interrupt 重跑复用当前例题。
-- **失败**：没有例题 → `practice`；学生提问 → `student_turn`。
+- **失败**：没有例题 → `practice`；学生提问 → `student_turn`（回答完回 `worked_example`）。
 - **验收**：解答隐藏；`skip` 直接进 `example_solution`；不写 mastery。
 
 ### `example_grade`
@@ -138,7 +138,7 @@
 - **hint**：`Teacher.hint(item, kp, material, state, hint_level)`（prompt 在 `prompts/hint/base.md`）；Teacher 未实现/异常/空输出/泄漏答案时走确定性 fallback；结果写 `hint_text` 并随重新 `interrupt` 的 payload 返回，不新增流式事件。numeric 的 `answer_spec` value/tolerance 不得出现在提示文本或 payload。
 - **DB**：只读；作答前不写 `answer`/`mastery`；`hint` 只写 state（`hint_level` / `hint_text`）和 `HINT_USED` 事件。
 - **不变量**：不泄漏答案；多字段；`source=practice`；interrupt 重跑不换题；提示不重复调 LLM。
-- **失败**：没有题时 explanation_only → `finish_kp(passed)`；非 explanation_only 无题 → summary；学生提问 → `student_turn`，`last_node="practice"`；提示生成失败 → 确定性 fallback。
+- **失败**：没有题时 explanation_only → `finish_kp(passed)`；非 explanation_only 无题 → summary；学生提问 → `student_turn`，`last_node="practice"`，followup 回答完直接回 `practice` 重新 interrupt 同一题（保留 `hint_level`/`hint_text`/`answer_attempt`）；提示生成失败 → 确定性 fallback。
 - **验收**：多字段可提交；hint 可点且有分级内容/不泄漏；提问不提交答案；resume 同题；`review` / `worked_example` 暂不支持 hint。
 
 ### `grade`
@@ -157,16 +157,17 @@
 
 - **目的**：共享追问闸门；5 个入口（review 作答中 / explain_kp 后 / worked_example 后 / practice 中 / grade feedback 后）；不设次数上限。
 - **输入**：`event.type`、`last_node`、`pending_question`、question、context、memory。
-- **输出**：`Command(goto=...)`；`pending_question` 用后清空；`messages` 按需追加。
+- **输出**：`Command(goto=...)`；`pending_question` 用后清空；`messages` 按需追加；`student_turn` 的 interrupt payload 不变。
 - **已有 pending_question**：先 `followup_agent`，不要重复 interrupt。
 - **continue 落点**：review→review；explain→下一段/worked_example；worked→worked；practice→practice；grade→decide。
+- **question 落点**：`question` 进 `followup_agent`；回答完按 `last_node` 回原阶段：review/worked_example/practice → 原节点重新 interrupt 同一题（不换题、不推进 index、不判分、保留 hint）；explain_kp/grade → `student_turn` 闸门。
 - **retry**：只有 grade feedback 允许，复用当前题，`answer_attempt+1`；不增加 mastery evidence。
 - **DB**：只读；写 trace；M2 可产出 candidate memory。
-- **不变量**：`last_node` 由 review/explain_kp/worked_example/practice/grade 写，`review_grade`/`example_grade` 不写；不改 verdict/mastery。
+- **不变量**：`last_node` 由 review/explain_kp/worked_example/practice/grade 写，`review_grade`/`example_grade` 不写；不改 verdict/mastery；不写 `answer`/`kp_progress`。
 - **可见性**：`last_node=="grade"` → after_feedback；其余 → before_answer。before_answer 不给答案/完整解法；after_feedback 可讲错因。
-- **followup_agent**：`Teacher.answer_stream(question, kp, context_pack, state, on_chunk)`；发 `followup_chunk`；写 `AIMessage(kind="followup")`；清 `pending_question`；`Command(goto="student_turn")`。
+- **followup_agent**：`Teacher.answer_stream(question, kp, context_pack, state, on_chunk)`；发 `followup_chunk`；写 `AIMessage(kind="followup")`；清 `pending_question`；按 `last_node` `Command(goto=原阶段 | "student_turn")`（空问题早退同规则）。
 - **失败**：模型超时/超步 → 模板回答；然后按 `last_node` 回原阶段。
-- **验收**：5 个入口的 continue 落点正确；explain 的 `explain_index` 能推进；`retry` 只回 practice；追问不改 verdict。
+- **验收**：5 个入口的 continue 落点正确；5 个入口追问回答后回原阶段/闸门正确且不换题；explain 的 `explain_index` 能推进；`retry` 只回 practice；追问不改 verdict/库。
 
 ### `decide`
 
@@ -215,7 +216,9 @@
 | resume active | 同一 `lesson_session` |
 | 作答前提问 | 不泄漏答案 |
 | review 一题一题出 | `review_index` 0→1；resume 不重选 `review_items` |
-| review 作答中提问 | `last_node="review"`，回 `review`，不进入 `review_grade` |
+| review 作答中提问 | `last_node="review"`，followup 回答完回 `review` 重新 interrupt 同题，不进入 `review_grade` |
+| worked/practice 提问 | followup 回答完回原节点重新 interrupt 同题（practice 保留 hint） |
+| explain/grade 提问 | followup 回答完回 `student_turn` 闸门 |
 | review_grade | 写 `answer(source=2)`；mastery 不变；index+1 |
 | worked_example skip | 直接进 `example_solution`；不写 `answer` |
 | example_grade | 只算结果；不写 `answer`/`kp_progress` |
