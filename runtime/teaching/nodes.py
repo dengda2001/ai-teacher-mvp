@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import inspect
 import json
+import time
 from typing import Any
 
 from domain.enums import (
@@ -496,11 +497,15 @@ def prepare(
     # 5. memory pack 只取当前 KP + 最近 summary + confirmed 偏好。
     memory_entries = repos.memory.load_pack(student_id, selected_kp_id)
 
-    # 6. 同一个 KP 的重讲保留 strategy/cycle；新 KP 或首次进入重置。
+    # 6. 同一个 KP 的重讲保留 strategy/cycle；跨课次继续 current KP 时从 DB 恢复；
+    #    新 KP 或首次进入重置为 0。
     same_kp = state.get("kp_id") == selected_kp_id
     if same_kp and "strategy" in state:
         strategy = int(state["strategy"])
         cycle = int(state.get("cycle", 0))
+    elif selected_row.get("status") == KPStatus.CURRENT:
+        strategy = int(selected_row.get("strategy", 0) or 0)
+        cycle = int(selected_row.get("cycle", 0) or 0)
     else:
         strategy = 0
         cycle = 0
@@ -632,8 +637,15 @@ def review_prev(
         if kp_id not in weak_kp_ids:
             weak_kp_ids.append(kp_id)
 
+    # 当前正在教学的 KP 会在本节正式讲解/练习，不占用上节复习名额。
+    current_kp_id = state.get("kp_id")
+    if current_kp_id is not None:
+        weak_kp_ids = [
+            kp_id for kp_id in weak_kp_ids if kp_id != int(current_kp_id)
+        ]
+
     if not weak_kp_ids:
-        # 上节没有记录薄弱 KP：不要为了回顾而回顾。
+        # 上节没有记录薄弱 KP，或仅剩当前 KP：不要为了回顾而回顾。
         return skip()
 
     # 3. 只从 approved practice 里选；按 weak KPs 顺序，最多 2 题。
@@ -665,6 +677,9 @@ def review_prev(
     deadline_ms = 0
     if now_ms is not None:
         deadline_ms = int(now_ms) + 5 * 60 * 1000
+        ends_at_ms = int(state.get("ends_at_ms") or 0)
+        if ends_at_ms:
+            deadline_ms = min(deadline_ms, ends_at_ms)
 
     return {
         "review_done": False,
@@ -720,7 +735,21 @@ def review(
         # 正常路径由 review_prev 设置；这里兜底，方便单测/直接调用。
         deadline_ms = int(now_ms) + 5 * 60 * 1000
 
-    # 到点：跳过剩余复习题，但不结束本节；让 explain_kp 先回顾再讲本章。
+    # 课次到点（40 分钟时间盒）：直接结束本节，不再出新复习题。
+    ends_at_ms = int(state.get("ends_at_ms") or 0)
+    if ends_at_ms and now_ms >= ends_at_ms:
+        return Command(
+            goto="summary",
+            update={
+                "review_done": True,
+                "review_timeout": False,
+                "submission": None,
+                "current_item_version_id": None,
+                "last_feedback": "本节时间已到，进入总结。",
+            },
+        )
+
+    # 复习 5 分钟到点：跳过剩余复习题，但不结束本节；让 explain_kp 先回顾再讲本章。
     if now_ms >= deadline_ms:
         return Command(
             goto="review_end",
@@ -729,6 +758,7 @@ def review(
                 "review_timeout": True,
                 "review_deadline_ms": deadline_ms,
                 "submission": None,
+                "current_item_version_id": None,
                 "last_feedback": "复习时间到，接下来先回顾薄弱点，再进行本章讲解。",
             },
         )
@@ -758,6 +788,13 @@ def review(
         "deadline_ms": deadline_ms,
     }
 
+    # interrupt 前先把当前题号写进 checkpoint，避免 resume 重跑时换题/丢追问上下文。
+    if event is None and state.get("current_item_version_id") != version_id:
+        return Command(
+            goto="review",
+            update={"current_item_version_id": version_id},
+        )
+
     # interrupt 会暂停；resume 时节点从头重跑，event 为 resume 值。
     if event is None:
         event = interrupt(payload)
@@ -772,6 +809,7 @@ def review(
         return Command(
             goto="student_turn",
             update={
+                "current_item_version_id": version_id,
                 "last_node": "review",
                 "pending_question": text,
                 "review_deadline_ms": deadline_ms,
@@ -783,6 +821,7 @@ def review(
         return Command(
             goto="review_grade",
             update={
+                "current_item_version_id": version_id,
                 "submission": event,
                 "review_deadline_ms": deadline_ms,
                 "review_timeout": False,
@@ -876,6 +915,26 @@ def review_grade(
         trace_id=ctx.trace_id,
         created_at=now_ms,
     )
+    if repos.events is not None:
+        repos.events.log(
+            tenant_id=tenant_id,
+            student_id=student_id,
+            lesson_session_id=lesson_session_id,
+            client_event_id=submission_id,
+            name=int(EventName.ANSWER_SUBMITTED),
+            props=json.dumps(
+                {
+                    "item_version_id": version_id,
+                    "verdict": verdict,
+                    "score": score,
+                    "source": int(AnswerSource.DIAGNOSTIC),
+                },
+                ensure_ascii=False,
+            ),
+            source=2,
+            trace_id=ctx.trace_id,
+            created_at=now_ms,
+        )
 
     next_index = index + 1
     has_more = next_index < len(review_items)
@@ -1167,6 +1226,17 @@ def worked_example(
     else:
         event_type = None
 
+    # interrupt 前先把题号写入 checkpoint；下一轮进入 state 已有题号再 interrupt。
+    if event is None and current_version_id != version_id:
+        return Command(
+            goto="worked_example",
+            update={
+                "current_item_version_id": version_id,
+                "submission": None,
+                "example_result": None,
+            },
+        )
+
     payload = {
         "type": "example_question",
         "q_id": version_id,
@@ -1439,6 +1509,31 @@ def practice(
     # 3. hint 事件只加提示并重新 interrupt；不提交答案。
     event_type = get_event_type(event) if event is not None else None
     if event_type is EventType.HINT:
+        if repos.events is not None:
+            tenant_id = state.get("tenant_id")
+            if tenant_id is not None:
+                repos.events.log(
+                    tenant_id=int(tenant_id),
+                    student_id=student_id,
+                    lesson_session_id=int(
+                        state.get("lesson_session_id") or ctx.lesson_session_id or 0
+                    ),
+                    client_event_id=(
+                        f"hint:{ctx.thread_id}:{version_id}:{attempt_no}:{hint_level + 1}"
+                    ),
+                    name=int(EventName.HINT_USED),
+                    props=json.dumps(
+                        {
+                            "item_version_id": version_id,
+                            "kp_id": kp_id,
+                            "hint_level": hint_level + 1,
+                        },
+                        ensure_ascii=False,
+                    ),
+                    source=2,
+                    trace_id=ctx.trace_id,
+                    created_at=int(time.time() * 1000),
+                )
         return Command(
             goto="practice",
             update={
@@ -1455,6 +1550,18 @@ def practice(
     if event_type is EventType.CONTINUE:
         event = None
         event_type = None
+
+    # interrupt 前先把题号写入 checkpoint；下一轮进入 state 已有题号再 interrupt。
+    if event is None and current_version_id != version_id:
+        return Command(
+            goto="practice",
+            update={
+                "current_item_version_id": version_id,
+                "answer_attempt": attempt_no,
+                "hint_level": hint_level,
+                "submission": None,
+            },
+        )
 
     payload = {
         "type": "practice_question",
@@ -1568,58 +1675,119 @@ def grade(
         attempt_no,
         int(AnswerSource.PRACTICE),
     )
-    repos.answers.insert(
-        submission_id=submission_id,
-        tenant_id=tenant_id,
-        student_id=student_id,
-        lesson_session_id=lesson_session_id,
-        item_version_id=item_version_id,
-        cycle=cycle,
-        attempt_no=attempt_no,
-        strategy=strategy,
-        submitted=submitted,
-        verdict=verdict,
-        score=score,
-        source=int(AnswerSource.PRACTICE),
-        time_s=float(submission.get("think_s") or 0),
-        trace_id=ctx.trace_id,
-        created_at=now_ms,
-    )
-
-    # kp_progress 是投影：从首次作答重算，不信任增量。
-    first_attempts = repos.answers.first_attempts(student_id, kp_id, cycle)
-    practice_first = [
-        row
-        for row in first_attempts
-        if row.get("source") == AnswerSource.PRACTICE
-    ]
-    correct_n = sum(
-        1 for row in practice_first if row.get("verdict") == Verdict.CORRECT
-    )
-    wrong_n = sum(
-        1
-        for row in practice_first
-        if row.get("verdict") in (Verdict.INCORRECT, Verdict.PARTIAL)
-    )
-    evidence_n = correct_n + wrong_n
-    level = (
-        (1 + correct_n) / (2 + correct_n + wrong_n)
-        if evidence_n > 0
-        else 0.0
-    )
-
-    progress_fields: dict[str, Any] = {
+    answer_payload = {
+        "submission_id": submission_id,
+        "tenant_id": tenant_id,
+        "student_id": student_id,
+        "lesson_session_id": lesson_session_id,
+        "item_version_id": item_version_id,
         "cycle": cycle,
+        "attempt_no": attempt_no,
         "strategy": strategy,
-        "correct_n": correct_n,
-        "wrong_n": wrong_n,
-        "evidence_n": evidence_n,
-        "level": level,
-        "updated_at": now_ms,
+        "submitted": submitted,
+        "verdict": verdict,
+        "score": score,
+        "source": int(AnswerSource.PRACTICE),
+        "time_s": float(submission.get("think_s") or 0),
+        "trace_id": ctx.trace_id,
+        "created_at": now_ms,
     }
-    if item.get("item_id") is not None:
-        progress_fields["current_item_id"] = item["item_id"]
-    repos.progress.upsert(student_id, kp_id, **progress_fields)
+    event_payload = {
+        "tenant_id": tenant_id,
+        "student_id": student_id,
+        "lesson_session_id": lesson_session_id,
+        "client_event_id": submission_id,
+        "name": int(EventName.ANSWER_SUBMITTED),
+        "props": json.dumps(
+            {
+                "item_version_id": item_version_id,
+                "kp_id": kp_id,
+                "verdict": verdict,
+                "score": score,
+                "source": int(AnswerSource.PRACTICE),
+            },
+            ensure_ascii=False,
+        ),
+        "source": 2,
+        "trace_id": ctx.trace_id,
+        "created_at": now_ms,
+    }
+
+    steps = getattr(repos, "steps", None)
+    if steps is not None and hasattr(steps, "commit_practice_answer"):
+        # 单事务：answer + kp_progress 重算 + event。
+        progress = steps.commit_practice_answer(
+            answer=answer_payload, kp_id=kp_id, event=event_payload
+        )
+        correct_n = int(progress.get("correct_n", 0))
+        wrong_n = int(progress.get("wrong_n", 0))
+        evidence_n = int(progress.get("evidence_n", 0))
+        level = float(progress.get("level", 0.0) or 0.0)
+    else:
+        repos.answers.insert(
+            submission_id=submission_id,
+            tenant_id=tenant_id,
+            student_id=student_id,
+            lesson_session_id=lesson_session_id,
+            item_version_id=item_version_id,
+            cycle=cycle,
+            attempt_no=attempt_no,
+            strategy=strategy,
+            submitted=submitted,
+            verdict=verdict,
+            score=score,
+            source=int(AnswerSource.PRACTICE),
+            time_s=float(submission.get("think_s") or 0),
+            trace_id=ctx.trace_id,
+            created_at=now_ms,
+        )
+        if repos.events is not None:
+            repos.events.log(
+                tenant_id=tenant_id,
+                student_id=student_id,
+                lesson_session_id=lesson_session_id,
+                client_event_id=submission_id,
+                name=int(EventName.ANSWER_SUBMITTED),
+                props=event_payload["props"],
+                source=2,
+                trace_id=ctx.trace_id,
+                created_at=now_ms,
+            )
+
+        # kp_progress 是投影：从首次作答重算，不信任增量。
+        first_attempts = repos.answers.first_attempts(student_id, kp_id, cycle)
+        practice_first = [
+            row
+            for row in first_attempts
+            if row.get("source") == AnswerSource.PRACTICE
+        ]
+        correct_n = sum(
+            1 for row in practice_first if row.get("verdict") == Verdict.CORRECT
+        )
+        wrong_n = sum(
+            1
+            for row in practice_first
+            if row.get("verdict") in (Verdict.INCORRECT, Verdict.PARTIAL)
+        )
+        evidence_n = correct_n + wrong_n
+        level = (
+            (1 + correct_n) / (2 + correct_n + wrong_n)
+            if evidence_n > 0
+            else 0.0
+        )
+
+        progress_fields: dict[str, Any] = {
+            "cycle": cycle,
+            "strategy": strategy,
+            "correct_n": correct_n,
+            "wrong_n": wrong_n,
+            "evidence_n": evidence_n,
+            "level": level,
+            "updated_at": now_ms,
+        }
+        if item.get("item_id") is not None:
+            progress_fields["current_item_id"] = item["item_id"]
+        repos.progress.upsert(student_id, kp_id, **progress_fields)
 
     feedback = ""
     if verdict in (Verdict.NEEDS_JUDGE, Verdict.ERROR):
@@ -1973,6 +2141,19 @@ def decide(
         next_strategy = NEXT_STRATEGY.get(strategy)
         if next_strategy is None or cycle >= MAX_CYCLES:
             return None
+        # 投影及时写入新 cycle/strategy，跨 lesson 恢复时 prepare 才能读到。
+        if repos.progress is not None:
+            repos.progress.upsert(
+                student_id,
+                kp_id,
+                cycle=cycle + 1,
+                strategy=next_strategy,
+                correct_n=0,
+                wrong_n=0,
+                evidence_n=0,
+                level=0.0,
+                updated_at=now_ms,
+            )
         return Command(
             goto="prepare",
             update={
@@ -2121,6 +2302,8 @@ def next_kp(
         goto="prepare",
         update={
             "kp_id": next_kp_id,
+            "strategy": 0,
+            "cycle": 0,
             "kp_outcome": None,
             "current_item_version_id": None,
             "submission": None,
@@ -2187,21 +2370,25 @@ def summary(
     )
 
     # 幂等写入：memory_key / client_event_id 都按 lesson_session 固定。
-    repos.memory.upsert(
-        tenant_id=tenant_id,
-        student_id=student_id,
-        chapter_id=chapter_id,
-        kp_id=None,
-        kind=int(MemoryKind.LESSON_SUMMARY),
-        memory_key=f"lesson_summary:{lesson_session_id}",
-        content=content,
-        structured=structured,
-        confidence=1.0,
-        evidence_count=1,
-        source=int(MemorySource.OBSERVED),
-        status=int(MemoryStatus.CONFIRMED),
-        last_seen_at=now_ms,
-    )
+    # 记忆写失败不能让本节无法收尾（见 graph-handoff 契约）；session/event 必须继续。
+    try:
+        repos.memory.upsert(
+            tenant_id=tenant_id,
+            student_id=student_id,
+            chapter_id=chapter_id,
+            kp_id=None,
+            kind=int(MemoryKind.LESSON_SUMMARY),
+            memory_key=f"lesson_summary:{lesson_session_id}",
+            content=content,
+            structured=structured,
+            confidence=1.0,
+            evidence_count=1,
+            source=int(MemorySource.OBSERVED),
+            status=int(MemoryStatus.CONFIRMED),
+            last_seen_at=now_ms,
+        )
+    except Exception:
+        pass
 
     ends_at_ms = int(state.get("ends_at_ms") or 0)
     timed_out = bool(ends_at_ms and now_ms >= ends_at_ms)

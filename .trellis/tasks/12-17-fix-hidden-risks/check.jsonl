@@ -1,0 +1,4 @@
+{"file": "docs/contracts.md", "reason": "验收时核对契约一致性"}
+{"file": "docs/teaching-graph.md", "reason": "验收时核对时间盒/节点/事务"}
+{"file": "docs/graph-handoff.md", "reason": "验收时核对节点契约"}
+{"file": "db/schema.sql", "reason": "验收 schema 与唯一约束"}

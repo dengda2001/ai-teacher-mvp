@@ -172,5 +172,23 @@ class ReviewTest(unittest.TestCase):
             )
 
 
+    def test_first_entry_persists_item_before_interrupt(self) -> None:
+        cmd = review(
+            {  # type: ignore[arg-type]
+                "student_id": 2,
+                "chapter_id": 1,
+                "review_items": [11],
+                "review_index": 0,
+                "review_deadline_ms": 2000,
+            },
+            repos=make_repos(self.items),
+            ctx=make_ctx(),
+            now_ms=1000,
+            event=None,
+        )
+        self.assertEqual(cmd.goto, "review")
+        self.assertEqual(cmd.update["current_item_version_id"], 11)
+
+
 if __name__ == "__main__":
     unittest.main()

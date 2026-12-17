@@ -119,6 +119,17 @@ class WorkedExampleTest(unittest.TestCase):
         self.assertEqual(cmd.goto, "practice")
 
 
+    def test_first_entry_persists_item_before_interrupt(self) -> None:
+        cmd = worked_example(
+            make_state(),  # type: ignore[arg-type]
+            repos=make_repos(make_items()),
+            ctx=make_ctx(),
+            event=None,
+        )
+        self.assertEqual(cmd.goto, "worked_example")
+        self.assertEqual(cmd.update["current_item_version_id"], 11)
+
+
 class ExampleGradeTest(unittest.TestCase):
     def test_grade_writes_example_result_only(self) -> None:
         def grader(item: dict[str, Any], submitted: str) -> GradeResult:

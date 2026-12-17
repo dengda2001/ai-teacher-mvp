@@ -107,7 +107,18 @@ class LessonEndReason(IntEnum):
 class EventName(IntEnum):
     """event.name：产品事件编号（见 docs/contracts.md）。"""
 
+    TRIAL_STARTED = 0
+    TRIAL_COMPLETED = 1
+    CREDIT_ADDED = 2
+    CREDIT_USED = 3
+    LESSON_STARTED = 4
     LESSON_COMPLETED = 5
     LESSON_TIMEOUT = 6
+    ANSWER_SUBMITTED = 7
+    HINT_USED = 8
+    SESSION_RESUMED = 9
+    REVISIT = 10
+    CHAPTER_MASTERED = 11
+    REFUND = 12
 
 

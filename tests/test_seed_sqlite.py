@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 from app.seed import seed_ch23
-from domain.enums import ChapterStatus, ItemPurpose, KPStatus
+from domain.enums import ChapterStatus, EventName, ItemPurpose, KPStatus, Verdict
 from infra.sqlite import open_store
 from runtime.teaching.contracts import RunContext
 from runtime.teaching.nodes import prepare
@@ -239,6 +239,166 @@ class SeedAndSqliteTest(unittest.TestCase):
         row = self.repos.progress.get(2, 1)
         self.assertEqual(row["status"], KPStatus.CURRENT)
         self.assertEqual(row["state_version"], 1)
+
+
+    def test_answer_same_item_across_lessons_allowed(self) -> None:
+        first_session = self.repos.sessions.create(
+            tenant_id=1, student_id=2, product_id=1, chapter_id=1,
+            time_budget_s=2400, credits_charged=1,
+            started_at=1_000_000, ends_at=3_400_000,
+        )
+        base = dict(
+            tenant_id=1, student_id=2, item_version_id=9, cycle=0,
+            attempt_no=1, strategy=0, submitted="old", verdict=int(Verdict.INCORRECT),
+            score=0.0, source=0, time_s=1.0, trace_id="t1", created_at=2_000_000,
+        )
+        first_id = self.repos.answers.insert(
+            submission_id="lesson1-sub", lesson_session_id=first_session, **base
+        )
+        self.repos.sessions.update(first_session, status=3, updated_at=3_000_000)
+        second_session = self.repos.sessions.create(
+            tenant_id=1, student_id=2, product_id=1, chapter_id=1,
+            time_budget_s=2400, credits_charged=1,
+            started_at=4_000_000, ends_at=6_400_000,
+        )
+        second_kwargs = dict(base)
+        second_kwargs.update(
+            submitted="new", verdict=int(Verdict.CORRECT), score=1.0,
+            trace_id="t2", created_at=5_000_000,
+        )
+        second_id = self.repos.answers.insert(
+            submission_id="lesson2-sub", lesson_session_id=second_session, **second_kwargs
+        )
+        self.assertNotEqual(first_id, second_id)
+        rows = self.store.conn.execute(
+            "SELECT lesson_session_id, submitted, verdict FROM answer ORDER BY id"
+        ).fetchall()
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[1]["lesson_session_id"], second_session)
+        self.assertEqual(rows[1]["submitted"], "new")
+
+    def test_prepare_restores_current_kp_cycle_strategy(self) -> None:
+        self.repos.progress.seed_for_chapter(2, 1)
+        self.repos.progress.mark(2, 1, KPStatus.CURRENT)
+        self.repos.progress.upsert(2, 1, cycle=1, strategy=1, updated_at=123)
+        ctx = RunContext(
+            trace_id="trace-test", thread_id="2:1:1", lesson_session_id=1,
+            kp_id=None, step="prepare", purpose="prepare",
+        )
+        out = prepare(
+            {"tenant_id": 1, "student_id": 2, "chapter_id": 1},
+            repos=self.repos,
+            ctx=ctx,
+        )
+        self.assertEqual(out["kp_id"], 1)
+        self.assertEqual(out["strategy"], 1)
+        self.assertEqual(out["cycle"], 1)
+
+    def test_commit_step_atomic_idempotent_and_rollback(self) -> None:
+        session_id = self.repos.sessions.create(
+            tenant_id=1, student_id=2, product_id=1, chapter_id=1,
+            time_budget_s=2400, credits_charged=1,
+            started_at=1_000_000, ends_at=3_400_000,
+        )
+        answer = dict(
+            submission_id="step-sub-1", tenant_id=1, student_id=2,
+            lesson_session_id=session_id, item_version_id=9, cycle=0,
+            attempt_no=1, strategy=0, submitted='{"R":"4.0","P":"36","W":"8640"}',
+            verdict=int(Verdict.CORRECT), score=1.0, source=0, time_s=1.0,
+            trace_id="trace-step", created_at=2_000_000,
+        )
+        event = dict(
+            tenant_id=1, student_id=2, lesson_session_id=session_id,
+            client_event_id="step-sub-1", name=int(EventName.ANSWER_SUBMITTED),
+            props="{}", source=2, trace_id="trace-step", created_at=2_000_000,
+        )
+        first = self.store.commit_step(answer=answer, kp_id=1, event=event)
+        second = self.store.commit_step(answer=answer, kp_id=1, event=event)
+        self.assertTrue(first["new_answer"])
+        self.assertFalse(second["new_answer"])
+        self.assertEqual(first["evidence_n"], 1)
+        self.assertAlmostEqual(first["level"], 2 / 3)
+        self.assertEqual(self.store.conn.execute("SELECT COUNT(*) FROM answer").fetchone()[0], 1)
+        self.assertEqual(self.store.conn.execute("SELECT COUNT(*) FROM event").fetchone()[0], 1)
+        progress = self.repos.progress.get(2, 1)
+        self.assertEqual(progress["correct_n"], 1)
+        self.assertEqual(progress["evidence_n"], 1)
+
+        # 事务回滚：kp 不存在时 answer/event 都不应残留。
+        bad_answer = dict(answer, submission_id="step-sub-bad", created_at=2_000_001)
+        with self.assertRaises(ValueError):
+            self.store.commit_step(answer=bad_answer, kp_id=9999)
+        self.assertEqual(self.store.conn.execute("SELECT COUNT(*) FROM answer").fetchone()[0], 1)
+        self.assertEqual(self.store.conn.execute("SELECT COUNT(*) FROM event").fetchone()[0], 1)
+
+    def test_memory_merge_semantics(self) -> None:
+        base = dict(
+            tenant_id=1, student_id=2, kp_id=1, kind=0, memory_key="mis:1",
+            structured=None, source=0, status=0,
+        )
+        self.repos.memory.upsert(
+            content="same", confidence=0.5, evidence_count=1, last_seen_at=10, **base
+        )
+        self.repos.memory.upsert(
+            content="same", confidence=0.7, evidence_count=1, last_seen_at=20, **base
+        )
+        row = self.repos.memory.list(2, kind=0)[0]
+        self.assertEqual(row["evidence_count"], 2)
+        self.assertAlmostEqual(row["confidence"], 0.7)
+
+        self.repos.memory.upsert(
+            content="changed", confidence=0.6, evidence_count=1, last_seen_at=30, **base
+        )
+        row = self.repos.memory.list(2, kind=0)[0]
+        self.assertEqual(row["content"], "changed")
+        self.assertEqual(row["evidence_count"], 1)
+        self.assertAlmostEqual(row["confidence"], 0.7)
+
+        pref = dict(
+            tenant_id=1, student_id=2, kind=1, memory_key="pref:1",
+            structured=None, evidence_count=1, last_seen_at=40,
+        )
+        self.repos.memory.upsert(
+            content="pref", confidence=0.9, source=2, status=1, **pref
+        )
+        self.repos.memory.upsert(
+            content="pref", confidence=0.5, source=0, status=0, **pref
+        )
+        row = self.repos.memory.list(2, kind=1)[0]
+        self.assertEqual(row["status"], 1)
+        self.assertAlmostEqual(row["confidence"], 0.9)
+
+    def test_load_pack_not_crowded_by_summaries(self) -> None:
+        for i in range(10):
+            self.repos.memory.upsert(
+                tenant_id=1, student_id=2, kind=3,
+                memory_key=f"lesson_summary:{i}", content=f"summary {i}",
+                structured=None, confidence=1.0, evidence_count=1,
+                source=0, status=1, chapter_id=1, last_seen_at=200 + i,
+            )
+        self.repos.memory.upsert(
+            tenant_id=1, student_id=2, kind=0, kp_id=1,
+            memory_key="mis:1", content="misconception", structured=None,
+            confidence=0.8, evidence_count=1, source=0, status=1,
+            chapter_id=1, last_seen_at=100,
+        )
+        self.repos.memory.upsert(
+            tenant_id=1, student_id=2, kind=2, kp_id=1,
+            memory_key="strategy_effect:1:0", content="strategy", structured=None,
+            confidence=0.8, evidence_count=1, source=0, status=1,
+            chapter_id=1, last_seen_at=101,
+        )
+        self.repos.memory.upsert(
+            tenant_id=1, student_id=2, kind=1, memory_key="pref:1",
+            content="pref", structured=None, confidence=0.9, evidence_count=1,
+            source=2, status=1, last_seen_at=102,
+        )
+        rows = self.repos.memory.load_pack(2, 1, limit=10)
+        self.assertLessEqual(len(rows), 10)
+        kinds = {row["kind"] for row in rows}
+        self.assertTrue({0, 1, 2, 3}.issubset(kinds))
+        self.assertEqual(sum(1 for row in rows if row["kind"] == 3), 2)
+        self.assertTrue(any(row["memory_key"] == "lesson_summary:9" for row in rows))
 
 
 if __name__ == "__main__":

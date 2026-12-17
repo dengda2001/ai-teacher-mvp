@@ -187,13 +187,20 @@ def _schema_tables(conn: sqlite3.Connection) -> set[str]:
     }
 
 
+SCHEMA_VERSION = 1
+
+
 def ensure_schema(conn: sqlite3.Connection) -> bool:
-    """确保数据库符合 db/schema.sql；旧 M0 schema 会重建。返回是否重建。"""
+    """确保数据库符合 db/schema.sql；旧 M0/旧版本 schema 会重建。返回是否重建。"""
     tables = _schema_tables(conn)
-    required = {"tenant", "app_user", "subject", "chapter", "knowledge_point",
-                "lesson_block", "item", "item_version", "lesson_session",
-                "kp_progress", "answer", "student_memory", "event"}
-    if required.issubset(tables):
+    required = {
+        "tenant", "app_user", "subject", "chapter", "knowledge_point",
+        "equation", "lesson_block", "visual", "item", "item_version",
+        "lesson_product", "lesson_session", "credit_txn", "kp_progress",
+        "answer", "event", "student_memory",
+    }
+    version = int(conn.execute("PRAGMA user_version").fetchone()[0])
+    if required.issubset(tables) and version >= SCHEMA_VERSION:
         return False
 
     conn.execute("PRAGMA foreign_keys = OFF")

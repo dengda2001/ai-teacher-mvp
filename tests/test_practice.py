@@ -190,6 +190,17 @@ class PracticeTest(unittest.TestCase):
             )
 
 
+    def test_first_entry_persists_item_before_interrupt(self) -> None:
+        cmd = practice(
+            make_state(),  # type: ignore[arg-type]
+            repos=make_repos(make_items()),
+            ctx=make_ctx(),
+            event=None,
+        )
+        self.assertEqual(cmd.goto, "practice")
+        self.assertEqual(cmd.update["current_item_version_id"], 11)
+
+
 class FieldLeakTest(unittest.TestCase):
     def test_fields_whitelist_drops_answer_values(self) -> None:
         fields = _fields_from_spec(

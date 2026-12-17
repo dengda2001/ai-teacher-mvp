@@ -29,6 +29,7 @@ from .edges import (
     route_after_prepare,
     route_after_review_prev,
 )
+from .nodes import time_check
 from .state import TeachingState
 
 
@@ -55,6 +56,19 @@ def build_graph(deps: GraphDeps) -> Any:
     """构建并编译完整教学图。"""
     now = deps.now_fn
 
+    def time_up_summary(state: TeachingState) -> Command | None:
+        """交互节点/resume 入口的时间盒守卫：到点直接进入 summary。"""
+        if time_check(state, now_ms=now()):
+            return None
+        return Command(
+            goto="summary",
+            update={
+                "pending_question": None,
+                "submission": None,
+                "last_feedback": "本节时间已到，进入总结。",
+            },
+        )
+
     # --- 节点包装：把 repos/ctx/teacher/grader/planner/now_fn 注入节点 ---
     def begin(state: TeachingState) -> dict[str, Any]:
         return nodes.begin(
@@ -70,11 +84,17 @@ def build_graph(deps: GraphDeps) -> Any:
         )
 
     def review(state: TeachingState) -> Any:
+        stopped = time_up_summary(state)
+        if stopped is not None:
+            return stopped
         return nodes.review(
             state, repos=deps.repos, ctx=deps.ctx, now_ms=now()
         )
 
     def review_grade(state: TeachingState) -> Any:
+        stopped = time_up_summary(state)
+        if stopped is not None:
+            return stopped
         return nodes.review_grade(
             state,
             repos=deps.repos,
@@ -93,6 +113,9 @@ def build_graph(deps: GraphDeps) -> Any:
         )
 
     def explain_kp(state: TeachingState) -> Any:
+        stopped = time_up_summary(state)
+        if stopped is not None:
+            return stopped
         result = nodes.explain_kp(
             state, repos=deps.repos, ctx=deps.ctx, teacher=deps.teacher
         )
@@ -103,17 +126,29 @@ def build_graph(deps: GraphDeps) -> Any:
         return Command(goto="student_turn", update=result)
 
     def worked_example(state: TeachingState) -> Any:
+        stopped = time_up_summary(state)
+        if stopped is not None:
+            return stopped
         return nodes.worked_example(state, repos=deps.repos, ctx=deps.ctx)
 
     def example_grade(state: TeachingState) -> Any:
+        stopped = time_up_summary(state)
+        if stopped is not None:
+            return stopped
         return nodes.example_grade(
             state, repos=deps.repos, ctx=deps.ctx, grader=deps.grader
         )
 
     def example_solution(state: TeachingState) -> Any:
+        stopped = time_up_summary(state)
+        if stopped is not None:
+            return stopped
         return nodes.example_solution(state, repos=deps.repos, ctx=deps.ctx)
 
     def practice(state: TeachingState) -> Any:
+        stopped = time_up_summary(state)
+        if stopped is not None:
+            return stopped
         return nodes.practice(state, repos=deps.repos, ctx=deps.ctx)
 
     def grade(state: TeachingState) -> dict[str, Any]:
@@ -128,9 +163,15 @@ def build_graph(deps: GraphDeps) -> Any:
         )
 
     def student_turn(state: TeachingState) -> Any:
+        stopped = time_up_summary(state)
+        if stopped is not None:
+            return stopped
         return nodes.student_turn(state, repos=deps.repos, ctx=deps.ctx)
 
     def followup_agent(state: TeachingState) -> Any:
+        stopped = time_up_summary(state)
+        if stopped is not None:
+            return stopped
         return nodes.followup_agent(
             state, repos=deps.repos, ctx=deps.ctx, teacher=deps.teacher
         )
@@ -146,6 +187,9 @@ def build_graph(deps: GraphDeps) -> Any:
         )
 
     def next_kp(state: TeachingState) -> Any:
+        stopped = time_up_summary(state)
+        if stopped is not None:
+            return stopped
         return nodes.next_kp(state, repos=deps.repos, ctx=deps.ctx)
 
     def summary(state: TeachingState) -> dict[str, Any]:

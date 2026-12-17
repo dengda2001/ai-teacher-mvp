@@ -284,7 +284,7 @@ CREATE TABLE answer (
   time_s            REAL,
   trace_id          TEXT,
   created_at        INTEGER NOT NULL,
-  UNIQUE (student_id, item_version_id, cycle, attempt_no, source) -- practice/diagnostic 可同题同 attempt
+  UNIQUE (student_id, lesson_session_id, item_version_id, cycle, attempt_no, source) -- 跨课次可重做；practice/diagnostic 可同题同 attempt
 );
 CREATE INDEX ix_answer_item ON answer(student_id, item_version_id, cycle, attempt_no);
 CREATE INDEX ix_answer_student_time ON answer(student_id, created_at);
@@ -360,3 +360,6 @@ SELECT
 FROM kp_progress p
 JOIN knowledge_point kp ON kp.id = p.kp_id
 GROUP BY p.tenant_id, p.student_id, p.chapter_id;
+
+-- schema 版本：递增后 app.seed 会重建旧库
+PRAGMA user_version = 1;

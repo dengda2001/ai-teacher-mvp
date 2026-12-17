@@ -156,6 +156,25 @@ class NextKpTest(unittest.TestCase):
         self.assertIsNone(cmd.update["kp_id"])
 
 
+    def test_next_kp_resets_strategy_and_cycle(self) -> None:
+        progress = FakeProgressRepo(
+            [
+                {"kp_id": 1, "status": KPStatus.PASSED},
+                {"kp_id": 2, "status": KPStatus.PENDING},
+            ]
+        )
+        cmd = next_kp(
+            {"student_id": 2, "chapter_id": 3, "strategy": 1, "cycle": 1},  # type: ignore[arg-type]
+            repos=make_repos(progress),
+            ctx=make_ctx(),
+        )
+        self.assertEqual(cmd.goto, "prepare")
+        self.assertEqual(cmd.update["kp_id"], 2)
+        self.assertEqual(cmd.update["strategy"], 0)
+        self.assertEqual(cmd.update["cycle"], 0)
+        self.assertEqual(progress.marked, [(2, 2, KPStatus.CURRENT)])
+
+
 class SummaryTest(unittest.TestCase):
     def test_writes_lesson_summary_and_ends_session(self) -> None:
         progress = FakeProgressRepo(
@@ -225,6 +244,34 @@ class SummaryTest(unittest.TestCase):
         structured = json.loads(memory.upserts[0]["structured"])
         self.assertEqual(structured["weak_kp_ids"], [2, 4])
         self.assertEqual(structured["covered_kp_ids"], [1, 2, 4])
+
+
+    def test_memory_failure_does_not_prevent_session_finish(self) -> None:
+        class FailingMemory(FakeMemoryRepo):
+            def upsert(self, **fields: Any) -> None:
+                raise RuntimeError("memory down")
+
+        progress = FakeProgressRepo(
+            [{"kp_id": 1, "status": KPStatus.PASSED, "evidence_n": 2}],
+            chapter={"status": ChapterStatus.IN_PROGRESS},
+        )
+        sessions = FakeSessionRepo()
+        events = FakeEventRepo()
+        out = summary(
+            {
+                "tenant_id": 1,
+                "student_id": 2,
+                "chapter_id": 3,
+                "lesson_session_id": 10,
+                "ends_at_ms": 1000,
+            },  # type: ignore[arg-type]
+            repos=make_repos(progress, memory=FailingMemory(), sessions=sessions, events=events),
+            ctx=make_ctx(),
+            now_ms=1500,
+        )
+        self.assertFalse(out["chapter_complete"])
+        self.assertEqual(sessions.updates[0][1]["status"], LessonStatus.ENDED)
+        self.assertEqual(events.logs[0]["name"], EventName.LESSON_TIMEOUT)
 
 
 if __name__ == "__main__":

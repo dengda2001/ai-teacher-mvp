@@ -168,5 +168,41 @@ class ReviewPrevTest(unittest.TestCase):
         self.assertEqual(out["review_items"], [21])
 
 
+    def test_excludes_current_kp_from_review(self) -> None:
+        memory = FakeMemoryRepo([lesson_summary({"weak_kp_ids": [1, 2]})])
+        items = FakeItemRepo([practice_item(11, 1), practice_item(21, 2)])
+        out = review_prev(
+            {"student_id": 2, "chapter_id": 1, "kp_id": 1},  # type: ignore[arg-type]
+            repos=make_repos(memory, items),
+            ctx=make_ctx(),
+            now_ms=1000,
+        )
+        self.assertFalse(out["review_done"])
+        self.assertEqual(out["review_items"], [21])
+
+    def test_current_kp_only_skips_review(self) -> None:
+        memory = FakeMemoryRepo([lesson_summary({"weak_kp_ids": [1]})])
+        items = FakeItemRepo([practice_item(11, 1), practice_item(12, 1)])
+        out = review_prev(
+            {"student_id": 2, "chapter_id": 1, "kp_id": 1},  # type: ignore[arg-type]
+            repos=make_repos(memory, items),
+            ctx=make_ctx(),
+            now_ms=1000,
+        )
+        self.assertTrue(out["review_done"])
+        self.assertEqual(out["review_items"], [])
+
+    def test_review_deadline_capped_by_lesson_end(self) -> None:
+        memory = FakeMemoryRepo([lesson_summary({"weak_kp_ids": [1]})])
+        items = FakeItemRepo([practice_item(11, 1)])
+        out = review_prev(
+            {"student_id": 2, "chapter_id": 1, "ends_at_ms": 70_000},  # type: ignore[arg-type]
+            repos=make_repos(memory, items),
+            ctx=make_ctx(),
+            now_ms=10_000,
+        )
+        self.assertEqual(out["review_deadline_ms"], 70_000)
+
+
 if __name__ == "__main__":
     unittest.main()

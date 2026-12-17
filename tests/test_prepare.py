@@ -342,5 +342,27 @@ class PrepareTest(unittest.TestCase):
         self.assertEqual(progress.marked, [(2, 1, KPStatus.CURRENT)])
 
 
+    def test_current_kp_across_lesson_restores_cycle_and_strategy(self) -> None:
+        rows = [
+            {
+                "kp_id": 1,
+                "status": KPStatus.CURRENT,
+                "cycle": 1,
+                "strategy": 1,
+            }
+        ]
+        progress = FakeProgressRepo(rows)
+        kp = {"id": 1, "assessment_mode": AssessmentMode.EVIDENCE, "threshold": 0.75, "min_evidence": 2}
+        out = prepare(
+            {"student_id": 2, "chapter_id": 1},  # type: ignore[arg-type]
+            repos=make_repos(progress, FakeContentRepo(kp), FakeItemRepo([]), FakeMemoryRepo([])),
+            ctx=make_ctx(),
+        )
+        self.assertEqual(out["kp_id"], 1)
+        self.assertEqual(out["strategy"], 1)
+        self.assertEqual(out["cycle"], 1)
+        self.assertEqual(progress.marked, [])
+
+
 if __name__ == "__main__":
     unittest.main()

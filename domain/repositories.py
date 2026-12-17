@@ -186,6 +186,19 @@ class EventRepo(Protocol):
         """写一条事件；client_event_id 幂等。"""
 
 
+class StepRepo(Protocol):
+    """step 级原子提交：answer + kp_progress 重算 + event。"""
+
+    def commit_practice_answer(
+        self,
+        *,
+        answer: dict[str, Any],
+        kp_id: int,
+        event: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """单事务写入 practice answer、重算并投影 kp_progress，可选写 event。"""
+
+
 @dataclass(frozen=True)
 class Repos:
     """节点依赖的 repository 集合；由 adapter 注入，便于测试替身。"""
@@ -197,3 +210,4 @@ class Repos:
     answers: AnswerRepo
     memory: MemoryRepo
     events: EventRepo
+    steps: StepRepo | None = None

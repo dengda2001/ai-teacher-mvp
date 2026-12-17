@@ -171,9 +171,12 @@ class FullChapterSqliteTest(unittest.TestCase):
         memories = self.repos.memory.list(2, kind=int(MemoryKind.LESSON_SUMMARY))
         self.assertEqual(len(memories), 1)
         events = self.store.conn.execute(
-            "SELECT name FROM event WHERE lesson_session_id=?", (session_id,)
+            "SELECT name FROM event WHERE lesson_session_id=? ORDER BY id", (session_id,)
         ).fetchall()
-        self.assertEqual([row["name"] for row in events], [int(EventName.LESSON_COMPLETED)])
+        names = [row["name"] for row in events]
+        self.assertEqual(names.count(int(EventName.ANSWER_SUBMITTED)), 14)
+        self.assertEqual(names.count(int(EventName.LESSON_COMPLETED)), 1)
+        self.assertEqual(names[-1], int(EventName.LESSON_COMPLETED))
 
 
 if __name__ == "__main__":

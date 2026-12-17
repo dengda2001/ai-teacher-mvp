@@ -35,7 +35,7 @@
   - `context_pack`：`kp`、`blocks`、`equations`、`visuals`、`examples`、`practice_items`；**不含 answer/answer_spec/solution**。
   - `memory_pack`：`{"kp_id", "entries"}`。
 - **DB 读**：`kp_progress`、`lesson_block`、`equation`、`visual`、`item/item_version`、`student_memory`。
-- **DB 写**：首次进入章节时 `seed_for_chapter` 补 pending 行；选中 pending 且 KP 内容校验通过后 `mark(current)`（同章旧 current 自动降回 pending）；已 current 不重复写。
+- **DB 写**：首次进入章节时 `seed_for_chapter` 补 pending 行；选中 pending 且 KP 内容校验通过后 `mark(current)`（同章旧 current 自动降回 pending）；已 current 不重复写。跨课次继续同一 current KP 时从 `kp_progress` 恢复 `cycle/strategy`。
 - **不变量**：只当前 KP；同学生同章最多一个 current；memory 取 5–10 条；不塞整章；练习前不把答案塞进 context。
 - **失败**：没有可选 KP → `kp_id=None`（图去 summary）；超时 → 路由到 summary；没有 approved item → explanation_only；KP 内容缺失 → 报错且不 mark。
 - **验收**：state 的 `kp_id` 为 current/pending 时优先；否则 current；否则第一个 pending；选中 pending 后 DB 状态为 current；全 done/passed → `kp_id=None`；context 不含答案。
@@ -181,7 +181,7 @@
 ### `finish_kp` / `next_kp`
 
 - **finish_kp**：读 `kp_outcome` 标记 passed/abandoned；写 strategy_effect memory；清 plan/临时 payload；返回 `Command(goto="next_kp")`。
-- **next_kp**：找下一个 pending；找到 → mark current → `Command(goto="prepare", update={"kp_id": next_id})`；没有 → `Command(goto="summary")`。
+- **next_kp**：找下一个 pending；找到 → mark current → `Command(goto="prepare", update={"kp_id": next_id, "strategy": 0, "cycle": 0})`；没有 → `Command(goto="summary")`。到点时直接 summary，不提前 mark 下一 KP。
 - **不变量**：只写 `kp_progress`/memory；不改 `v_chapter_progress`（视图自动算）；strategy_effect 按 kp/strategy 幂等 upsert。
 - **验收**：passed/abandoned 区分；章节 gate 正确；next_kp 不重复选 current。
 

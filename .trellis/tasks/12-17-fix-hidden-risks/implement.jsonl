@@ -1,0 +1,4 @@
+{"file": "docs/contracts.md", "reason": "数据契约、answer 唯一键、memory 合并语义、事件/掌握度规则"}
+{"file": "docs/teaching-graph.md", "reason": "教学图节点/时间盒/checkpoint/commit_step 设计"}
+{"file": "docs/graph-handoff.md", "reason": "各节点输入输出、DB 写与验收标准"}
+{"file": "db/schema.sql", "reason": "answer 唯一键、kp_progress、event 等 schema"}

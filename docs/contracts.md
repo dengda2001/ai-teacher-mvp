@@ -95,7 +95,7 @@
 `evidence_n = correct_n + wrong_n`。
 
 - `answer.submission_id` 必须确定性/幂等（如 `hash(thread_id, item_version_id, cycle, attempt_no, source)`）。
-- `answer` 有 `UNIQUE (student_id, item_version_id, cycle, attempt_no, source)`；同一 attempt/source 不能重复；practice 和 diagnostic 可以同题同 attempt 各存一条。
+- `answer` 有 `UNIQUE (student_id, lesson_session_id, item_version_id, cycle, attempt_no, source)`；同一课次同一 attempt/source 不能重复；practice 和 diagnostic 可以同题同 attempt 各存一条；跨课次重做同一题允许新记录。
 - `kp_progress.correct_n/wrong_n/evidence_n/level` 是**投影**，不是事实源；resume 或对账时从 `answer` 重算当前 cycle，不信任增量。
 
 ### 2.2 level / pass
@@ -311,7 +311,7 @@ SELECT * FROM answer WHERE student_id = ? ORDER BY created_at DESC LIMIT 20;
 | episodic | 每节 lesson_summary、薄弱 KP、下次复习 | `student_memory(kind=3)` | `summary` 写，`review_prev` 读 |
 | profile | 偏好图示/类比/拆步骤、目标 | `student_memory(kind=1/4)` | 学生/管理员确认 |
 
-- 去重：`UNIQUE(student_id, kind, memory_key)`；合并时 `evidence_count += 1`、`confidence` 上调。
+- 去重：`UNIQUE(student_id, kind, memory_key)`；合并时 `evidence_count` 累加（`lesson_summary` 同内容重复写保持幂等）、`confidence` 取较高值；confirmed 状态不被普通写入降级。
 - `llm_inferred` 默认 `proposed`，不能直接当事实用；`confirmed` 才强使用；`rejected/expired` 不用。
 - 写时机：`finish_kp` 更新 strategy_effect/misconception evidence；`summary` 写 lesson_summary；**不每轮写**。
 - 读时机：`prepare` 读 memory pack（当前 KP + 最近 1–2 条 lesson_summary + confirmed 偏好）；不全量注入。

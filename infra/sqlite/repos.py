@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from domain.enums import KPStatus, LessonStatus
+from domain.enums import KPStatus, LessonStatus, Verdict
 from domain.repositories import Repos, Row
 
 
@@ -460,9 +460,16 @@ class SqliteAnswerRepo:
         except sqlite3.IntegrityError:
             # 同一 item/cycle/attempt/source 已存在（可能 submission_id 不同）：幂等返回旧行。
             row = self.conn.execute(
-                "SELECT id FROM answer WHERE student_id=? AND item_version_id=? "
-                "AND cycle=? AND attempt_no=? AND source=?",
-                (student_id, item_version_id, cycle, attempt_no, int(source)),
+                "SELECT id FROM answer WHERE student_id=? AND lesson_session_id=? "
+                "AND item_version_id=? AND cycle=? AND attempt_no=? AND source=?",
+                (
+                    student_id,
+                    lesson_session_id,
+                    item_version_id,
+                    cycle,
+                    attempt_no,
+                    int(source),
+                ),
             ).fetchone()
             if row is not None:
                 return int(row["id"])
@@ -496,17 +503,68 @@ class SqliteMemoryRepo:
         self.conn = conn
 
     def load_pack(self, student_id: int, kp_id: int | None, limit: int = 10) -> list[Row]:
-        sql = (
-            "SELECT * FROM student_memory WHERE student_id=? "
-            "AND status NOT IN (2, 3) AND (kind=3 OR (kind=1 AND status=1) "
+        """按类别取记忆包：当前 KP 条目 + 最近 1–2 条 summary + confirmed 偏好。
+
+        分类查询后再合并，避免大量 lesson_summary 把当前 KP 记忆/偏好挤出 limit。
+        """
+        if limit <= 0:
+            return []
+        rows: list[Row] = []
+        seen_ids: set[int] = set()
+
+        def add(items: list[Row]) -> None:
+            for item in items:
+                row_id = int(item["id"])
+                if row_id in seen_ids:
+                    continue
+                seen_ids.add(row_id)
+                rows.append(item)
+
+        # 最近 summary：教学记忆需要 2 条；纯 review_prev 调用时保留最近 5 条。
+        summary_limit = min(limit, 2 if kp_id is not None else 5)
+        add(
+            _dicts(
+                self.conn.execute(
+                    "SELECT * FROM student_memory WHERE student_id=? "
+                    "AND kind=3 AND status NOT IN (2, 3) "
+                    "ORDER BY last_seen_at DESC, id DESC LIMIT ?",
+                    (student_id, summary_limit),
+                ).fetchall()
+            )
         )
-        params: list[Any] = [student_id]
+
+        # confirmed 偏好：最多 3 条，且不超过剩余额度。
+        remaining = max(0, limit - len(rows))
+        pref_limit = min(3, remaining)
+        if pref_limit > 0:
+            add(
+                _dicts(
+                    self.conn.execute(
+                        "SELECT * FROM student_memory WHERE student_id=? "
+                        "AND kind=1 AND status=1 "
+                        "ORDER BY last_seen_at DESC, id DESC LIMIT ?",
+                        (student_id, pref_limit),
+                    ).fetchall()
+                )
+            )
+
+        # 当前 KP 的 misconception/strategy_effect 等，用剩余额度。
         if kp_id is not None:
-            sql += "OR kp_id=? "
-            params.append(kp_id)
-        sql += ") ORDER BY last_seen_at DESC, id DESC LIMIT ?"
-        params.append(limit)
-        return _dicts(self.conn.execute(sql, params).fetchall())
+            remaining = max(0, limit - len(rows))
+            if remaining > 0:
+                add(
+                    _dicts(
+                        self.conn.execute(
+                            "SELECT * FROM student_memory WHERE student_id=? "
+                            "AND kp_id=? AND status NOT IN (2, 3) "
+                            "ORDER BY last_seen_at DESC, id DESC LIMIT ?",
+                            (student_id, kp_id, remaining),
+                        ).fetchall()
+                    )
+                )
+
+        rows.sort(key=lambda item: (int(item.get("last_seen_at") or 0), int(item.get("id") or 0)), reverse=True)
+        return rows[:limit]
 
     def upsert(
         self,
@@ -536,11 +594,16 @@ class SqliteMemoryRepo:
                 "chapter_id=COALESCE(excluded.chapter_id, student_memory.chapter_id), "
                 "kp_id=COALESCE(excluded.kp_id, student_memory.kp_id), "
                 "content=excluded.content, structured=excluded.structured, "
-                "confidence=excluded.confidence, "
-                "evidence_count=CASE WHEN student_memory.content=excluded.content "
+                "confidence=MAX(student_memory.confidence, excluded.confidence), "
+                "evidence_count=CASE "
+                "WHEN excluded.kind=3 AND student_memory.content=excluded.content "
                 "THEN student_memory.evidence_count "
-                "ELSE student_memory.evidence_count + excluded.evidence_count END, "
-                "source=excluded.source, status=excluded.status, "
+                "WHEN student_memory.content=excluded.content "
+                "THEN student_memory.evidence_count + excluded.evidence_count "
+                "ELSE excluded.evidence_count END, "
+                "source=excluded.source, "
+                "status=CASE WHEN student_memory.status=1 AND excluded.source<>2 "
+                "THEN student_memory.status ELSE excluded.status END, "
                 "last_seen_at=excluded.last_seen_at, updated_at=excluded.updated_at",
                 (
                     tenant_id,
@@ -615,6 +678,189 @@ class SqliteEventRepo:
             )
 
 
+class SqliteStepRepo:
+    """step 级单事务提交：answer + kp_progress 重算 + event。"""
+
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self.conn = conn
+
+    def commit_practice_answer(
+        self,
+        *,
+        answer: dict[str, Any],
+        kp_id: int,
+        event: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """单事务内写 answer、重算 kp_progress 投影并写 answer_submitted event。"""
+        student_id = int(answer["student_id"])
+        lesson_session_id = int(answer["lesson_session_id"])
+        item_version_id = int(answer["item_version_id"])
+        cycle = int(answer["cycle"])
+        attempt_no = int(answer["attempt_no"])
+        strategy = int(answer["strategy"])
+        source = int(answer["source"])
+        created_at = int(answer["created_at"])
+        submission_id = str(answer["submission_id"])
+
+        with self.conn:
+            existing = None
+            row = self.conn.execute(
+                "SELECT * FROM answer WHERE submission_id=?",
+                (submission_id,),
+            ).fetchone()
+            if row is None:
+                # 同课次同一自然键（例如重复提交）也应按幂等处理。
+                row = self.conn.execute(
+                    "SELECT * FROM answer WHERE student_id=? AND lesson_session_id=? "
+                    "AND item_version_id=? AND cycle=? AND attempt_no=? AND source=?",
+                    (
+                        student_id,
+                        lesson_session_id,
+                        item_version_id,
+                        cycle,
+                        attempt_no,
+                        source,
+                    ),
+                ).fetchone()
+            if row is not None:
+                existing = row
+                answer_id = int(row["id"])
+            else:
+                cur = self.conn.execute(
+                    "INSERT INTO answer("
+                    "submission_id,tenant_id,student_id,lesson_session_id,"
+                    "item_version_id,cycle,attempt_no,strategy,submitted,verdict,"
+                    "score,source,time_s,trace_id,created_at"
+                    ") VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (
+                        submission_id,
+                        int(answer["tenant_id"]),
+                        student_id,
+                        lesson_session_id,
+                        item_version_id,
+                        cycle,
+                        attempt_no,
+                        strategy,
+                        str(answer["submitted"]),
+                        int(answer["verdict"]),
+                        answer.get("score"),
+                        source,
+                        float(answer.get("time_s") or 0.0),
+                        answer.get("trace_id"),
+                        created_at,
+                    ),
+                )
+                answer_id = int(cur.lastrowid)
+
+            # 从当前 cycle 的首次 practice 作答重算投影（同事务内读）。
+            rows = self.conn.execute(
+                "SELECT a.verdict FROM answer a "
+                "JOIN item_version iv ON iv.id = a.item_version_id "
+                "JOIN item i ON i.id = iv.item_id "
+                "WHERE a.student_id=? AND i.knowledge_point_id=? "
+                "AND a.cycle=? AND a.attempt_no=1 AND a.source=0",
+                (student_id, kp_id, cycle),
+            ).fetchall()
+            correct_n = sum(1 for r in rows if int(r["verdict"]) == int(Verdict.CORRECT))
+            wrong_n = sum(
+                1
+                for r in rows
+                if int(r["verdict"]) in (int(Verdict.INCORRECT), int(Verdict.PARTIAL))
+            )
+            evidence_n = correct_n + wrong_n
+            level = (
+                (1 + correct_n) / (2 + correct_n + wrong_n)
+                if evidence_n > 0
+                else 0.0
+            )
+            kp = self.conn.execute(
+                "SELECT chapter_id FROM knowledge_point WHERE id=?",
+                (kp_id,),
+            ).fetchone()
+            if kp is None:
+                raise ValueError(f"knowledge_point 不存在：{kp_id}")
+            chapter_id = int(kp["chapter_id"])
+            item_row = self.conn.execute(
+                "SELECT item_id FROM item_version WHERE id=?",
+                (item_version_id,),
+            ).fetchone()
+            current_item_id = int(item_row["item_id"]) if item_row is not None else None
+            progress = self.conn.execute(
+                "SELECT state_version FROM kp_progress WHERE student_id=? AND kp_id=?",
+                (student_id, kp_id),
+            ).fetchone()
+            if progress is None:
+                self.conn.execute(
+                    "INSERT INTO kp_progress("
+                    "tenant_id,student_id,chapter_id,kp_id,status,cycle,strategy,"
+                    "current_item_id,phase,attempts,replans,correct_n,wrong_n,"
+                    "evidence_n,level,state_version,updated_at"
+                    ") VALUES (?,?,?,?,?,?,?,?,0,0,0,?,?,?,?,1,?)",
+                    (
+                        int(answer["tenant_id"]),
+                        student_id,
+                        chapter_id,
+                        kp_id,
+                        int(KPStatus.PENDING),
+                        cycle,
+                        strategy,
+                        current_item_id,
+                        correct_n,
+                        wrong_n,
+                        evidence_n,
+                        level,
+                        created_at,
+                    ),
+                )
+            else:
+                self.conn.execute(
+                    "UPDATE kp_progress SET cycle=?, strategy=?, current_item_id=?, "
+                    "correct_n=?, wrong_n=?, evidence_n=?, level=?, "
+                    "state_version=state_version+1, updated_at=? "
+                    "WHERE student_id=? AND kp_id=?",
+                    (
+                        cycle,
+                        strategy,
+                        current_item_id,
+                        correct_n,
+                        wrong_n,
+                        evidence_n,
+                        level,
+                        created_at,
+                        student_id,
+                        kp_id,
+                    ),
+                )
+
+            if event is not None:
+                self.conn.execute(
+                    "INSERT OR IGNORE INTO event("
+                    "tenant_id,student_id,lesson_session_id,client_event_id,name,"
+                    "props,source,trace_id,created_at"
+                    ") VALUES (?,?,?,?,?,?,?,?,?)",
+                    (
+                        int(event["tenant_id"]),
+                        int(event["student_id"]),
+                        int(event["lesson_session_id"]),
+                        event.get("client_event_id"),
+                        int(event["name"]),
+                        event.get("props"),
+                        int(event.get("source", 2)),
+                        event.get("trace_id"),
+                        int(event["created_at"]),
+                    ),
+                )
+
+        return {
+            "answer_id": answer_id,
+            "new_answer": existing is None,
+            "correct_n": correct_n,
+            "wrong_n": wrong_n,
+            "evidence_n": evidence_n,
+            "level": level,
+        }
+
+
 class SqliteStore:
     """持有 SQLite 连接与 7 个 repository 的容器。"""
 
@@ -633,6 +879,7 @@ class SqliteStore:
         self.answers = SqliteAnswerRepo(self.conn)
         self.memory = SqliteMemoryRepo(self.conn)
         self.events = SqliteEventRepo(self.conn)
+        self.steps = SqliteStepRepo(self.conn)
         self.repos = Repos(
             sessions=self.sessions,
             progress=self.progress,
@@ -641,6 +888,19 @@ class SqliteStore:
             answers=self.answers,
             memory=self.memory,
             events=self.events,
+            steps=self.steps,
+        )
+
+    def commit_step(
+        self,
+        *,
+        answer: dict[str, Any],
+        kp_id: int,
+        event: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """兼容入口：内容与 repos.steps.commit_practice_answer 相同。"""
+        return self.steps.commit_practice_answer(
+            answer=answer, kp_id=kp_id, event=event
         )
 
     def close(self) -> None:
