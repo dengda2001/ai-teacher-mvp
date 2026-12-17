@@ -50,7 +50,7 @@ START
 - **review 的追问回 review**：`question` → `student_turn`，`last_node="review"`；回答完回 `review`，继续当前 `review_index`，不推进、不进入 `review_grade`。
 - 学生随时提问：`student_turn` 是共享闸门；`last_node` 记录入口，代码静态表决定 question/continue/retry 落点；**先不设次数上限**，由 40 分钟时间/成本兜底。
 - 作答前不泄漏答案/解法；feedback 后可讲错因；follow-up 不改 verdict/mastery。
-- hint 按钮：`hint` 是事件，回到当前交互节点重新 `interrupt`，只改 `hint_level`；不进入下一阶段、不判分。
+- hint 按钮：`hint` 是事件，回到当前交互节点重新 `interrupt`；M1a 在 `practice` 生效：`hint_level+1` 并通过 `Teacher.hint`（失败/泄漏时确定性 fallback）生成提示文本写入 `hint_text`，在重新 `interrupt` 的 payload 里返回 `hint_level` + `hint`。不进入下一阶段、不判分；`review` / `worked_example` 暂不接受 `hint`。
 - 40 分钟现实覆盖 3–5 KP；summary=本节结束，章节可能 `in_progress`。
 
 ## 0.3 学生记忆（student_memory）
@@ -133,7 +133,8 @@ class TeachingState(MessagesState, total=False):
     pending_question: str | None    # 当前学生问题原文；student_turn → followup_agent
     last_verdict: dict | None       # {verdict, level, evidence_n}；decide 用
     last_feedback: str | None       # 最近反馈文本
-    hint_level: int                 # 当前题提示等级
+    hint_level: int                 # 当前题提示等级；0=未使用
+    hint_text: str | None           # 当前题最近一级提示文本；hint_level=0 时为空；跨 interrupt 复用避免重复调 LLM
 
     # 一次性 payload
     submission: dict | None         # review/example/practice 共用；判分后清空
@@ -277,11 +278,13 @@ interrupt({
   "q_id": item_version_id,
   "stem": "...",
   "answer_type": 0,       # M1a: numeric(多字段) / short_text
-  "fields": [{"key":"R","label":"Resistance","unit":"Ω","kind":"numeric"}],
+  # 注意：seed 数据实际只有 key/label/unit；kind 若源数据提供则白名单透传
+  "fields": [{"key":"R","label":"Resistance","unit":"Ω"}],
   "options": [],
   "index": 1,
   "total": 3,
-  "hint_level": 0,
+  "hint_level": 0,        # 0=未使用
+  "hint": None,           # hint_level>0 时为当前级提示文本
 })
 resume = Command(resume={
   "type": "submit",
@@ -291,10 +294,16 @@ resume = Command(resume={
 ```
 
 - 选当前 KP 的 approved practice item；优先复用 `current_item_version_id`；否则选当前 cycle 未做过的题。
-- `submit` → `grade`；`question` → `student_turn`（`last_node="practice"`）；`hint` → `hint_level+1` 后重新 interrupt。
+- `submit` → `grade`；`question` → `student_turn`（`last_node="practice"`）；`hint` → `hint_level+1`，生成当前级提示并重新 interrupt。
+- **提示契约（无 schema 列、无 seed hint 文本）**：
+  - M1a 的 22 题没有 `item_version.hint` 列/字段，提示由 `Teacher.hint(item, kp, material, state, hint_level)` 动态生成；prompt 为 `prompts/system/base.md` + `prompts/teachers/<subject>.md` + `prompts/hint/base.md`。Teacher 未实现/抛错/返回空/命中泄漏校验时使用 `runtime/teaching/hints.py` 的确定性 fallback（从 `answer_spec` 公开字段 + `solution_steps` 的无数字符号关系式按等级推导）。
+  - 分级：level 1 给方向/所求量/应回忆的公式；level 2 给下一步思路或关系式；level 3+ 给方法步骤/要点；始终不给最终数值或答案句。
+  - 防泄漏：numeric 题 `answer_spec` 的 `value` / `tolerance`（含常见格式化/单位缩放形式）不得出现在 `hint` 文本或 payload；`fields` 仍只白名单透传，不含 `value` / `tolerance`。short_text 不照抄 `answer` / `solution_steps` 原句、不返回结果数值。
+  - 提示通过重新 `interrupt` 的 payload 返回（不新增 `hint_chunk` 流式事件）；生成结果写入 `hint_text` checkpoint，resume 重建 payload 时不重复调用 LLM。
+  - `review` / `worked_example` 暂不接受 `hint`（仅 `practice` 支持）。
 - 没有题 → summary；`prepare` 应已标 explanation_only。
-- 学生作答后 resume；刷新/断网时 checkpoint 保留 interrupt；作答前不写 answer、不泄漏答案。
-- `answer_attempt` 新题为 1；复用当前题时保留状态。
+- 学生作答后 resume；刷新/断网时 checkpoint 保留 interrupt；作答前不写 answer、不泄漏答案；hint 也不写 answer/mastery。
+- `answer_attempt` 新题为 1；复用当前题时保留状态（含 `hint_level` / `hint_text`）。
 
 ### 5.6 `grade`（代码 + LLM judge）
 

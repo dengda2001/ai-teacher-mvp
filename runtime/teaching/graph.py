@@ -149,7 +149,9 @@ def build_graph(deps: GraphDeps) -> Any:
         stopped = time_up_summary(state)
         if stopped is not None:
             return stopped
-        return nodes.practice(state, repos=deps.repos, ctx=deps.ctx)
+        return nodes.practice(
+            state, repos=deps.repos, ctx=deps.ctx, teacher=deps.teacher
+        )
 
     def grade(state: TeachingState) -> dict[str, Any]:
         return nodes.grade(

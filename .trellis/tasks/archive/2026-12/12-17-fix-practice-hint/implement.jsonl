@@ -1,0 +1,5 @@
+{"file": "docs/teaching-graph.md", "reason": "教学图 §5.5 practice/hint 契约与 state 设计"}
+{"file": "docs/contracts.md", "reason": "运行时事件/答案字段与多字段 numeric 契约"}
+{"file": "prompts/README.md", "reason": "LLM prompt 目录与组合约定"}
+{"file": ".trellis/spec/backend/index.md", "reason": "后端开发规范入口"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "跨层数据契约检查清单"}

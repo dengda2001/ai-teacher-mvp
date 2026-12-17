@@ -52,6 +52,7 @@ class TeachingState(MessagesState, total=False):
     last_feedback: str | None      # 最近一次给学生看的反馈文本
     last_submission: dict[str, Any] | None  # 最近一次提交；仅 after_feedback 追问可用
     hint_level: int                # 当前题提示等级；0=未使用
+    hint_text: str | None          # 当前题最近一级提示文本；hint_level=0 时为空；跨 interrupt 复用
 
     # ---------------- 一次性 payload ----------------
     submission: dict[str, Any] | None  # 当前 review/example/practice 提交；判分后清空

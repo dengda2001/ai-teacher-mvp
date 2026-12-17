@@ -209,7 +209,13 @@ numeric 多字段 `answer_spec`：
 ]}
 ```
 
-interrupt payload 带 `fields: [{key,label,unit,kind}]`；提交 `{"R":"4.0","P":"36","W":"8640"}`。
+interrupt payload 带 `fields: [{key,label,unit}]`（`_fields_from_spec` 白名单允许 `kind`，但 seed 数据只有 `key/label/unit`；绝不带 `value`/`tolerance`）；提交 `{"R":"4.0","P":"36","W":"8640"}`。
+
+**practice 提示（hint，不改 schema）**：`item_version` 没有 hint 列，提示运行时生成：
+- `hint` 事件 → `hint_level+1`；`Teacher.hint(...)`（`prompts/hint/base.md`）失败/空/泄漏时用确定性 fallback；
+- 重新 `interrupt` 的 `practice_question` payload 带 `hint_level` 和 `hint`（文本）；不使用 `hint_chunk` 流式事件；
+- numeric 题提示文本与 payload 不得包含 `answer_spec` 的 `value` / `tolerance`；short_text 不照抄参考答案/解答步骤；
+- 生成结果写 state `hint_text`，resume 重建 payload 不复调 LLM；只记 `event.name=8 (hint_used)`，不写 `answer` / mastery。
 
 **学生提问**：在 `review` / `explain` / `worked_example` / `practice` / `feedback` 后都允许 `question` 事件，**先不设次数上限**；由 40 分钟时间预算和成本上限兜底。作答前的追问不能给答案/完整解法；feedback 后的追问可以讲错因，但不能改 verdict/mastery。`last_node` 由 review/explain_kp/worked_example/practice/grade 写，`review_grade`/`example_grade` 不写；落点由静态表决定。
 

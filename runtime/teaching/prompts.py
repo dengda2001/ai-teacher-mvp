@@ -107,3 +107,12 @@ def load_followup_prompts(subject_code: str | None) -> dict[str, str]:
         "teacher": read_prompt(_subject_file(subject_code)),
         "followup": read_prompt("followup/base.md"),
     }
+
+
+def load_hint_prompts(subject_code: str | None) -> dict[str, str]:
+    """加载 practice hint 的 prompt：system + teacher + 分级提示规则。"""
+    return {
+        "system": read_prompt("system/base.md"),
+        "teacher": read_prompt(_subject_file(subject_code)),
+        "hint": read_prompt("hint/base.md"),
+    }

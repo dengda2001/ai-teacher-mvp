@@ -122,7 +122,7 @@ class PracticeTest(unittest.TestCase):
         self.assertEqual(cmd.update["last_node"], "practice")
         self.assertEqual(cmd.update["pending_question"], "why?")
 
-    def test_hint_does_not_submit(self) -> None:
+    def test_hint_does_not_submit_and_returns_text(self) -> None:
         cmd = practice(
             make_state(),  # type: ignore[arg-type]
             repos=make_repos(make_items()),
@@ -132,6 +132,7 @@ class PracticeTest(unittest.TestCase):
         self.assertEqual(cmd.goto, "practice")
         self.assertEqual(cmd.update["hint_level"], 1)
         self.assertIsNone(cmd.update["submission"])
+        self.assertTrue(str(cmd.update.get("hint_text") or "").strip())
 
     def test_reuses_current_item_on_reentry(self) -> None:
         cmd = practice(

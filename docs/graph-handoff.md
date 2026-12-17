@@ -132,13 +132,14 @@
 ### `practice` / `ask_check`
 
 - **目的**：出当前 KP 的 approved practice item；`interrupt` 等作答；可给 hint；可提问。
-- **输入**：`context_pack.practice_items`、`current_item_version_id`、`cycle`、`answer_attempt`、`hint_level`、answers 历史。
-- **输出**：题目 payload（多字段 numeric / short_text）；resume 收 `submit/question/hint`，用 `Command` 分流。
+- **输入**：`context_pack.practice_items`、`current_item_version_id`、`cycle`、`answer_attempt`、`hint_level`、`hint_text`、answers 历史。
+- **输出**：题目 payload（多字段 numeric / short_text，含 `hint_level` + `hint`）；resume 收 `submit/question/hint`，用 `Command` 分流。
 - **选题**：优先复用 `current_item_version_id`；否则选当前 cycle 未做过的题；全做过才复用第一题。
-- **DB**：只读；作答前不写 `answer`/`mastery`；`hint` 只改 `hint_level`。
-- **不变量**：不泄漏答案；多字段；`source=practice`；interrupt 重跑不换题。
-- **失败**：没有题时 explanation_only → `finish_kp(passed)`；非 explanation_only 无题 → summary；学生提问 → `student_turn`，`last_node="practice"`。
-- **验收**：多字段可提交；hint 可点；提问不提交答案；resume 同题。
+- **hint**：`Teacher.hint(item, kp, material, state, hint_level)`（prompt 在 `prompts/hint/base.md`）；Teacher 未实现/异常/空输出/泄漏答案时走确定性 fallback；结果写 `hint_text` 并随重新 `interrupt` 的 payload 返回，不新增流式事件。numeric 的 `answer_spec` value/tolerance 不得出现在提示文本或 payload。
+- **DB**：只读；作答前不写 `answer`/`mastery`；`hint` 只写 state（`hint_level` / `hint_text`）和 `HINT_USED` 事件。
+- **不变量**：不泄漏答案；多字段；`source=practice`；interrupt 重跑不换题；提示不重复调 LLM。
+- **失败**：没有题时 explanation_only → `finish_kp(passed)`；非 explanation_only 无题 → summary；学生提问 → `student_turn`，`last_node="practice"`；提示生成失败 → 确定性 fallback。
+- **验收**：多字段可提交；hint 可点且有分级内容/不泄漏；提问不提交答案；resume 同题；`review` / `worked_example` 暂不支持 hint。
 
 ### `grade`
 
@@ -174,7 +175,7 @@
 - **输出**：`Command`：`practice` / `prepare` / `finish_kp` / `summary`；finish 时带 `kp_outcome=PASSED/ABANDONED`。
 - **常量**：`MAX_CYCLES=2`、`MAX_ATTEMPTS=2`；strategy 映射 `0→1→4→None`，不要 `strategy+1`。
 - **顺序**：时间到 → summary；explanation_only → finish_kp(passed)；needs_judge/error → 有题下一题、无题 summary（不 abandon）；correct 且达标 → finish_kp(passed)；否则有剩余题 → 下一题；否则 cycle 未用尽 → prepare(next strategy, cycle+1)；否则 finish_kp(abandoned)。
-- **下一题**：清 `current_item_version_id` / `answer_attempt=1` / `hint_level=0` / `submission`，让 practice 重新选题。
+- **下一题**：清 `current_item_version_id` / `answer_attempt=1` / `hint_level=0` / `hint_text=None` / `submission`，让 practice 重新选题。
 - **不变量**：不调用 LLM；partial=wrong；needs_judge 不计 evidence 且不 abandon；时间优先。
 - **验收**：4 个转移测试；时间到能收尾；`strategy 0→1→4` 正确；剩余题按 answers 计算。
 
@@ -198,7 +199,7 @@
 ### `time_check` / `hint`
 
 - **time_check**：函数/条件边，不是节点；`remaining_s <= 0` → summary。
-- **hint**：事件，不是新节点；回到当前交互节点重新 `interrupt`，只改 `hint_level`，不进入下一阶段、不判分。
+- **hint**：事件，不是新节点；回到当前交互节点重新 `interrupt`，不进入下一阶段、不判分。M1a 仅在 `practice` 生效：生成提示文本写入 `hint_text`，payload 带 `hint_level` + `hint`；`review` / `worked_example` 暂不接受 hint。
 - **路由方式**：交互节点优先用 `Command(goto=...)`；若改用 conditional edge，需要额外存 `last_action`。
 
 ## 2. Claude 提供的测试 fixture（dd 写断言）

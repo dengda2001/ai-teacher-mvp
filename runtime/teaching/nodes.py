@@ -41,6 +41,7 @@ from .contracts import (
     Teacher,
 )
 from .events import EventType, get_event_type
+from .hints import fallback_hint, generate_hint
 
 # M1a 边界：3 种讲法（default/worked_example/step_by_step）对应 cycle 0/1/2。
 MAX_CYCLES = 2
@@ -378,6 +379,7 @@ def begin(
         "last_feedback": None,
         "last_submission": None,
         "hint_level": 0,
+        "hint_text": None,
         "submission": None,
         "example_result": None,
         "context_pack": {},
@@ -549,6 +551,7 @@ def prepare(
         "last_feedback": None,
         "last_submission": None,
         "hint_level": 0,
+        "hint_text": None,
     }
 
     # 同一个 kp/strategy/cycle 的 plan 可以复用；换了作用域才重置。
@@ -1416,6 +1419,7 @@ def practice(
     repos: Repos,
     ctx: RunContext,
     event: dict[str, Any] | None = None,
+    teacher: Teacher | None = None,
 ) -> Command:
     """interrupt 出练习题；resume 收 answer / question / hint。
 
@@ -1423,10 +1427,9 @@ def practice(
       current_item_version_id，不能重新随机选题。
     - submit   → grade
     - question → student_turn（last_node="practice"）
-    - hint     → practice（hint_level+1，重新 interrupt）
-    - 作答前不写 answer/mastery。
+    - hint     → practice（hint_level+1，生成分级提示写入 hint_text，重新 interrupt）
+    - 作答前不写 answer/mastery。提示文本不泄漏答案数值/容差。
     """
-    _ = ctx
 
     student_id = _state_int(state, "student_id")
     kp_id = _state_int(state, "kp_id")
@@ -1507,8 +1510,28 @@ def practice(
         hint_level = 0
 
     # 3. hint 事件只加提示并重新 interrupt；不提交答案。
-    event_type = get_event_type(event) if event is not None else None
-    if event_type is EventType.HINT:
+    #    LangGraph resume 时节点会从头重跑，resume 值从下面的 interrupt() 返回，
+    #    所以直接传参（单测）和 interrupt 返回（图运行）两条路径都走 hint_command()。
+    def hint_command() -> Command:
+        new_hint_level = hint_level + 1
+        kp = context_pack.get("kp", {}) or {}
+        material = {
+            "subject": context_pack.get("subject", {}),
+            "kp": kp,
+            "blocks": context_pack.get("blocks", []),
+            "equations": context_pack.get("equations", []),
+            "visuals": context_pack.get("visuals", []),
+            "weak_kps": context_pack.get("weak_kps", []),
+        }
+        hint_text = generate_hint(
+            item=item,
+            kp=kp,
+            material=material,
+            state=dict(state),
+            hint_level=new_hint_level,
+            teacher=teacher,
+            trace_id=ctx.trace_id,
+        )
         if repos.events is not None:
             tenant_id = state.get("tenant_id")
             if tenant_id is not None:
@@ -1519,14 +1542,14 @@ def practice(
                         state.get("lesson_session_id") or ctx.lesson_session_id or 0
                     ),
                     client_event_id=(
-                        f"hint:{ctx.thread_id}:{version_id}:{attempt_no}:{hint_level + 1}"
+                        f"hint:{ctx.thread_id}:{version_id}:{attempt_no}:{new_hint_level}"
                     ),
                     name=int(EventName.HINT_USED),
                     props=json.dumps(
                         {
                             "item_version_id": version_id,
                             "kp_id": kp_id,
-                            "hint_level": hint_level + 1,
+                            "hint_level": new_hint_level,
                         },
                         ensure_ascii=False,
                     ),
@@ -1539,12 +1562,17 @@ def practice(
             update={
                 "current_item_version_id": version_id,
                 "answer_attempt": attempt_no,
-                "hint_level": hint_level + 1,
+                "hint_level": new_hint_level,
+                "hint_text": hint_text,
                 "submission": None,
                 "last_feedback": None,
                 "last_submission": None,
             },
         )
+
+    event_type = get_event_type(event) if event is not None else None
+    if event_type is EventType.HINT:
+        return hint_command()
 
     # student_turn 的 continue 回到 practice：重新出同一题。
     if event_type is EventType.CONTINUE:
@@ -1559,9 +1587,19 @@ def practice(
                 "current_item_version_id": version_id,
                 "answer_attempt": attempt_no,
                 "hint_level": hint_level,
+                "hint_text": state.get("hint_text") if hint_level > 0 else None,
                 "submission": None,
             },
         )
+
+    hint: str | None = None
+    if hint_level > 0:
+        stored_hint = state.get("hint_text")
+        if isinstance(stored_hint, str) and stored_hint.strip():
+            hint = stored_hint
+        else:
+            # 兼容旧 checkpoint（只有 hint_level、没有 hint_text）：确定性兜底，不调 LLM。
+            hint = fallback_hint(item, hint_level, context_pack.get("kp", {}) or {})
 
     payload = {
         "type": "practice_question",
@@ -1573,7 +1611,7 @@ def practice(
         "index": version_ids.index(version_id) + 1,
         "total": len(version_ids),
         "hint_level": hint_level,
-        "hint": item.get("hint") if hint_level > 0 else None,
+        "hint": hint,
     }
 
     if event is None:
@@ -1582,6 +1620,8 @@ def practice(
         raise ValueError("practice 的 resume 值必须是 dict")
 
     event_type = get_event_type(event)
+    if event_type is EventType.HINT:
+        return hint_command()
     if event_type is EventType.SUBMIT:
         return Command(
             goto="grade",
@@ -1887,6 +1927,7 @@ def student_turn(
             update={
                 "answer_attempt": int(state.get("answer_attempt", 1) or 1) + 1,
                 "hint_level": 0,
+                "hint_text": None,
                 "submission": None,
                 "pending_question": None,
                 "last_feedback": None,
@@ -2130,6 +2171,7 @@ def decide(
                 "current_item_version_id": None,
                 "answer_attempt": 1,
                 "hint_level": 0,
+                "hint_text": None,
                 "submission": None,
                 "pending_question": None,
                 "last_verdict": None,
@@ -2162,6 +2204,7 @@ def decide(
                 "current_item_version_id": None,
                 "answer_attempt": 1,
                 "hint_level": 0,
+                "hint_text": None,
                 "submission": None,
                 "pending_question": None,
                 "last_verdict": None,
@@ -2270,6 +2313,7 @@ def finish_kp(
             "last_node": None,
             "pending_question": None,
             "hint_level": 0,
+            "hint_text": None,
             "answer_attempt": 1,
         },
     )
@@ -2317,6 +2361,7 @@ def next_kp(
             "last_node": None,
             "pending_question": None,
             "hint_level": 0,
+            "hint_text": None,
             "answer_attempt": 1,
         },
     )

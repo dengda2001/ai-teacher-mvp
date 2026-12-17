@@ -13,6 +13,7 @@ prompts/
 │   ├── strategies/  # default / worked_example / step_by_step ...
 │   └── review_recap.md
 ├── followup/        # 学生追问（base.md + 科目 teacher）
+├── hint/            # 练习题分级提示（base.md）
 ├── feedback/        # 判分后的反馈
 └── eval/            # judge / rubric prompt
 ```
@@ -25,6 +26,12 @@ system/base.md
 → explain/strategies/<strategy>.md
 → explain/review_recap.md   # 仅 review_timeout=True
 → context / memory / task
+
+# 换：hint
+system/base.md
+→ teachers/<subject>.md
+→ hint/base.md
+→ item / solution_steps / context / task
 ```
 
 规则：

@@ -145,6 +145,7 @@ D1 是 graph 入口；D2/D3/D4 可按顺序做，D5 依赖 D2–D4 的事件形�
 - `POST /api/session`、`POST /api/step`、`POST /api/resume`、`GET /api/state`、`GET /api/hint`、`GET /api/trace`。
 - per-lesson thread：返回 `thread_id = student:chapter:lesson_session`；下一节新 thread。
 - 事件协议：`submit / question / hint / continue / retry`；`pending_question` 透传。
+- hint 事件在 `practice` 重新 interrupt 的 payload 中返回 `hint_level` + `hint`（文本，分级且不泄漏答案）；`GET /api/hint` 如保留应复用同一提示逻辑/契约。`review` / `worked_example` 暂不支持 hint。
 - dev 登录/seed 用户；`sid`；SSE 可选。
 - 不写 graph 逻辑；只调用 dd 的 graph。
 

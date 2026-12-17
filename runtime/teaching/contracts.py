@@ -104,6 +104,16 @@ class Teacher(Protocol):
     ) -> str:
         """流式回答追问；每段调用 on_chunk，返回完整文本。"""
 
+    def hint(
+        self,
+        item: dict[str, Any],
+        kp: dict[str, Any],
+        material: dict[str, Any],
+        state: dict[str, Any],
+        hint_level: int,
+    ) -> str:
+        """生成第 hint_level 级提示；不泄漏答案/完整解法/答案数值。"""
+
 
 class Planner(Protocol):
     """讲解分段规划器；M1a 可以是 Stub/规则，M2 可以接 LLM。"""
