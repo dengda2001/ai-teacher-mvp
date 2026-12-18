@@ -1,0 +1,59 @@
+{
+  "id": "api-bff-adapter",
+  "name": "api-bff-adapter",
+  "title": "实现 API/BFF 适配层",
+  "description": "按 docs/frontend-api.md 与 docs/frontend-contract 实现 FastAPI/HTTP BFF：cookie dev 登录/me、POST /lessons（JSON 开课事务）、POST /lessons/{id}/turn（单请求 SSE）、GET state/trace；TurnRunner 与持久化 checkpointer；turn_log/turn_idempotency 落库、幂等重放、错误模型、view model 映射；契约与集成测试。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P1",
+  "creator": "dd",
+  "assignee": "dd",
+  "createdAt": "2026-12-18",
+  "completedAt": "2026-12-18",
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "api/app.py",
+    "api/service.py",
+    "api/view.py",
+    "api/errors.py",
+    "api/dev_components.py",
+    "api/server.py",
+    "infra/sqlite/repos.py",
+    "domain/repositories.py",
+    "pyproject.toml",
+    "uv.lock",
+    "dev.sh",
+    "tests/test_api_bff.py",
+    "tests/test_api_live.py"
+  ],
+  "notes": "API/BFF 已实现：FastAPI+uvicorn+langgraph-checkpoint-sqlite；端点 POST /api/auth/dev-login、POST /api/auth/logout、GET /api/me、POST /api/lessons、POST /api/lessons/{id}/turn (SSE)、GET /api/lessons/{id}/state、GET /api/trace；后台 TurnRunner/断连续跑/心跳/多流、SqliteSaver 持久 checkpoint、turn_idempotency/turn_log/version/seq、幂等回放与失败重试、崩溃窗口恢复、完整 view model。新增 api/ 包、infra/sqlite/repos.py SqliteBffRepo(增量)、domain/repositories.py BffRepo、tests/test_api_bff.py + tests/test_api_live.py（33 tests）；全量排除 test_web_smoke 262 tests 通过；dev.sh 指向 api.server。遗留：rate_limited 未启用、多 worker 跨进程锁 M1b、data/ch23.sqlite 仍 user_version=1 需自动 seed 或重建。",
+  "meta": {
+    "endpoints": [
+      "POST /api/auth/dev-login",
+      "POST /api/auth/logout",
+      "GET /api/me",
+      "POST /api/lessons",
+      "POST /api/lessons/{lesson_id}/turn",
+      "GET /api/lessons/{lesson_id}/state",
+      "GET /api/trace"
+    ],
+    "tests": {
+      "api": 33,
+      "full_excluding_web_smoke": 262
+    },
+    "residual": [
+      "rate_limited disabled",
+      "multi-worker cross-process lock M1b",
+      "data/ch23.sqlite needs reseed/bootstrap"
+    ]
+  }
+}

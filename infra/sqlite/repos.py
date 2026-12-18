@@ -867,8 +867,460 @@ class SqliteStepRepo:
         }
 
 
+class SqliteBffRepo:
+    """API/BFF 适配层持久化（课次事务、幂等记录、turn 日志、事件序号）。"""
+
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self.conn = conn
+
+    # ------------------------------------------------------------ 基础读取
+    def get_student(self, student_id: int) -> Row | None:
+        row = self.conn.execute(
+            "SELECT * FROM app_user WHERE id=?", (student_id,)
+        ).fetchone()
+        return _dict(row)
+
+    def get_chapter(self, chapter_id: int) -> Row | None:
+        row = self.conn.execute(
+            "SELECT * FROM chapter WHERE id=?", (chapter_id,)
+        ).fetchone()
+        return _dict(row)
+
+    def get_chapter_by_code(self, code: str) -> Row | None:
+        row = self.conn.execute(
+            "SELECT * FROM chapter WHERE code=?", (code,)
+        ).fetchone()
+        return _dict(row)
+
+    def list_chapters(self) -> list[Row]:
+        rows = self.conn.execute("SELECT * FROM chapter ORDER BY ordinal, id").fetchall()
+        return _dicts(rows)
+
+    def list_teachable_kps(self, chapter_id: int) -> list[Row]:
+        rows = self.conn.execute(
+            "SELECT * FROM knowledge_point WHERE chapter_id=? AND is_teachable=1 "
+            "ORDER BY ordinal, id",
+            (chapter_id,),
+        ).fetchall()
+        return _dicts(rows)
+
+    def get_product(self, code: str) -> Row | None:
+        row = self.conn.execute(
+            "SELECT * FROM lesson_product WHERE code=?", (code,)
+        ).fetchone()
+        return _dict(row)
+
+    def balance(self, student_id: int) -> int:
+        row = self.conn.execute(
+            "SELECT COALESCE(SUM(delta), 0) AS balance FROM credit_txn WHERE student_id=?",
+            (student_id,),
+        ).fetchone()
+        return int(row["balance"] if row is not None else 0)
+
+    def list_kp_progress(self, student_id: int, chapter_id: int) -> list[Row]:
+        rows = self.conn.execute(
+            "SELECT p.*, kp.ordinal AS kp_ordinal, kp.title AS kp_title, "
+            "kp.threshold AS kp_threshold, kp.assessment_mode AS kp_assessment_mode "
+            "FROM kp_progress p JOIN knowledge_point kp ON kp.id = p.kp_id "
+            "WHERE p.student_id=? AND p.chapter_id=? AND kp.is_teachable=1 "
+            "ORDER BY kp.ordinal, kp.id",
+            (student_id, chapter_id),
+        ).fetchall()
+        return _dicts(rows)
+
+    # ------------------------------------------------------------ 幂等记录
+    def get_idempotency(self, lesson_session_id: int, action_id: str) -> Row | None:
+        row = self.conn.execute(
+            "SELECT * FROM turn_idempotency WHERE lesson_session_id=? AND action_id=?",
+            (lesson_session_id, action_id),
+        ).fetchone()
+        return _dict(row)
+
+    def get_running_turn(self, lesson_session_id: int) -> Row | None:
+        row = self.conn.execute(
+            "SELECT * FROM turn_idempotency WHERE lesson_session_id=? AND status=0 "
+            "ORDER BY id DESC LIMIT 1",
+            (lesson_session_id,),
+        ).fetchone()
+        return _dict(row)
+
+    def get_latest_completed(self, lesson_session_id: int) -> Row | None:
+        row = self.conn.execute(
+            "SELECT * FROM turn_idempotency WHERE lesson_session_id=? AND status=1 "
+            "ORDER BY updated_at DESC, id DESC LIMIT 1",
+            (lesson_session_id,),
+        ).fetchone()
+        return _dict(row)
+
+    def insert_idempotency_running(
+        self,
+        *,
+        tenant_id: int,
+        lesson_session_id: int,
+        action_id: str,
+        turn_id: str,
+        action_payload: str,
+        now_ms: int,
+    ) -> Row:
+        with self.conn:
+            cur = self.conn.execute(
+                "INSERT INTO turn_idempotency("
+                "tenant_id,lesson_session_id,action_id,turn_id,action_payload,"
+                "status,final_version,result_snapshot,created_at,updated_at"
+                ") VALUES (?,?,?,?,?,?,NULL,NULL,?,?)",
+                (
+                    tenant_id,
+                    lesson_session_id,
+                    action_id,
+                    turn_id,
+                    action_payload,
+                    0,
+                    now_ms,
+                    now_ms,
+                ),
+            )
+            row_id = int(cur.lastrowid)
+        return self.get_idempotency(lesson_session_id, action_id) or {"id": row_id}
+
+    def set_idempotency_running(
+        self, row_id: int, *, action_payload: str, now_ms: int
+    ) -> None:
+        with self.conn:
+            self.conn.execute(
+                "UPDATE turn_idempotency SET status=0, action_payload=?, "
+                "final_version=NULL, result_snapshot=NULL, updated_at=? WHERE id=?",
+                (action_payload, now_ms, row_id),
+            )
+
+    def mark_idempotency_completed(
+        self,
+        row_id: int,
+        *,
+        final_version: int,
+        result_snapshot: str,
+        now_ms: int,
+    ) -> None:
+        with self.conn:
+            self.conn.execute(
+                "UPDATE turn_idempotency SET status=1, final_version=?, "
+                "result_snapshot=?, updated_at=? WHERE id=?",
+                (final_version, result_snapshot, now_ms, row_id),
+            )
+
+    def mark_idempotency_failed(self, row_id: int, *, now_ms: int) -> None:
+        with self.conn:
+            self.conn.execute(
+                "UPDATE turn_idempotency SET status=2, final_version=NULL, "
+                "result_snapshot=NULL, updated_at=? WHERE id=?",
+                (now_ms, row_id),
+            )
+
+    # ------------------------------------------------------------ turn 日志
+    def list_turn_log(self, lesson_session_id: int) -> list[Row]:
+        rows = self.conn.execute(
+            "SELECT * FROM turn_log WHERE lesson_session_id=? ORDER BY seq, id",
+            (lesson_session_id,),
+        ).fetchall()
+        return _dicts(rows)
+
+    def allocate_event_seq(self, lesson_session_id: int) -> int:
+        """原子分配 lesson 级单调 SSE 事件序号（lesson_session.last_seq）。"""
+        with self.conn:
+            row = self.conn.execute(
+                "UPDATE lesson_session SET last_seq = last_seq + 1 "
+                "WHERE id=? RETURNING last_seq",
+                (lesson_session_id,),
+            ).fetchone()
+        if row is None:
+            raise ValueError(f"lesson_session 不存在：{lesson_session_id}")
+        return int(row["last_seq"])
+
+    def commit_turn_success(
+        self,
+        *,
+        tenant_id: int,
+        lesson_session_id: int,
+        action_id: str,
+        turn_id: str,
+        expected_version: int,
+        new_version: int,
+        entries: list[dict[str, Any]],
+        prompt_snapshot: dict[str, Any] | None,
+        snapshot_json: str,
+        now_ms: int,
+    ) -> None:
+        """单事务：版本 +1、追加 turn_log、幂等记录 completed。"""
+        conn = self.conn
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute(
+                "SELECT version FROM lesson_session WHERE id=?",
+                (lesson_session_id,),
+            ).fetchone()
+            if row is None:
+                raise RuntimeError(f"lesson_session 不存在：{lesson_session_id}")
+            current_version = int(row["version"])
+            if current_version != int(expected_version):
+                raise RuntimeError(
+                    f"version 已变化：expected={expected_version} current={current_version}"
+                )
+            if int(new_version) != current_version + 1:
+                raise RuntimeError("new_version 必须等于 current_version + 1")
+            seq_row = conn.execute(
+                "SELECT COALESCE(MAX(seq), 0) AS max_seq FROM turn_log "
+                "WHERE lesson_session_id=?",
+                (lesson_session_id,),
+            ).fetchone()
+            next_seq = int(seq_row["max_seq"] if seq_row is not None else 0) + 1
+            all_entries = list(entries)
+            if prompt_snapshot is not None:
+                all_entries.append(prompt_snapshot)
+            for entry in all_entries:
+                kind = int(entry["kind"])
+                entry_id = entry.get("entry_id") if kind != 6 else None
+                prompt_id = entry.get("prompt_id") if kind == 6 else None
+                if kind == 6:
+                    prompt_id = prompt_id or entry["payload"].get("prompt_id")
+                payload = entry["payload"]
+                payload_text = (
+                    payload
+                    if isinstance(payload, str)
+                    else json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+                )
+                conn.execute(
+                    "INSERT INTO turn_log("
+                    "tenant_id,lesson_session_id,turn_id,seq,entry_id,prompt_id,"
+                    "kind,payload,at_ms,created_at"
+                    ") VALUES (?,?,?,?,?,?,?,?,?,?)",
+                    (
+                        tenant_id,
+                        lesson_session_id,
+                        turn_id,
+                        next_seq,
+                        entry_id,
+                        prompt_id,
+                        kind,
+                        payload_text,
+                        int(entry.get("at_ms") or now_ms),
+                        now_ms,
+                    ),
+                )
+                next_seq += 1
+            conn.execute(
+                "UPDATE lesson_session SET version=?, updated_at=? WHERE id=?",
+                (int(new_version), now_ms, lesson_session_id),
+            )
+            conn.execute(
+                "UPDATE turn_idempotency SET status=1, final_version=?, "
+                "result_snapshot=?, updated_at=? "
+                "WHERE lesson_session_id=? AND action_id=?",
+                (int(new_version), snapshot_json, now_ms, lesson_session_id, action_id),
+            )
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+
+    # ------------------------------------------------------------ 开课事务
+    def open_lesson_atomic(
+        self,
+        *,
+        student_id: int,
+        chapter_id: int,
+        product_code: str,
+        now_ms: int,
+    ) -> tuple[str, Row | None]:
+        """BEGIN IMMEDIATE 内检查 active/余额并建课次+扣费+事件+seed 进度。
+
+        返回 (outcome, session_row)：
+        - "created"：新建成功
+        - "active"：已有 active，未扣费
+        - "insufficient_credit" / "chapter_not_available" / "product_missing"
+        """
+        conn = self.conn
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            student = conn.execute(
+                "SELECT * FROM app_user WHERE id=?", (student_id,)
+            ).fetchone()
+            if student is None:
+                conn.rollback()
+                return "student_not_found", None
+            tenant_id = int(student["tenant_id"])
+
+            active = conn.execute(
+                "SELECT * FROM lesson_session WHERE student_id=? AND chapter_id=? "
+                "AND status=1 ORDER BY id DESC LIMIT 1",
+                (student_id, chapter_id),
+            ).fetchone()
+            if active is not None:
+                conn.commit()
+                return "active", dict(active)
+
+            product = conn.execute(
+                "SELECT * FROM lesson_product WHERE code=?", (product_code,)
+            ).fetchone()
+            if product is None:
+                conn.rollback()
+                return "product_missing", None
+            cost = int(product["credit_cost"])
+            duration_s = int(product["duration_s"])
+            balance_row = conn.execute(
+                "SELECT COALESCE(SUM(delta), 0) AS balance FROM credit_txn WHERE student_id=?",
+                (student_id,),
+            ).fetchone()
+            balance = int(balance_row["balance"] if balance_row is not None else 0)
+            if balance < cost:
+                conn.rollback()
+                return "insufficient_credit", None
+
+            kps = conn.execute(
+                "SELECT * FROM knowledge_point WHERE chapter_id=? AND is_teachable=1 "
+                "ORDER BY ordinal, id",
+                (chapter_id,),
+            ).fetchall()
+            if not kps:
+                conn.rollback()
+                return "chapter_not_available", None
+
+            cur = conn.execute(
+                "INSERT INTO lesson_session("
+                "tenant_id,student_id,product_id,chapter_id,status,started_at,"
+                "ends_at,time_budget_s,remaining_s,credits_charged,created_at,"
+                "updated_at,version,last_seq"
+                ") VALUES (?,?,?,?,1,?,?,?,?,?,?,?,1,0)",
+                (
+                    tenant_id,
+                    student_id,
+                    int(product["id"]),
+                    chapter_id,
+                    now_ms,
+                    now_ms + duration_s * 1000,
+                    duration_s,
+                    duration_s,
+                    cost,
+                    now_ms,
+                    now_ms,
+                ),
+            )
+            session_id = int(cur.lastrowid)
+
+            conn.execute(
+                "INSERT INTO credit_txn("
+                "tenant_id,student_id,delta,reason,amount_cents,currency,method,"
+                "payment_ref,refund_of_txn_id,lesson_session_id,created_by,note,created_at"
+                ") VALUES (?,?,?,?,?,?,NULL,NULL,NULL,?,NULL,?,?)",
+                (
+                    tenant_id,
+                    student_id,
+                    -cost,
+                    2,  # lesson_use
+                    0,
+                    product["currency"],
+                    session_id,
+                    f"lesson_session:{session_id}",
+                    now_ms,
+                ),
+            )
+
+            event_rows = [
+                (
+                    tenant_id,
+                    student_id,
+                    session_id,
+                    f"lesson_started:{session_id}",
+                    4,  # EventName.LESSON_STARTED
+                    json.dumps(
+                        {
+                            "lesson_session_id": session_id,
+                            "chapter_id": chapter_id,
+                            "product": product_code,
+                        },
+                        ensure_ascii=False,
+                    ),
+                    2,
+                    now_ms,
+                ),
+                (
+                    tenant_id,
+                    student_id,
+                    session_id,
+                    f"credit_used:{session_id}",
+                    3,  # EventName.CREDIT_USED
+                    json.dumps(
+                        {
+                            "lesson_session_id": session_id,
+                            "delta": -cost,
+                            "reason": 2,
+                            "balance_after": balance - cost,
+                        },
+                        ensure_ascii=False,
+                    ),
+                    2,
+                    now_ms,
+                ),
+            ]
+            for event in event_rows:
+                conn.execute(
+                    "INSERT OR IGNORE INTO event("
+                    "tenant_id,student_id,lesson_session_id,client_event_id,name,"
+                    "props,source,trace_id,created_at"
+                    ") VALUES (?,?,?,?,?,?,?,NULL,?)",
+                    event,
+                )
+
+            # seed kp_progress：为所有可教学 KP 建 pending；确保首个可用 KP 置 current。
+            for kp in kps:
+                conn.execute(
+                    "INSERT OR IGNORE INTO kp_progress("
+                    "tenant_id,student_id,chapter_id,kp_id,status,updated_at"
+                    ") VALUES (?,?,?,?,0,?)",
+                    (tenant_id, student_id, chapter_id, int(kp["id"]), now_ms),
+                )
+            current = conn.execute(
+                "SELECT kp_id FROM kp_progress WHERE student_id=? AND chapter_id=? "
+                "AND status=1 LIMIT 1",
+                (student_id, chapter_id),
+            ).fetchone()
+            if current is None:
+                pending = conn.execute(
+                    "SELECT p.kp_id FROM kp_progress p "
+                    "JOIN knowledge_point kp ON kp.id = p.kp_id "
+                    "WHERE p.student_id=? AND p.chapter_id=? AND kp.is_teachable=1 "
+                    "AND p.status=0 ORDER BY kp.ordinal, kp.id LIMIT 1",
+                    (student_id, chapter_id),
+                ).fetchone()
+                if pending is None:
+                    conn.rollback()
+                    return "chapter_not_available", None
+                conn.execute(
+                    "UPDATE kp_progress SET status=1, updated_at=?, "
+                    "state_version=state_version+1 WHERE student_id=? AND kp_id=?",
+                    (now_ms, student_id, int(pending["kp_id"])),
+                )
+
+            conn.commit()
+            session = conn.execute(
+                "SELECT * FROM lesson_session WHERE id=?", (session_id,)
+            ).fetchone()
+            return "created", dict(session) if session is not None else None
+        except sqlite3.IntegrityError:
+            conn.rollback()
+            active = self.conn.execute(
+                "SELECT * FROM lesson_session WHERE student_id=? AND chapter_id=? "
+                "AND status=1 ORDER BY id DESC LIMIT 1",
+                (student_id, chapter_id),
+            ).fetchone()
+            if active is not None:
+                return "active", dict(active)
+            raise
+        except Exception:
+            conn.rollback()
+            raise
+
+
 class SqliteStore:
-    """持有 SQLite 连接与 7 个 repository 的容器。"""
+    """持有 SQLite 连接与 repository 的容器。"""
 
     def __init__(self, db_path: str | Path = "data/ch23.sqlite") -> None:
         path = Path(db_path)
@@ -878,6 +1330,7 @@ class SqliteStore:
         self.conn = sqlite3.connect(self.db_path, check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA foreign_keys = ON")
+        self.conn.execute("PRAGMA busy_timeout = 10000")
         self.sessions = SqliteSessionRepo(self.conn)
         self.progress = SqliteProgressRepo(self.conn)
         self.items = SqliteItemRepo(self.conn)
@@ -886,6 +1339,7 @@ class SqliteStore:
         self.memory = SqliteMemoryRepo(self.conn)
         self.events = SqliteEventRepo(self.conn)
         self.steps = SqliteStepRepo(self.conn)
+        self.bff = SqliteBffRepo(self.conn)
         self.repos = Repos(
             sessions=self.sessions,
             progress=self.progress,
@@ -895,6 +1349,7 @@ class SqliteStore:
             memory=self.memory,
             events=self.events,
             steps=self.steps,
+            bff=self.bff,
         )
 
     def commit_step(

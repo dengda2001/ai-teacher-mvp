@@ -6,10 +6,13 @@ requires-python = ">=3.10"
 dependencies = [
     "langgraph>=1.2.25",
     "httpx>=0.27",
+    "fastapi>=0.162.5",
+    "uvicorn>=0.54.0",
+    "langgraph-checkpoint-sqlite>=3.1.3",
 ]
 
 [tool.setuptools.packages.find]
-include = ["agent*", "domain*", "runtime*", "llm*"]
+include = ["agent*", "api*", "app*", "domain*", "infra*", "runtime*", "llm*"]
 
 [tool.ruff]
 line-length = 100

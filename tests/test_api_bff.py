@@ -1,0 +1,1919 @@
+"""API/BFF 契约与集成测试（离线确定性，FastAPI TestClient + 临时 SQLite）。"""
+from __future__ import annotations
+
+import json
+import shutil
+import sqlite3
+import tempfile
+import time
+import unittest
+import uuid
+from pathlib import Path
+from typing import Any
+
+from fastapi.testclient import TestClient
+
+from api.app import create_app
+from app.seed import CHAPTER_CODE, seed_ch23
+from runtime.teaching.contracts import Explanation, GradeResult
+
+BASE_NOW = 1_797_550_000_000
+_TEMPLATE_DIR: tempfile.TemporaryDirectory | None = None
+_TEMPLATE_DB: Path | None = None
+
+
+def template_db() -> Path:
+    global _TEMPLATE_DIR, _TEMPLATE_DB
+    if _TEMPLATE_DB is None:
+        _TEMPLATE_DIR = tempfile.TemporaryDirectory()
+        _TEMPLATE_DB = Path(_TEMPLATE_DIR.name) / "template.sqlite"
+        seed_ch23(_TEMPLATE_DB)
+    return _TEMPLATE_DB
+
+
+class FakeTeacher:
+    def __init__(self) -> None:
+        self.explain_chunks = ["讲解第一段。", "讲解第二段。"]
+        self.explain_return_text: str | None = None
+        self.answer_chunks = ["回答第一段。", "回答第二段。"]
+        self.answer_return_text: str | None = None
+        self.feedback_text = "老师反馈：继续加油。"
+        self.hints: dict[int, str] = {}
+        self.gate: Any = None
+        self.started: Any = None
+        self.on_answer_stream = None
+        self.on_explain_stream = None
+        self.calls: list[str] = []
+
+    def explain(self, kp, material, state, strategy):
+        text = "".join(self.explain_chunks)
+        return Explanation(text=text, strategy=strategy)
+
+    def explain_stream(self, kp, material, state, strategy, on_chunk):
+        self.calls.append("explain_stream")
+        if self.on_explain_stream:
+            self.on_explain_stream()
+        if self.started is not None:
+            self.started.set()
+        if self.gate is not None:
+            self.gate.wait(5)
+        chunks = list(self.explain_chunks)
+        for chunk in chunks:
+            on_chunk(chunk)
+        text = (
+            self.explain_return_text
+            if self.explain_return_text is not None
+            else "".join(chunks)
+        )
+        return Explanation(text=text, strategy=strategy)
+
+    def feedback(self, item, submitted, result, *, trace_id=None):
+        self.calls.append("feedback")
+        return self.feedback_text
+
+    def answer(self, question, kp, material, state):
+        return "".join(self.answer_chunks)
+
+    def answer_stream(self, question, kp, material, state, on_chunk):
+        self.calls.append("answer_stream")
+        if self.on_answer_stream:
+            self.on_answer_stream()
+        chunks = list(self.answer_chunks)
+        for chunk in chunks:
+            on_chunk(chunk)
+        text = (
+            self.answer_return_text
+            if self.answer_return_text is not None
+            else "".join(chunks)
+        )
+        return text
+
+    def hint(self, item, kp, material, state, hint_level):
+        self.calls.append("hint")
+        if hint_level in self.hints:
+            return self.hints[hint_level]
+        return f"这是第 {hint_level} 级提示。"
+
+
+class FakePlanner:
+    def plan_segments(self, kp, material, state, strategy):
+        blocks = material.get("blocks") or []
+        if not blocks:
+            return [{"segment_id": "seg:0", "title": "第 1 段", "goal": "g", "block_ids": []}]
+        groups_count = max(1, (len(blocks) + 2) // 3)
+        groups_count = min(groups_count, 4)
+        size = (len(blocks) + groups_count - 1) // groups_count
+        segments = []
+        for index in range(groups_count):
+            group = blocks[index * size : (index + 1) * size]
+            if not group:
+                continue
+            segments.append(
+                {
+                    "segment_id": f"seg:{index}",
+                    "title": f"第 {index + 1} 段",
+                    "goal": f"目标 {index + 1}",
+                    "block_ids": [int(block["id"]) for block in group],
+                }
+            )
+        return segments
+
+
+class FakeGrader:
+    def __init__(
+        self,
+        verdict: int = 1,
+        score: float | None = 1.0,
+        detail: str = "全部正确",
+    ) -> None:
+        self.verdict = verdict
+        self.score = score
+        self.detail = detail
+        self.calls: list[dict[str, Any]] = []
+        self.results: list[GradeResult] = []
+
+    def __call__(self, item, submitted, *, trace_id=None):
+        self.calls.append(
+            {
+                "item_version_id": item.get("item_version_id"),
+                "submitted": submitted,
+                "trace_id": trace_id,
+            }
+        )
+        if self.results:
+            return self.results.pop(0)
+        return GradeResult(
+            verdict=self.verdict, score=self.score, detail=self.detail
+        )
+
+
+class FailingGraph:
+    """包装真实编译图，在指定 stream 调用上抛错（可先吐一条 custom chunk）。"""
+
+    def __init__(self, inner: Any, control: dict[str, Any]) -> None:
+        self.inner = inner
+        self.control = control
+
+    def get_state(self, config):
+        return self.inner.get_state(config)
+
+    def stream(self, graph_input, config=None, stream_mode=None, **kwargs):
+        counter = self.control.get("stream_calls", 0) + 1
+        self.control["stream_calls"] = counter
+        if counter in self.control.get("fail_calls", set()):
+            if self.control.get("emit_chunk_before_fail"):
+                yield (
+                    "custom",
+                    {
+                        "type": "explain_chunk",
+                        "node": "explain_kp",
+                        "segment_index": 0,
+                        "segment_id": "seg:0",
+                        "text": "半截讲解",
+                    },
+                )
+            raise RuntimeError("injected graph failure")
+        yield from self.inner.stream(
+            graph_input, config=config, stream_mode=stream_mode, **kwargs
+        )
+
+
+class ApiTestBase(unittest.TestCase):
+    def setUp(self) -> None:
+        self._dirs: list[tempfile.TemporaryDirectory] = []
+        self._services: list[Any] = []
+        self.clock = [BASE_NOW]
+
+    def tearDown(self) -> None:
+        for service in self._services:
+            service.close()
+        for directory in self._dirs:
+            directory.cleanup()
+
+    def make_db(self, credits: int = 10) -> Path:
+        directory = tempfile.TemporaryDirectory()
+        self._dirs.append(directory)
+        db = Path(directory.name) / "ch23.sqlite"
+        shutil.copyfile(template_db(), db)
+        if credits:
+            conn = sqlite3.connect(db)
+            conn.execute(
+                "INSERT INTO credit_txn(tenant_id,student_id,delta,reason,created_at) "
+                "VALUES (1, 2, ?, 1, ?)",
+                (credits, self.clock[0]),
+            )
+            conn.commit()
+            conn.close()
+        return db
+
+    def make_app(
+        self,
+        db: Path,
+        *,
+        teacher: Any = None,
+        grader: Any = None,
+        planner: Any = None,
+        graph_builder: Any = None,
+        trace_path: Path | None = None,
+    ):
+        teacher = teacher or FakeTeacher()
+        grader = grader or FakeGrader()
+        planner = planner or FakePlanner()
+        kwargs: dict[str, Any] = {
+            "teacher": teacher,
+            "grader": grader,
+            "planner": planner,
+            "now_fn": lambda: self.clock[0],
+            "ping_interval_s": 0.2,
+        }
+        if graph_builder is not None:
+            kwargs["graph_builder"] = graph_builder
+        if trace_path is not None:
+            kwargs["trace_path"] = str(trace_path)
+        app = create_app(str(db), **kwargs)
+        self._services.append(app.state.service)
+        return app
+
+    def login(self, client: TestClient) -> None:
+        response = client.post("/api/auth/dev-login", json={})
+        self.assertEqual(response.status_code, 200, response.text)
+
+    def open_lesson(self, client: TestClient, chapter_id: str = "ch23") -> dict[str, Any]:
+        response = client.post("/api/lessons", json={"chapter_id": chapter_id})
+        self.assertEqual(response.status_code, 200, response.text)
+        return response.json()
+
+    def parse_sse(self, text: str) -> list[dict[str, Any]]:
+        events: list[dict[str, Any]] = []
+        for block in text.replace("\r\n", "\n").strip().split("\n\n"):
+            if not block.strip():
+                continue
+            lines = block.splitlines()
+            if all(line.startswith(":") for line in lines if line):
+                continue
+            frame: dict[str, Any] = {}
+            data_line = None
+            for line in lines:
+                if line.startswith("id: "):
+                    frame["id"] = line[4:]
+                elif line.startswith("event: "):
+                    frame["event"] = line[7:]
+                elif line.startswith("data: "):
+                    data_line = line[6:]
+            if data_line is None:
+                continue
+            event = json.loads(data_line)
+            self.assertEqual(event["type"], frame.get("event"))
+            self.assertEqual(str(event["seq"]), frame.get("id"))
+            events.append(event)
+        return events
+
+    def turn(
+        self,
+        client: TestClient,
+        lesson_id: str,
+        action: dict[str, Any],
+        *,
+        expected_status: int = 200,
+    ):
+        response = client.post(
+            f"/api/lessons/{lesson_id}/turn", json={"action": action}
+        )
+        if expected_status != 200:
+            self.assertEqual(
+                response.status_code,
+                expected_status,
+                response.text,
+            )
+            return response
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertIn("text/event-stream", response.headers.get("content-type", ""))
+        events = self.parse_sse(response.text)
+        self.assertTrue(events)
+        self.assert_monotonic_seq(events)
+        return events
+
+    def assert_monotonic_seq(self, events: list[dict[str, Any]]) -> None:
+        seqs = [event["seq"] for event in events]
+        self.assertEqual(seqs, sorted(seqs))
+        self.assertEqual(len(seqs), len(set(seqs)))
+        for event in events:
+            self.assertEqual(event["type"], event.get("type"))
+            self.assertIn("turn_id", event)
+            self.assertIn("at_ms", event)
+
+    def state(self, client: TestClient, lesson_id: str) -> dict[str, Any]:
+        response = client.get(f"/api/lessons/{lesson_id}/state")
+        self.assertEqual(response.status_code, 200, response.text)
+        return response.json()
+
+    def action(self, action_type: str, expected_version: int, **extra: Any) -> dict[str, Any]:
+        payload = {
+            "type": action_type,
+            "action_id": str(uuid.uuid4()),
+            "expected_version": expected_version,
+        }
+        payload.update(extra)
+        return payload
+
+    def advance_until(
+        self,
+        client: TestClient,
+        lesson_id: str,
+        predicate,
+        *,
+        max_turns: int = 25,
+    ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+        last_events: list[dict[str, Any]] = []
+        for _ in range(max_turns):
+            snapshot = self.state(client, lesson_id)
+            prompt = snapshot.get("prompt")
+            if prompt is not None and predicate(prompt, snapshot):
+                return snapshot, last_events
+            if prompt is None:
+                action = self.action("start", snapshot["version"])
+            elif prompt["kind"] == "continue":
+                action = self.action("continue", snapshot["version"])
+            elif (
+                prompt.get("kind") == "question"
+                and prompt.get("stage") == "example"
+            ):
+                action = self.action("skip", snapshot["version"])
+            else:
+                self.fail(f"无法自动推进到目标 prompt：{prompt}")
+            last_events = self.turn(client, lesson_id, action)
+        self.fail("advance_until 超过最大轮数")
+
+    def assert_valid_snapshot(self, snapshot: dict[str, Any], lesson_id: str) -> None:
+        required = {
+            "lesson_id", "status", "version", "server_time_ms", "chapter",
+            "lesson", "progress", "prompt", "timeline", "deadlines",
+            "in_progress_turn_id",
+        }
+        self.assertTrue(required.issubset(snapshot.keys()))
+        self.assertEqual(snapshot["lesson_id"], lesson_id)
+        self.assertIn(snapshot["status"], ("active", "ended", "expired"))
+        self.assertEqual(snapshot["lesson"]["status"], snapshot["status"])
+        self.assertEqual(snapshot["chapter"]["id"], CHAPTER_CODE)
+        self.assertEqual(snapshot["chapter"]["title"], "Heating Effect of an Electric Current")
+        kps = snapshot["progress"]["kps"]
+        self.assertEqual(len(kps), 9)
+        self.assertEqual([kp["ordinal"] for kp in kps], list(range(1, 10)))
+        for kp in kps:
+            self.assertTrue(kp["id"].startswith("kp_"))
+            self.assertIn(kp["status"], ("pending", "current", "passed", "abandoned"))
+            self.assertIn(kp["assessment_mode"], ("evidence", "explanation_only"))
+            self.assertIsInstance(kp["mastery"], float)
+            self.assertIsInstance(kp["threshold"], float)
+            self.assertIsInstance(kp["evidence_n"], int)
+        self.assertTrue(snapshot["deadlines"])
+        for entry in snapshot["timeline"]:
+            self.assertIn(entry["kind"], ("explain", "followup", "example", "practice", "review", "summary"))
+            self.assertIn("id", entry)
+            self.assertIn("at_ms", entry)
+        if snapshot["status"] == "ended":
+            self.assertEqual(snapshot["prompt"]["kind"], "summary")
+        if snapshot["status"] == "active":
+            self.assertTrue(
+                any(item["kind"] == "lesson" for item in snapshot["deadlines"])
+            )
+        prompt = snapshot["prompt"]
+        if isinstance(prompt, dict) and prompt.get("stage") == "review":
+            review_deadlines = [
+                item["at_ms"] for item in snapshot["deadlines"] if item["kind"] == "review"
+            ]
+            self.assertEqual(len(review_deadlines), 1)
+            if prompt["kind"] == "question":
+                self.assertEqual(prompt["deadline"]["at_ms"], review_deadlines[0])
+        else:
+            self.assertFalse(
+                any(item["kind"] == "review" for item in snapshot["deadlines"])
+            )
+
+
+# ---------------------------------------------------------------------------
+# 认证 / Origin
+# ---------------------------------------------------------------------------
+
+class AuthApiTest(ApiTestBase):
+    def test_cookie_login_me_logout_and_401(self) -> None:
+        app = self.make_app(self.make_db())
+        client = TestClient(app)
+        response = client.get("/api/me")
+        self.assertEqual(response.status_code, 401)
+        body = response.json()
+        self.assertEqual(body["error"]["code"], "unauthorized")
+        self.assertFalse(body["error"]["retryable"])
+
+        login = client.post("/api/auth/dev-login", json={})
+        self.assertEqual(login.status_code, 200)
+        me = login.json()
+        self.assertEqual(me["student_id"], "2")
+        self.assertTrue(me["display_name"])
+        cookie_header = login.headers.get("set-cookie", "")
+        self.assertIn("HttpOnly", cookie_header)
+        self.assertIn("samesite=lax", cookie_header.lower())
+
+        me_resp = client.get("/api/me")
+        self.assertEqual(me_resp.status_code, 200)
+        self.assertEqual(me_resp.json(), me)
+
+        logout = client.post("/api/auth/logout")
+        self.assertIn(logout.status_code, (200, 204))
+        self.assertEqual(client.get("/api/me").status_code, 401)
+        self.assertEqual(client.post("/api/lessons", json={}).status_code, 401)
+
+    def test_bad_cookie_and_missing_auth(self) -> None:
+        app = self.make_app(self.make_db())
+        client = TestClient(app)
+        client.cookies.set("ait_session", "garbage")
+        response = client.get("/api/me")
+        self.assertEqual(response.status_code, 401)
+        response = client.get("/api/lessons/les_1/state")
+        self.assertEqual(response.status_code, 401)
+        response = client.post(
+            "/api/lessons/les_1/turn",
+            json={"action": {"type": "start", "action_id": "x", "expected_version": 1}},
+        )
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.json()["error"]["code"], "unauthorized")
+
+    def test_origin_and_referer_validation(self) -> None:
+        app = self.make_app(self.make_db())
+        client = TestClient(app)
+        self.login(client)
+        bad = client.post(
+            "/api/lessons",
+            json={},
+            headers={"Origin": "http://evil.example"},
+        )
+        self.assertEqual(bad.status_code, 403)
+        self.assertEqual(bad.json()["error"]["code"], "forbidden")
+        bad_ref = client.post(
+            "/api/lessons",
+            json={},
+            headers={"Referer": "http://evil.example/page"},
+        )
+        self.assertEqual(bad_ref.status_code, 403)
+
+        good = client.post(
+            "/api/lessons",
+            json={},
+            headers={"Origin": "http://localhost:5173"},
+        )
+        self.assertEqual(good.status_code, 200)
+        lesson_id = good.json()["lesson_id"]
+        # turn 也走 Origin 校验
+        bad_turn = client.post(
+            f"/api/lessons/{lesson_id}/turn",
+            json={"action": self.action("start", 1)},
+            headers={"Origin": "https://evil.example"},
+        )
+        self.assertEqual(bad_turn.status_code, 403)
+        self.assertEqual(bad_turn.json()["error"]["code"], "forbidden")
+
+        replay = client.post(
+            "/api/lessons",
+            json={},
+            headers={"Referer": "http://127.0.0.1:5173/index.html"},
+        )
+        self.assertEqual(replay.status_code, 200)
+        self.assertFalse(replay.json()["created"])
+
+        dev_bad = TestClient(app).post(
+            "/api/auth/dev-login",
+            json={},
+            headers={"Origin": "http://evil.example"},
+        )
+        self.assertEqual(dev_bad.status_code, 403)
+
+    def test_trace_endpoint(self) -> None:
+        directory = tempfile.TemporaryDirectory()
+        self._dirs.append(directory)
+        trace_file = Path(directory.name) / "trace.jsonl"
+        trace_file.write_text(
+            "\n".join(
+                [
+                    json.dumps({"a": 1}),
+                    "not-json",
+                    json.dumps({"a": 2}),
+                    json.dumps({"a": 3}),
+                ]
+            ),
+            encoding="utf-8",
+        )
+        app = self.make_app(self.make_db(), trace_path=trace_file)
+        client = TestClient(app)
+        self.assertEqual(client.get("/api/trace").status_code, 401)
+        self.login(client)
+        response = client.get("/api/trace?n=2")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), [{"a": 2}, {"a": 3}])
+
+
+# ---------------------------------------------------------------------------
+# POST /api/lessons
+# ---------------------------------------------------------------------------
+
+class OpenLessonApiTest(ApiTestBase):
+    def test_open_lesson_charge_seed_and_snapshot_v1(self) -> None:
+        db = self.make_db(credits=2)
+        app = self.make_app(db)
+        client = TestClient(app)
+        self.login(client)
+        data = self.open_lesson(client)
+        self.assertTrue(data["created"])
+        lesson_id = data["lesson_id"]
+        snapshot = data["snapshot"]
+        self.assert_valid_snapshot(snapshot, lesson_id)
+        self.assertEqual(snapshot["version"], 1)
+        self.assertIsNone(snapshot["prompt"])
+        self.assertEqual(snapshot["timeline"], [])
+        self.assertIsNone(snapshot["in_progress_turn_id"])
+        self.assertEqual(snapshot["progress"]["current_kp_id"], "kp_1")
+        self.assertEqual(snapshot["progress"]["kps"][0]["status"], "current")
+        self.assertEqual(snapshot["progress"]["kps"][1]["status"], "pending")
+        self.assertFalse(snapshot["progress"]["chapter_complete"])
+        self.assertEqual(snapshot["deadlines"][0]["kind"], "lesson")
+        self.assertEqual(snapshot["lesson"]["ends_at_ms"] - snapshot["lesson"]["started_at_ms"], 2400 * 1000)
+        self.assertEqual(len(snapshot["deadlines"]), 1)
+
+        conn = sqlite3.connect(db)
+        conn.row_factory = sqlite3.Row
+        session = dict(conn.execute("SELECT * FROM lesson_session").fetchone())
+        self.assertEqual(session["status"], 1)
+        self.assertEqual(session["version"], 1)
+        self.assertEqual(session["last_seq"], 0)
+        self.assertEqual(session["credits_charged"], 1)
+        self.assertEqual(session["time_budget_s"], 2400)
+        self.assertEqual(session["ended_reason"], None)
+        product = conn.execute(
+            "SELECT code, duration_s FROM lesson_product WHERE id=?",
+            (session["product_id"],),
+        ).fetchone()
+        self.assertEqual(product["code"], "single_40min")
+        txns = conn.execute("SELECT * FROM credit_txn WHERE lesson_session_id=?", (session["id"],)).fetchall()
+        self.assertEqual(len(txns), 1)
+        self.assertEqual(txns[0]["delta"], -1)
+        self.assertEqual(txns[0]["reason"], 2)
+        events = conn.execute(
+            "SELECT name FROM event WHERE lesson_session_id=? ORDER BY name", (session["id"],)
+        ).fetchall()
+        self.assertEqual({row["name"] for row in events}, {3, 4})
+        progress = conn.execute(
+            "SELECT kp_id, status FROM kp_progress WHERE student_id=2 ORDER BY kp_id"
+        ).fetchall()
+        self.assertEqual(len(progress), 9)
+        self.assertEqual([row["status"] for row in progress].count(1), 1)
+        self.assertEqual([row["status"] for row in progress].count(0), 8)
+        self.assertEqual(int(conn.execute("SELECT SUM(delta) FROM credit_txn WHERE student_id=2").fetchone()[0]), 1)
+        conn.close()
+
+        # active 复用：不扣费、不新建
+        reuse = self.open_lesson(client)
+        self.assertFalse(reuse["created"])
+        self.assertEqual(reuse["lesson_id"], lesson_id)
+        self.assertEqual(reuse["snapshot"]["version"], 1)
+        conn = sqlite3.connect(db)
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM lesson_session").fetchone()[0], 1)
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM credit_txn WHERE reason=2").fetchone()[0], 1)
+        conn.close()
+
+    def test_overdue_active_reuse_returns_active_with_past_deadline(self) -> None:
+        db = self.make_db(credits=2)
+        app = self.make_app(db)
+        client = TestClient(app)
+        self.login(client)
+        first = self.open_lesson(client)
+        lesson_id = first["lesson_id"]
+        ends_at = first["snapshot"]["lesson"]["ends_at_ms"]
+        self.clock[0] = ends_at + 120_000  # 超过 60s grace
+
+        reuse = self.open_lesson(client)
+        self.assertFalse(reuse["created"])
+        self.assertEqual(reuse["lesson_id"], lesson_id)
+        snap = reuse["snapshot"]
+        self.assertEqual(snap["status"], "active")
+        self.assertEqual(snap["version"], 1)
+        lesson_deadline = [d for d in snap["deadlines"] if d["kind"] == "lesson"][0]
+        self.assertEqual(lesson_deadline["at_ms"], ends_at)
+        self.assertLess(lesson_deadline["at_ms"], snap["server_time_ms"])
+
+        state = self.state(client, lesson_id)
+        self.assertEqual(state["status"], "active")
+        self.assertLess(state["deadlines"][0]["at_ms"], state["server_time_ms"])
+        conn = sqlite3.connect(db)
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM credit_txn WHERE reason=2").fetchone()[0], 1)
+        conn.close()
+
+    def test_insufficient_credit(self) -> None:
+        db = self.make_db(credits=0)
+        app = self.make_app(db)
+        client = TestClient(app)
+        self.login(client)
+        response = client.post("/api/lessons", json={"chapter_id": "ch23"})
+        self.assertEqual(response.status_code, 402)
+        error = response.json()["error"]
+        self.assertEqual(error["code"], "insufficient_credit")
+        self.assertFalse(error["retryable"])
+        conn = sqlite3.connect(db)
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM lesson_session").fetchone()[0], 0)
+        conn.close()
+
+    def _seed_all_progress(self, db: Path, statuses: dict[int, int]) -> None:
+        conn = sqlite3.connect(db)
+        now = self.clock[0]
+        kps = [row[0] for row in conn.execute(
+            "SELECT id FROM knowledge_point WHERE is_teachable=1 ORDER BY ordinal"
+        )]
+        for kp_id in kps:
+            conn.execute(
+                "INSERT INTO kp_progress(tenant_id,student_id,chapter_id,kp_id,status,level,evidence_n,updated_at) "
+                "VALUES (1,2,1,?,?,?,?,?)",
+                (kp_id, statuses.get(kp_id, 2), 1.0 if statuses.get(kp_id, 2) == 2 else 0.0, 1, now),
+            )
+        conn.commit()
+        conn.close()
+
+    def test_chapter_complete_and_chapter_not_available(self) -> None:
+        db = self.make_db(credits=2)
+        self._seed_all_progress(db, {})
+        app = self.make_app(db)
+        client = TestClient(app)
+        self.login(client)
+        response = client.post("/api/lessons", json={})
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["error"]["code"], "chapter_complete")
+
+        db2 = self.make_db(credits=2)
+        self._seed_all_progress(db2, {1: 2, 2: 3})
+        app2 = self.make_app(db2)
+        client2 = TestClient(app2)
+        self.login(client2)
+        response = client2.post("/api/lessons", json={})
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["error"]["code"], "chapter_not_available")
+
+        db3 = self.make_db(credits=2)
+        conn = sqlite3.connect(db3)
+        conn.execute(
+            "UPDATE knowledge_point SET is_teachable=0, is_required=0, assessment_mode=1, min_evidence=0"
+        )
+        conn.commit()
+        conn.close()
+        app3 = self.make_app(db3)
+        client3 = TestClient(app3)
+        self.login(client3)
+        response = client3.post("/api/lessons", json={})
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["error"]["code"], "chapter_not_available")
+
+    def test_unknown_chapter(self) -> None:
+        app = self.make_app(self.make_db())
+        client = TestClient(app)
+        self.login(client)
+        response = client.post("/api/lessons", json={"chapter_id": "nope"})
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["error"]["code"], "chapter_not_available")
+
+
+# ---------------------------------------------------------------------------
+# 正常 turn 流程 / 视图模型 / 持久化
+# ---------------------------------------------------------------------------
+
+class TurnFlowApiTest(ApiTestBase):
+    def test_start_explain_stream_snapshot_and_state_reconstruction(self) -> None:
+        db = self.make_db()
+        teacher = FakeTeacher()
+        teacher.explain_chunks = ["电流通过电阻", "会产生热量。"]
+        app = self.make_app(db, teacher=teacher)
+        client = TestClient(app)
+        self.login(client)
+        opened = self.open_lesson(client)
+        lesson_id = opened["lesson_id"]
+
+        before = self.state(client, lesson_id)
+        self.assertIsNone(before["prompt"])
+        self.assertEqual(before["version"], 1)
+
+        action = self.action("start", 1)
+        events = self.turn(client, lesson_id, action)
+        self.assertEqual(events[0]["type"], "turn_started")
+        self.assertEqual(events[0]["seq"], 1)
+        self.assertEqual(events[0]["action_type"], "start")
+        self.assertEqual(events[0]["expected_version"], 1)
+        types = [event["type"] for event in events]
+        self.assertIn("stream_started", types)
+        self.assertIn("stream_delta", types)
+        self.assertIn("stream_ended", types)
+        self.assertIn("prompt", types)
+        self.assertEqual(types[-1], "turn_completed")
+        self.assertEqual(types.count("stream_started"), 1)
+        self.assertEqual(types.count("prompt"), 1)
+
+        stream_started = next(e for e in events if e["type"] == "stream_started")
+        header = stream_started["stream"]
+        self.assertEqual(header["kind"], "explain")
+        self.assertTrue(header["stream_id"])
+        self.assertTrue(header["entry_id"])
+        self.assertEqual(header["kp_id"], "kp_1")
+        self.assertTrue(header["kp_title"])
+        self.assertEqual(header["segment"]["index"], 1)
+        self.assertGreaterEqual(header["segment"]["total"], 1)
+        self.assertIn("title", header["segment"])
+        self.assertIn("goal", header["segment"])
+        self.assertIsInstance(header["visuals"], list)
+        self.assertIsInstance(header["equations"], list)
+
+        deltas = [e for e in events if e["type"] == "stream_delta"]
+        self.assertTrue(deltas)
+        self.assertTrue(all(e["stream_id"] == header["stream_id"] for e in deltas))
+        self.assertEqual("".join(e["text"] for e in deltas), "电流通过电阻会产生热量。")
+        stream_ended = next(e for e in events if e["type"] == "stream_ended")
+        self.assertEqual(stream_ended["stream_id"], header["stream_id"])
+
+        prompt_event = next(e for e in events if e["type"] == "prompt")
+        completed = events[-1]
+        snapshot = completed["snapshot"]
+        self.assertEqual(prompt_event["prompt"], snapshot["prompt"])
+        self.assertNotIn("replayed", completed)
+        self.assert_valid_snapshot(snapshot, lesson_id)
+        self.assertEqual(snapshot["version"], 2)
+        self.assertEqual(snapshot["prompt"]["kind"], "continue")
+        self.assertEqual(snapshot["prompt"]["stage"], "explain")
+        self.assertEqual(snapshot["prompt"]["kp_id"], "kp_1")
+        self.assertEqual(
+            [a["id"] for a in snapshot["prompt"]["actions"]], ["continue", "question"]
+        )
+        self.assertEqual(snapshot["prompt"]["actions"][0]["variant"], "primary")
+        self.assertEqual(snapshot["prompt"]["actions"][1]["variant"], "ghost")
+        self.assertEqual(snapshot["prompt"]["label"], snapshot["prompt"]["actions"][0]["label"])
+        self.assertEqual(len(snapshot["timeline"]), 1)
+        entry = snapshot["timeline"][0]
+        self.assertEqual(entry["kind"], "explain")
+        self.assertEqual(entry["id"], header["entry_id"])
+        self.assertEqual(entry["kp_id"], "kp_1")
+        self.assertEqual(entry["segment_index"], 1)
+        self.assertEqual(entry["segment_id"], header["segment"]["id"])
+        self.assertEqual(entry["text"], "电流通过电阻会产生热量。")
+        self.assertIsInstance(entry["visuals"], list)
+        self.assertIsInstance(entry["equations"], list)
+
+        # GET state 从 turn_log 重建一致
+        state = self.state(client, lesson_id)
+        self.assert_valid_snapshot(state, lesson_id)
+        self.assertEqual(state["version"], 2)
+        self.assertEqual(state["prompt"], snapshot["prompt"])
+        self.assertEqual(state["timeline"], snapshot["timeline"])
+        self.assertEqual(state["progress"], snapshot["progress"])
+        self.assertIsNone(state["in_progress_turn_id"])
+
+        conn = sqlite3.connect(db)
+        conn.row_factory = sqlite3.Row
+        session = conn.execute("SELECT * FROM lesson_session WHERE id=1").fetchone()
+        self.assertEqual(session["version"], 2)
+        self.assertEqual(session["last_seq"], max(e["seq"] for e in events))
+        logs = conn.execute("SELECT * FROM turn_log WHERE lesson_session_id=1 ORDER BY seq").fetchall()
+        self.assertEqual([row["kind"] for row in logs], [0, 6])
+        self.assertEqual(logs[0]["entry_id"], header["entry_id"])
+        self.assertEqual(json.loads(logs[0]["payload"])["text"], entry["text"])
+        self.assertIsNotNone(logs[1]["prompt_id"])
+        self.assertIsNone(logs[1]["entry_id"])
+        idem = conn.execute("SELECT * FROM turn_idempotency").fetchone()
+        self.assertEqual(idem["action_id"], action["action_id"])
+        self.assertEqual(idem["status"], 1)
+        self.assertEqual(idem["final_version"], 2)
+        stored_snapshot = json.loads(idem["result_snapshot"])
+        self.assertEqual(stored_snapshot["version"], 2)
+        # append-only trigger
+        with self.assertRaises(sqlite3.IntegrityError):
+            conn.execute("UPDATE turn_log SET payload='{}' WHERE id=?", (logs[0]["id"],))
+        with self.assertRaises(sqlite3.IntegrityError):
+            conn.execute("DELETE FROM turn_log WHERE id=?", (logs[0]["id"],))
+        conn.close()
+
+    def test_final_message_content_replaces_partial_stream_in_snapshot(self) -> None:
+        db = self.make_db()
+        teacher = FakeTeacher()
+        teacher.explain_chunks = ["半截流式"]
+        teacher.explain_return_text = "最终兜底文本"
+        app = self.make_app(db, teacher=teacher)
+        client = TestClient(app)
+        self.login(client)
+        lesson_id = self.open_lesson(client)["lesson_id"]
+        events = self.turn(client, lesson_id, self.action("start", 1))
+        deltas = [e["text"] for e in events if e["type"] == "stream_delta"]
+        self.assertEqual(deltas, ["半截流式"])
+        snapshot = events[-1]["snapshot"]
+        self.assertEqual(snapshot["timeline"][0]["text"], "最终兜底文本")
+        # 刷新后仍以落库的最终文本为准
+        state = self.state(client, lesson_id)
+        self.assertEqual(state["timeline"][0]["text"], "最终兜底文本")
+
+    def test_example_skip_practice_hint_followup_submit_retry(self) -> None:
+        db = self.make_db()
+        grader = FakeGrader(verdict=3, score=0.33, detail="需检查字段：R")
+        teacher = FakeTeacher()
+        app = self.make_app(db, teacher=teacher, grader=grader)
+        client = TestClient(app)
+        self.login(client)
+        lesson_id = self.open_lesson(client)["lesson_id"]
+
+        # start -> continue 直到 example
+        state, _ = self.advance_until(
+            client, lesson_id, lambda p, s: p.get("stage") == "example" and p["kind"] == "question"
+        )
+        prompt = state["prompt"]
+        self.assertEqual(prompt["stage"], "example")
+        self.assertNotIn("progress", prompt)
+        self.assertIsNone(prompt["hint"])
+        self.assertEqual(prompt["input"]["kind"], "short_text")
+        self.assertEqual(
+            [a["id"] for a in prompt["actions"]], ["submit", "skip", "question"]
+        )
+        self.assertEqual(prompt["actions"][1]["label"], "看解答")
+        question_id = prompt["question_id"]
+
+        # skip
+        events = self.turn(client, lesson_id, self.action("skip", state["version"]))
+        snapshot = events[-1]["snapshot"]
+        self.assertEqual(snapshot["prompt"]["stage"], "practice")
+        practice_prompt = snapshot["prompt"]
+        self.assertEqual(practice_prompt["kind"], "question")
+        self.assertEqual(practice_prompt["question_id"], "iv_9")
+        self.assertEqual(practice_prompt["progress"], {"index": 1, "total": 2})
+        self.assertIsNone(practice_prompt["hint"])
+        self.assertEqual(practice_prompt["hints"], [])
+        self.assertEqual(practice_prompt["attempt"], {"current": 1, "max": 2})
+        self.assertEqual(practice_prompt["input"]["kind"], "numeric")
+        self.assertEqual(
+            [f["key"] for f in practice_prompt["input"]["fields"]], ["R", "P", "W"]
+        )
+        for field in practice_prompt["input"]["fields"]:
+            self.assertNotIn("value", field)
+            self.assertNotIn("tolerance", field)
+        self.assertEqual(
+            [a["id"] for a in practice_prompt["actions"]], ["submit", "hint", "question"]
+        )
+        self.assertEqual(practice_prompt["actions"][1]["label"], "给点提示")
+        example_entry = snapshot["timeline"][-1]
+        self.assertEqual(example_entry["kind"], "example")
+        self.assertEqual(example_entry["question_id"], question_id)
+        self.assertIsNone(example_entry["submitted"])
+        self.assertTrue(example_entry["skipped"])
+        self.assertIsNone(example_entry["self_check"])
+        self.assertTrue(example_entry["solution"]["text"])
+        self.assertIsInstance(example_entry["solution"]["steps"], list)
+        self.assertTrue(example_entry["solution"]["steps"])
+        self.assertNotIn("progress", prompt)
+        version = snapshot["version"]
+        practice_qid = practice_prompt["question_id"]
+        old_prompt_id = practice_prompt["prompt_id"]
+        timeline_len_before_hint = len(snapshot["timeline"])
+
+        # hint
+        events = self.turn(client, lesson_id, self.action("hint", version))
+        types = [e["type"] for e in events]
+        self.assertEqual(types, ["turn_started", "prompt", "turn_completed"])
+        snapshot = events[-1]["snapshot"]
+        version = snapshot["version"]
+        hinted = snapshot["prompt"]
+        self.assertEqual(hinted["question_id"], practice_qid)
+        self.assertNotEqual(hinted["prompt_id"], old_prompt_id)
+        self.assertEqual(hinted["hint"], {"level": 1, "text": "这是第 1 级提示。"})
+        self.assertEqual(hinted["hints"], [{"level": 1, "text": "这是第 1 级提示。"}])
+        self.assertEqual(hinted["attempt"], {"current": 1, "max": 2})
+        self.assertEqual(hinted["actions"][1]["label"], "再给一点提示")
+        self.assertEqual(len(snapshot["timeline"]), timeline_len_before_hint)
+
+        # question（追问后回到同题，保留题号/提示）
+        events = self.turn(
+            client,
+            lesson_id,
+            self.action("question", version, text=" 为什么用这个公式？ "),
+        )
+        types = [e["type"] for e in events]
+        self.assertIn("stream_started", types)
+        header = next(e["stream"] for e in events if e["type"] == "stream_started")
+        self.assertEqual(header["kind"], "followup")
+        self.assertEqual(header["question"], "为什么用这个公式？")
+        self.assertEqual(header["stage"], "practice")
+        snapshot = events[-1]["snapshot"]
+        version = snapshot["version"]
+        self.assertEqual(snapshot["prompt"]["question_id"], practice_qid)
+        self.assertEqual(snapshot["prompt"]["question_id"], practice_prompt["question_id"])
+        self.assertEqual(snapshot["prompt"]["hint"], {"level": 1, "text": "这是第 1 级提示。"})
+        followup_entry = snapshot["timeline"][-1]
+        self.assertEqual(followup_entry["kind"], "followup")
+        self.assertEqual(followup_entry["question"], "为什么用这个公式？")
+        self.assertEqual(followup_entry["answer"], "回答第一段。回答第二段。")
+        self.assertEqual(followup_entry["stage"], "practice")
+        self.assertEqual(followup_entry["id"], header["entry_id"])
+
+        # submit partial
+        submitted = {"kind": "numeric", "values": {"R": "5.0", "P": "36", "W": "8640"}}
+        events = self.turn(
+            client, lesson_id, self.action("submit", version, input=submitted, think_s=12.5)
+        )
+        snapshot = events[-1]["snapshot"]
+        version = snapshot["version"]
+        feedback = snapshot["prompt"]
+        self.assertEqual(feedback["kind"], "feedback")
+        self.assertEqual(feedback["stage"], "practice")
+        self.assertEqual(feedback["question_id"], practice_qid)
+        self.assertEqual(feedback["verdict"], "partial")
+        self.assertEqual(feedback["detail"], "需检查字段：R")
+        self.assertEqual(feedback["feedback"], "老师反馈：继续加油。")
+        self.assertEqual(
+            feedback["mastery"],
+            {"level": 0.3333, "threshold": 0.75, "evidence_n": 1},
+        )
+        self.assertEqual(
+            [a["id"] for a in feedback["actions"]], ["continue", "retry", "question"]
+        )
+        practice_entry = snapshot["timeline"][-1]
+        self.assertEqual(practice_entry["kind"], "practice")
+        self.assertEqual(practice_entry["question_id"], practice_qid)
+        self.assertEqual(practice_entry["submitted"], submitted)
+        self.assertEqual(practice_entry["verdict"], "partial")
+        self.assertEqual(practice_entry["detail"], "需检查字段：R")
+        self.assertEqual(practice_entry["feedback"], "老师反馈：继续加油。")
+        self.assertEqual(practice_entry["hint_level"], 1)
+        self.assertEqual(practice_entry["hints"], [{"level": 1, "text": "这是第 1 级提示。"}])
+        self.assertEqual(practice_entry["attempt"], {"current": 1, "max": 2})
+        # 判分器收到 JSON 对象字符串
+        self.assertEqual(
+            json.loads(grader.calls[-1]["submitted"]),
+            {"R": "5.0", "P": "36", "W": "8640"},
+        )
+        self.assertEqual(grader.calls[-1]["item_version_id"], 9)
+
+        # retry：同 question_id、attempt 2、清空提示
+        events = self.turn(client, lesson_id, self.action("retry", version))
+        snapshot = events[-1]["snapshot"]
+        version = snapshot["version"]
+        retried = snapshot["prompt"]
+        self.assertEqual(retried["kind"], "question")
+        self.assertEqual(retried["question_id"], practice_qid)
+        self.assertEqual(retried["attempt"], {"current": 2, "max": 2})
+        self.assertIsNone(retried["hint"])
+        self.assertEqual(retried["hints"], [])
+        self.assertEqual(retried["actions"][1]["label"], "给点提示")
+        self.assertEqual(len(snapshot["timeline"]), timeline_len_before_hint + 2)
+
+        # attempt 2 再提交：不再提供 retry（MAX_ATTEMPTS=2），且不计 evidence
+        events = self.turn(
+            client, lesson_id, self.action("submit", version, input=submitted)
+        )
+        snapshot = events[-1]["snapshot"]
+        version = snapshot["version"]
+        feedback2 = snapshot["prompt"]
+        self.assertEqual(feedback2["verdict"], "partial")
+        self.assertNotIn("retry", [a["id"] for a in feedback2["actions"]])
+        self.assertEqual(feedback2["mastery"]["evidence_n"], 1)
+        practice_entry2 = snapshot["timeline"][-1]
+        self.assertEqual(practice_entry2["attempt"], {"current": 2, "max": 2})
+        self.assertEqual(practice_entry2["hints"], [])
+        self.assertEqual(practice_entry2["hint_level"], 0)
+        self.assertEqual(practice_entry2["detail"], "需检查字段：R")
+
+    def test_example_submit_self_check(self) -> None:
+        db = self.make_db()
+        grader = FakeGrader(verdict=1, score=1.0, detail="自检通过")
+        app = self.make_app(db, grader=grader)
+        client = TestClient(app)
+        self.login(client)
+        lesson_id = self.open_lesson(client)["lesson_id"]
+        state, _ = self.advance_until(
+            client, lesson_id, lambda p, s: p.get("stage") == "example" and p["kind"] == "question"
+        )
+        submitted = {"kind": "short_text", "text": "V=IR"}
+        events = self.turn(
+            client, lesson_id, self.action("submit", state["version"], input=submitted)
+        )
+        snapshot = events[-1]["snapshot"]
+        self.assertEqual(snapshot["prompt"]["stage"], "practice")
+        entry = snapshot["timeline"][-1]
+        self.assertEqual(entry["kind"], "example")
+        self.assertFalse(entry["skipped"])
+        self.assertEqual(entry["submitted"], submitted)
+        self.assertEqual(entry["self_check"]["verdict"], "correct")
+        self.assertEqual(entry["self_check"]["detail"], "自检通过")
+        self.assertEqual(entry["self_check"]["score"], 1.0)
+        self.assertTrue(entry["solution"]["steps"])
+
+    def test_question_on_continue_and_validation_errors(self) -> None:
+        db = self.make_db()
+        app = self.make_app(db)
+        client = TestClient(app)
+        self.login(client)
+        lesson_id = self.open_lesson(client)["lesson_id"]
+        events = self.turn(client, lesson_id, self.action("start", 1))
+        snapshot = events[-1]["snapshot"]
+        version = snapshot["version"]
+        self.assertEqual(snapshot["prompt"]["kind"], "continue")
+
+        question_events = self.turn(
+            client, lesson_id, self.action("question", version, text="这段没懂")
+        )
+        header = next(e["stream"] for e in question_events if e["type"] == "stream_started")
+        self.assertEqual(header["kind"], "followup")
+        self.assertEqual(header["stage"], "explain")
+        snap = question_events[-1]["snapshot"]
+        version = snap["version"]
+        self.assertEqual(snap["prompt"]["kind"], "continue")
+        entry = snap["timeline"][-1]
+        self.assertEqual(entry["kind"], "followup")
+        self.assertEqual(entry["stage"], "explain")
+        self.assertEqual(entry["kp_id"], "kp_1")
+
+        # 空问题 / 非法输入
+        response = self.turn(
+            client,
+            lesson_id,
+            self.action("question", version, text="   "),
+            expected_status=400,
+        )
+        self.assertEqual(response.json()["error"]["code"], "invalid_input")
+        self.assertEqual(response.json()["error"]["details"]["field"], "text")
+
+        # 动作不合法（continue prompt 不支持 hint/skip/retry/start）
+        for action_type in ("hint", "skip", "retry"):
+            response = self.turn(
+                client,
+                lesson_id,
+                self.action(action_type, version),
+                expected_status=400,
+            )
+            self.assertEqual(response.json()["error"]["code"], "action_not_allowed")
+        response = self.turn(
+            client,
+            lesson_id,
+            self.action("start", version),
+            expected_status=400,
+        )
+        self.assertEqual(response.json()["error"]["code"], "action_not_allowed")
+        response = self.turn(
+            client,
+            lesson_id,
+            self.action("bogus", version),
+            expected_status=400,
+        )
+        self.assertEqual(response.json()["error"]["code"], "action_not_allowed")
+        # version 校验在动作合法性之前：start 携带错误 version 也得 version_conflict
+        response = self.turn(
+            client,
+            lesson_id,
+            self.action("start", version - 1),
+            expected_status=409,
+        )
+        self.assertEqual(response.json()["error"]["code"], "version_conflict")
+        self.assertIn("snapshot", response.json())
+
+    def test_p6_input_validation(self) -> None:
+        db = self.make_db()
+        grader = FakeGrader(verdict=0, score=0.0, detail="错误")
+        app = self.make_app(db, grader=grader)
+        client = TestClient(app)
+        self.login(client)
+        lesson_id = self.open_lesson(client)["lesson_id"]
+        state, _ = self.advance_until(
+            client, lesson_id, lambda p, s: p.get("stage") == "example" and p["kind"] == "question"
+        )
+        version = state["version"]
+
+        # short_text 纯空白 / 非字符串 / 未知 kind
+        for bad_input, field in (
+            ({"kind": "short_text", "text": "   "}, "text"),
+            ({"kind": "short_text", "text": 123}, "text"),
+            ({"kind": "numeric", "values": {}}, "kind"),
+            ({"kind": "choice", "selected": ["a"]}, "kind"),
+        ):
+            response = self.turn(
+                client,
+                lesson_id,
+                self.action("submit", version, input=bad_input),
+                expected_status=400,
+            )
+            self.assertEqual(response.json()["error"]["code"], "invalid_input")
+            self.assertEqual(response.json()["error"]["details"]["field"], field)
+        self.assertEqual(self.state(client, lesson_id)["version"], version)
+
+        # 例题 prompt 上 hint/retry 不合法
+        for action_id in ("hint", "retry"):
+            response = self.turn(
+                client,
+                lesson_id,
+                self.action(action_id, version),
+                expected_status=400,
+            )
+            self.assertEqual(response.json()["error"]["code"], "action_not_allowed")
+
+        # 合法 short_text 提交进入 practice
+        events = self.turn(
+            client,
+            lesson_id,
+            self.action("submit", version, input={"kind": "short_text", "text": "随便写写"}),
+        )
+        snapshot = events[-1]["snapshot"]
+        version = snapshot["version"]
+        self.assertEqual(snapshot["prompt"]["stage"], "practice")
+        for action_id in ("skip", "retry"):
+            response = self.turn(
+                client,
+                lesson_id,
+                self.action(action_id, version),
+                expected_status=400,
+            )
+            self.assertEqual(response.json()["error"]["code"], "action_not_allowed")
+
+        # numeric 缺 key / 多 key / 非字符串值 / 类型不匹配
+        cases = [
+            ({"kind": "numeric", "values": {"P": "36", "W": "8640"}}, "R"),
+            ({"kind": "numeric", "values": {"R": "4", "P": "36", "W": "8640", "X": "1"}}, "X"),
+            ({"kind": "numeric", "values": {"R": 4, "P": "36", "W": "8640"}}, "R"),
+            ({"kind": "short_text", "text": "hello"}, "kind"),
+            ({"kind": "unknown", "x": 1}, "kind"),
+        ]
+        for bad_input, field in cases:
+            response = self.turn(
+                client,
+                lesson_id,
+                self.action("submit", version, input=bad_input),
+                expected_status=400,
+            )
+            self.assertEqual(response.json()["error"]["code"], "invalid_input")
+            self.assertEqual(response.json()["error"]["details"]["field"], field)
+        self.assertEqual(self.state(client, lesson_id)["version"], version)
+
+        # numeric 空串 / 非数字字符串按 P6 不拒绝，交给判分器
+        empty_values = {"R": "", "P": "abc", "W": "  "}
+        events = self.turn(
+            client,
+            lesson_id,
+            self.action("submit", version, input={"kind": "numeric", "values": empty_values}),
+        )
+        snapshot = events[-1]["snapshot"]
+        self.assertEqual(snapshot["prompt"]["kind"], "feedback")
+        self.assertEqual(json.loads(grader.calls[-1]["submitted"]), empty_values)
+        self.assertEqual(snapshot["timeline"][-1]["submitted"], {"kind": "numeric", "values": empty_values})
+
+    def test_needs_judge_keeps_retry_and_mastery_not_incremented(self) -> None:
+        db = self.make_db()
+        grader = FakeGrader(verdict=2, score=None, detail="判分器暂时无法判定")
+        app = self.make_app(db, grader=grader)
+        client = TestClient(app)
+        self.login(client)
+        lesson_id = self.open_lesson(client)["lesson_id"]
+        state, _ = self.advance_until(
+            client, lesson_id, lambda p, s: p.get("stage") == "practice" and p["kind"] == "question"
+        )
+        version = state["version"]
+        events = self.turn(
+            client,
+            lesson_id,
+            self.action(
+                "submit",
+                version,
+                input={"kind": "numeric", "values": {"R": "4", "P": "36", "W": "8640"}},
+            ),
+        )
+        snapshot = events[-1]["snapshot"]
+        prompt = snapshot["prompt"]
+        self.assertEqual(prompt["verdict"], "needs_judge")
+        self.assertIn("retry", [a["id"] for a in prompt["actions"]])
+        self.assertEqual(prompt["mastery"]["evidence_n"], 0)
+        self.assertEqual(snapshot["timeline"][-1]["verdict"], "needs_judge")
+
+
+# ---------------------------------------------------------------------------
+# 复习流程
+# ---------------------------------------------------------------------------
+
+class ReviewApiTest(ApiTestBase):
+    def make_review_db(self) -> Path:
+        db = self.make_db()
+        conn = sqlite3.connect(db)
+        now = self.clock[0]
+        conn.execute(
+            "INSERT INTO student_memory(tenant_id,student_id,chapter_id,kp_id,kind,memory_key,"
+            "content,structured,confidence,evidence_count,source,status,last_seen_at,created_at,updated_at) "
+            "VALUES (1,2,1,NULL,3,'lesson_summary:99','prev',?,1.0,1,0,1,?,?,?)",
+            (
+                json.dumps(
+                    {"weak_kp_ids": [1, 2], "covered_kp_ids": [1, 2], "next_review_kp_ids": [1, 2]}
+                ),
+                now - 1000,
+                now - 1000,
+                now - 1000,
+            ),
+        )
+        conn.commit()
+        conn.close()
+        return db
+
+    def test_review_question_feedback_followup_continue_flow(self) -> None:
+        db = self.make_review_db()
+        grader = FakeGrader(verdict=0, score=0.0, detail="缺少关键点")
+        app = self.make_app(db, grader=grader)
+        client = TestClient(app)
+        self.login(client)
+        lesson_id = self.open_lesson(client)["lesson_id"]
+
+        events = self.turn(client, lesson_id, self.action("start", 1))
+        types = [e["type"] for e in events]
+        self.assertEqual(types, ["turn_started", "prompt", "turn_completed"])
+        snapshot = events[-1]["snapshot"]
+        self.assert_valid_snapshot(snapshot, lesson_id)
+        self.assertEqual(snapshot["version"], 2)
+        self.assertEqual(len(snapshot["timeline"]), 0)
+        review_prompt = snapshot["prompt"]
+        self.assertEqual(review_prompt["kind"], "question")
+        self.assertEqual(review_prompt["stage"], "review")
+        self.assertEqual(review_prompt["progress"], {"index": 1, "total": 2})
+        self.assertIsNone(review_prompt["hint"])
+        self.assertEqual(
+            [a["id"] for a in review_prompt["actions"]], ["submit", "question"]
+        )
+        self.assertEqual(review_prompt["deadline"]["kind"], "review")
+        review_deadline = review_prompt["deadline"]["at_ms"]
+        self.assertEqual(
+            {d["kind"]: d["at_ms"] for d in snapshot["deadlines"]},
+            {"lesson": snapshot["lesson"]["ends_at_ms"], "review": review_deadline},
+        )
+        self.assertEqual(review_deadline, self.clock[0] + 5 * 60 * 1000)
+
+        # 截止前 continue：安全重停同一题（不推进、无 timeline）
+        version = snapshot["version"]
+        qid = review_prompt["question_id"]
+        events = self.turn(client, lesson_id, self.action("continue", version))
+        snapshot = events[-1]["snapshot"]
+        version = snapshot["version"]
+        self.assertEqual(snapshot["prompt"]["stage"], "review")
+        self.assertEqual(snapshot["prompt"]["question_id"], qid)
+        self.assertEqual(snapshot["prompt"]["progress"], {"index": 1, "total": 2})
+        self.assertNotEqual(snapshot["prompt"]["prompt_id"], review_prompt["prompt_id"])
+        self.assertEqual(snapshot["timeline"], [])
+
+        # 提交复习题：停在 review_feedback 门
+        submitted_text = "Resistance is opposition to current"
+        events = self.turn(
+            client,
+            lesson_id,
+            self.action("submit", version, input={"kind": "short_text", "text": submitted_text}),
+        )
+        snapshot = events[-1]["snapshot"]
+        version = snapshot["version"]
+        feedback = snapshot["prompt"]
+        self.assertEqual(feedback["kind"], "feedback")
+        self.assertEqual(feedback["stage"], "review")
+        self.assertEqual(feedback["question_id"], qid)
+        self.assertEqual(feedback["verdict"], "incorrect")
+        self.assertEqual(feedback["detail"], "缺少关键点")
+        self.assertIn("feedback", feedback)
+        self.assertNotIn("mastery", feedback)
+        self.assertNotIn("hint", feedback)
+        self.assertEqual(feedback["progress"], {"index": 1, "total": 2})
+        self.assertEqual(
+            [(a["id"], a["variant"], a["label"]) for a in feedback["actions"]],
+            [("continue", "primary", "继续下一题"), ("question", "ghost", "问老师")],
+        )
+        self.assertEqual(
+            {d["kind"]: d["at_ms"] for d in snapshot["deadlines"]},
+            {"lesson": snapshot["lesson"]["ends_at_ms"], "review": review_deadline},
+        )
+        entry = snapshot["timeline"][-1]
+        self.assertEqual(entry["kind"], "review")
+        self.assertEqual(entry["question_id"], qid)
+        self.assertEqual(entry["submitted"], {"kind": "short_text", "text": submitted_text})
+        self.assertEqual(entry["verdict"], "incorrect")
+        self.assertEqual(entry["detail"], "缺少关键点")
+        self.assertEqual(entry["attempt"], {"current": 1, "max": 1})
+        # 复习不计 mastery
+        kp_after = self.state(client, lesson_id)["progress"]["kps"][0]
+        self.assertEqual(kp_after["evidence_n"], 0)
+
+        # 反馈门追问：followup stage=feedback，返回同一反馈门
+        events = self.turn(
+            client, lesson_id, self.action("question", version, text="为什么？")
+        )
+        header = next(e["stream"] for e in events if e["type"] == "stream_started")
+        self.assertEqual(header["kind"], "followup")
+        self.assertEqual(header["stage"], "feedback")
+        snapshot = events[-1]["snapshot"]
+        version = snapshot["version"]
+        self.assertEqual(snapshot["prompt"]["kind"], "feedback")
+        self.assertEqual(snapshot["prompt"]["stage"], "review")
+        self.assertEqual(snapshot["prompt"]["question_id"], qid)
+        self.assertEqual(snapshot["prompt"]["verdict"], "incorrect")
+        self.assertEqual(snapshot["prompt"]["progress"], {"index": 1, "total": 2})
+        self.assertEqual(snapshot["prompt"]["actions"], feedback["actions"])
+        self.assertNotEqual(snapshot["prompt"]["prompt_id"], feedback["prompt_id"])
+        follow = snapshot["timeline"][-1]
+        self.assertEqual(follow["kind"], "followup")
+        self.assertEqual(follow["stage"], "feedback")
+
+        # continue → 下一道复习题
+        events = self.turn(client, lesson_id, self.action("continue", version))
+        snapshot = events[-1]["snapshot"]
+        version = snapshot["version"]
+        next_prompt = snapshot["prompt"]
+        self.assertEqual(next_prompt["kind"], "question")
+        self.assertEqual(next_prompt["stage"], "review")
+        self.assertEqual(next_prompt["progress"], {"index": 2, "total": 2})
+        self.assertNotEqual(next_prompt["question_id"], qid)
+        self.assertEqual(len(snapshot["timeline"]), 2)  # 无新增
+        self.assertEqual(snapshot["prompt"]["input"]["kind"], "numeric")
+        self.assertEqual(
+            [f["key"] for f in next_prompt["input"]["fields"]], ["R1", "R2"]
+        )
+
+        # 提交最后一道复习题 -> 反馈门 continue 标签为「继续」
+        events = self.turn(
+            client,
+            lesson_id,
+            self.action(
+                "submit",
+                version,
+                input={"kind": "numeric", "values": {"R1": "50", "R2": "66"}},
+            ),
+        )
+        snapshot = events[-1]["snapshot"]
+        version = snapshot["version"]
+        feedback2 = snapshot["prompt"]
+        self.assertEqual(feedback2["stage"], "review")
+        self.assertEqual(feedback2["progress"], {"index": 2, "total": 2})
+        self.assertEqual(feedback2["actions"][0]["label"], "继续")
+        self.assertNotIn("retry", [a["id"] for a in feedback2["actions"]])
+        self.assertEqual(snapshot["timeline"][-1]["attempt"], {"current": 1, "max": 1})
+
+        # continue → review_end → 同 turn explain 流
+        events = self.turn(client, lesson_id, self.action("continue", version))
+        types = [e["type"] for e in events]
+        self.assertIn("stream_started", types)
+        header = next(e["stream"] for e in events if e["type"] == "stream_started")
+        self.assertEqual(header["kind"], "explain")
+        snapshot = events[-1]["snapshot"]
+        self.assertEqual(snapshot["version"], version + 1)
+        self.assertEqual(snapshot["prompt"]["kind"], "continue")
+        self.assertEqual(snapshot["prompt"]["stage"], "explain")
+        self.assertEqual(
+            [e["kind"] for e in snapshot["timeline"]],
+            ["review", "followup", "review", "explain"],
+        )
+        self.assertFalse(any(d["kind"] == "review" for d in snapshot["deadlines"]))
+
+    def test_review_deadline_continue_skips_remaining_and_explains(self) -> None:
+        db = self.make_review_db()
+        app = self.make_app(db, grader=FakeGrader(verdict=0, score=0.0, detail="错"))
+        client = TestClient(app)
+        self.login(client)
+        lesson_id = self.open_lesson(client)["lesson_id"]
+        events = self.turn(client, lesson_id, self.action("start", 1))
+        snapshot = events[-1]["snapshot"]
+        review_deadline = snapshot["prompt"]["deadline"]["at_ms"]
+        version = snapshot["version"]
+        # 超过 review deadline，但 lesson 未到点
+        self.clock[0] = review_deadline + 1
+        events = self.turn(client, lesson_id, self.action("continue", version))
+        types = [e["type"] for e in events]
+        self.assertIn("stream_started", types)
+        snapshot = events[-1]["snapshot"]
+        self.assertEqual(snapshot["version"], version + 1)
+        self.assertEqual(snapshot["prompt"]["kind"], "continue")
+        self.assertEqual(snapshot["status"], "active")
+        self.assertFalse(any(d["kind"] == "review" for d in snapshot["deadlines"]))
+        # 无反馈门、没有 review 条目
+        self.assertEqual(snapshot["timeline"][-1]["kind"], "explain")
+
+    def test_review_feedback_gate_after_deadline_question_and_continue(self) -> None:
+        db = self.make_review_db()
+        app = self.make_app(db, grader=FakeGrader(verdict=0, score=0.0, detail="错"))
+        client = TestClient(app)
+        self.login(client)
+        lesson_id = self.open_lesson(client)["lesson_id"]
+        events = self.turn(client, lesson_id, self.action("start", 1))
+        snapshot = events[-1]["snapshot"]
+        version = snapshot["version"]
+        events = self.turn(
+            client,
+            lesson_id,
+            self.action("submit", version, input={"kind": "short_text", "text": "答案"}),
+        )
+        snapshot = events[-1]["snapshot"]
+        version = snapshot["version"]
+        feedback = snapshot["prompt"]
+        self.assertEqual(feedback["stage"], "review")
+        review_deadline = [d for d in snapshot["deadlines"] if d["kind"] == "review"][0]["at_ms"]
+
+        # 反馈门到点后 question 仍只受 lesson 时间盒约束，回答后回同一反馈门
+        self.clock[0] = review_deadline + 10_000
+        events = self.turn(
+            client, lesson_id, self.action("question", version, text="再解释一下")
+        )
+        started = [e["stream"] for e in events if e["type"] == "stream_started"]
+        self.assertEqual([s["kind"] for s in started], ["followup"])
+        snapshot = events[-1]["snapshot"]
+        version = snapshot["version"]
+        self.assertEqual(snapshot["prompt"]["kind"], "feedback")
+        self.assertEqual(snapshot["prompt"]["stage"], "review")
+        self.assertEqual(snapshot["prompt"]["question_id"], feedback["question_id"])
+        self.assertNotEqual(snapshot["prompt"]["prompt_id"], feedback["prompt_id"])
+        self.assertEqual(snapshot["prompt"]["actions"], feedback["actions"])
+        self.assertEqual(snapshot["deadlines"][1]["kind"], "review")
+
+        # continue（还有剩余题但 review deadline 已过）→ review_timeout → explain 流
+        events = self.turn(client, lesson_id, self.action("continue", version))
+        started = [e["stream"] for e in events if e["type"] == "stream_started"]
+        self.assertEqual([s["kind"] for s in started], ["explain"])
+        snapshot = events[-1]["snapshot"]
+        self.assertEqual(snapshot["prompt"]["kind"], "continue")
+        self.assertEqual(snapshot["prompt"]["stage"], "explain")
+        self.assertFalse(any(d["kind"] == "review" for d in snapshot["deadlines"]))
+        self.assertEqual(
+            [entry["kind"] for entry in snapshot["timeline"]],
+            ["review", "followup", "explain"],
+        )
+
+    def test_review_followup_timeout_two_streams(self) -> None:
+        db = self.make_review_db()
+        teacher = FakeTeacher()
+        teacher.on_answer_stream = lambda: self.clock.__setitem__(
+            0, self.clock[0] + 6 * 60 * 1000
+        )
+        app = self.make_app(db, teacher=teacher, grader=FakeGrader())
+        client = TestClient(app)
+        self.login(client)
+        lesson_id = self.open_lesson(client)["lesson_id"]
+        events = self.turn(client, lesson_id, self.action("start", 1))
+        snapshot = events[-1]["snapshot"]
+        version = snapshot["version"]
+        events = self.turn(
+            client, lesson_id, self.action("question", version, text="为什么？")
+        )
+        started = [e["stream"] for e in events if e["type"] == "stream_started"]
+        self.assertEqual([s["kind"] for s in started], ["followup", "explain"])
+        self.assertNotEqual(started[0]["stream_id"], started[1]["stream_id"])
+        self.assertNotEqual(started[0]["entry_id"], started[1]["entry_id"])
+        ended = [e for e in events if e["type"] == "stream_ended"]
+        self.assertEqual(
+            [e["stream_id"] for e in ended],
+            [s["stream_id"] for s in started],
+        )
+        snapshot = events[-1]["snapshot"]
+        self.assertEqual(snapshot["prompt"]["kind"], "continue")
+        self.assertEqual(
+            [entry["kind"] for entry in snapshot["timeline"]],
+            ["followup", "explain"],
+        )
+        self.assertFalse(any(d["kind"] == "review" for d in snapshot["deadlines"]))
+
+
+# ---------------------------------------------------------------------------
+# 过期 / 总结
+# ---------------------------------------------------------------------------
+
+class TimeboxSummaryApiTest(ApiTestBase):
+    def test_overdue_lesson_settles_summary_timeout(self) -> None:
+        db = self.make_db(credits=2)
+        app = self.make_app(db)
+        client = TestClient(app)
+        self.login(client)
+        opened = self.open_lesson(client)
+        lesson_id = opened["lesson_id"]
+        ends_at = opened["snapshot"]["lesson"]["ends_at_ms"]
+
+        state, _ = self.advance_until(
+            client, lesson_id, lambda p, s: p.get("stage") == "practice" and p["kind"] == "question"
+        )
+        version = state["version"]
+        self.clock[0] = ends_at + 120_000
+        overdue_state = self.state(client, lesson_id)
+        self.assertEqual(overdue_state["status"], "active")
+        self.assertLess(overdue_state["deadlines"][0]["at_ms"], overdue_state["server_time_ms"])
+
+        # 过期后在 practice 题上发 continue（不在 actions 中）也要触发时间盒守卫
+        events = self.turn(client, lesson_id, self.action("continue", version))
+        snapshot = events[-1]["snapshot"]
+        self.assertEqual(snapshot["status"], "ended")
+        self.assertEqual(snapshot["lesson"]["ended_reason"], "timeout")
+        prompt = snapshot["prompt"]
+        self.assertEqual(prompt["kind"], "summary")
+        self.assertEqual(prompt["lesson_status"], "ended")
+        self.assertEqual(prompt["actions"], [])
+        self.assertFalse(prompt["chapter_complete"])
+        self.assertEqual(prompt["next"]["kind"], "next_lesson")
+        self.assertEqual(snapshot["timeline"][-1]["kind"], "summary")
+        # prompt 事件与终帧一致
+        prompt_event = next(e for e in events if e["type"] == "prompt")
+        self.assertEqual(prompt_event["prompt"], prompt)
+
+        state = self.state(client, lesson_id)
+        self.assertEqual(state["status"], "ended")
+        self.assertEqual(state["prompt"]["kind"], "summary")
+
+        conn = sqlite3.connect(db)
+        conn.row_factory = sqlite3.Row
+        session = conn.execute("SELECT * FROM lesson_session WHERE id=1").fetchone()
+        self.assertEqual(session["status"], 3)
+        self.assertEqual(session["ended_reason"], 1)
+        names = [row["name"] for row in conn.execute("SELECT name FROM event WHERE lesson_session_id=1")]
+        self.assertIn(6, names)  # lesson_timeout
+        memory = conn.execute(
+            "SELECT * FROM student_memory WHERE student_id=2 AND kind=3 AND memory_key='lesson_summary:1'"
+        ).fetchone()
+        self.assertIsNotNone(memory)
+        conn.close()
+
+        # 结算后再次开课创建新节
+        reopened = self.open_lesson(client)
+        self.assertTrue(reopened["created"])
+        self.assertNotEqual(reopened["lesson_id"], lesson_id)
+        self.assertEqual(reopened["snapshot"]["version"], 1)
+
+    def test_overdue_start_settles_timeout(self) -> None:
+        db = self.make_db()
+        app = self.make_app(db)
+        client = TestClient(app)
+        self.login(client)
+        opened = self.open_lesson(client)
+        lesson_id = opened["lesson_id"]
+        ends_at = opened["snapshot"]["lesson"]["ends_at_ms"]
+        self.clock[0] = ends_at + 61_000
+        events = self.turn(client, lesson_id, self.action("start", 1))
+        snapshot = events[-1]["snapshot"]
+        self.assertEqual(snapshot["status"], "ended")
+        self.assertEqual(snapshot["lesson"]["ended_reason"], "timeout")
+        self.assertEqual(snapshot["prompt"]["kind"], "summary")
+        self.assertEqual(snapshot["timeline"][-1]["kind"], "summary")
+
+    def test_chapter_complete_summary_prompt(self) -> None:
+        db = self.make_db()
+        app = self.make_app(db)
+        client = TestClient(app)
+        self.login(client)
+        lesson_id = self.open_lesson(client)["lesson_id"]
+        conn = sqlite3.connect(db)
+        conn.execute(
+            "UPDATE kp_progress SET status=2, level=1.0, evidence_n=1 WHERE student_id=2"
+        )
+        conn.commit()
+        conn.close()
+        events = self.turn(client, lesson_id, self.action("start", 1))
+        types = [e["type"] for e in events]
+        self.assertEqual(types, ["turn_started", "prompt", "turn_completed"])
+        snapshot = events[-1]["snapshot"]
+        prompt = snapshot["prompt"]
+        self.assertEqual(snapshot["status"], "ended")
+        self.assertEqual(snapshot["lesson"]["ended_reason"], "completed")
+        self.assertTrue(prompt["chapter_complete"])
+        self.assertEqual(prompt["lesson_status"], "ended")
+        self.assertEqual(prompt["covered_kp_ids"], [f"kp_{i}" for i in range(1, 10)])
+        self.assertEqual(prompt["weak_kp_ids"], [])
+        self.assertEqual(
+            prompt["next"], {"kind": "chapter_complete", "label": "本章已完成"}
+        )
+        self.assertEqual(prompt["actions"], [])
+        self.assertTrue(snapshot["progress"]["chapter_complete"])
+        self.assertIsNone(snapshot["progress"]["current_kp_id"])
+        self.assertEqual(snapshot["timeline"][-1]["kind"], "summary")
+        response = client.post("/api/lessons", json={})
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["error"]["code"], "chapter_complete")
+
+    def test_settled_crash_window_recovery(self) -> None:
+        db = self.make_db()
+        app = self.make_app(db)
+        client = TestClient(app)
+        self.login(client)
+        opened = self.open_lesson(client)
+        lesson_id = opened["lesson_id"]
+        now = self.clock[0]
+        conn = sqlite3.connect(db)
+        conn.execute(
+            "UPDATE lesson_session SET status=3, ended_reason=1 WHERE id=1"
+        )
+        conn.execute(
+            "INSERT INTO student_memory(tenant_id,student_id,chapter_id,kp_id,kind,memory_key,"
+            "content,structured,confidence,evidence_count,source,status,last_seen_at,created_at,updated_at) "
+            "VALUES (1,2,1,NULL,3,'lesson_summary:1',?,?,1.0,1,0,1,?,?,?)",
+            (
+                "本节覆盖 1 个 KP；需要复习的 KP：1。",
+                json.dumps({"weak_kp_ids": [1], "covered_kp_ids": [1]}),
+                now,
+                now,
+                now,
+            ),
+        )
+        conn.execute(
+            "INSERT INTO turn_idempotency(tenant_id,lesson_session_id,action_id,turn_id,"
+            "action_payload,status,created_at,updated_at) VALUES (1,1,'crash1','t_crash',?,0,?,?)",
+            (
+                json.dumps({"type": "start", "action_id": "crash1", "expected_version": 1}),
+                now,
+                now,
+            ),
+        )
+        conn.commit()
+        conn.close()
+
+        state = self.state(client, lesson_id)
+        self.assertEqual(state["status"], "ended")
+        self.assertEqual(state["prompt"]["kind"], "summary")
+        self.assertIsNone(state["in_progress_turn_id"])
+
+        events = self.turn(
+            client,
+            lesson_id,
+            {"type": "start", "action_id": "crash1", "expected_version": 1},
+        )
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]["type"], "turn_completed")
+        self.assertTrue(events[0]["replayed"])
+        snapshot = events[0]["snapshot"]
+        self.assertEqual(snapshot["status"], "ended")
+        self.assertEqual(snapshot["prompt"]["kind"], "summary")
+        self.assertEqual(snapshot["version"], 2)
+        self.assertEqual(snapshot["timeline"][-1]["kind"], "summary")
+        # 再读 state 不应重复产生 summary 条目
+        state = self.state(client, lesson_id)
+        self.assertEqual(state["version"], 2)
+        self.assertEqual(len(state["timeline"]), 1)
+        conn = sqlite3.connect(db)
+        idem = conn.execute("SELECT status, final_version FROM turn_idempotency").fetchone()
+        self.assertEqual(idem, (1, 2))
+        conn.close()
+
+
+# ---------------------------------------------------------------------------
+# 幂等 / 版本 / 失败重试
+# ---------------------------------------------------------------------------
+
+class IdempotencyFailureApiTest(ApiTestBase):
+    def test_idempotency_order_replay_and_version_conflict(self) -> None:
+        db = self.make_db()
+        app = self.make_app(db)
+        client = TestClient(app)
+        self.login(client)
+        lesson_id = self.open_lesson(client)["lesson_id"]
+
+        start_action = self.action("start", 1)
+        events = self.turn(client, lesson_id, start_action)
+        snapshot = events[-1]["snapshot"]
+        version = snapshot["version"]
+        start_turn_id = events[0]["turn_id"]
+
+        # 新 action_id + 旧 version -> 409 version_conflict + snapshot
+        bad_version = self.turn(
+            client,
+            lesson_id,
+            self.action("continue", version - 1),
+            expected_status=409,
+        )
+        body = bad_version.json()
+        self.assertEqual(body["error"]["code"], "version_conflict")
+        self.assertFalse(body["error"]["retryable"])
+        self.assertEqual(body["snapshot"]["version"], version)
+        self.assertEqual(body["snapshot"]["prompt"], snapshot["prompt"])
+
+        # 新 action 成功
+        continue_action = self.action("continue", version)
+        events = self.turn(client, lesson_id, continue_action)
+        snapshot2 = events[-1]["snapshot"]
+        version2 = snapshot2["version"]
+        self.assertEqual(version2, version + 1)
+        original_turn_id = events[0]["turn_id"]
+        max_seq = max(e["seq"] for e in events)
+
+        # completed action_id 重放：即使携带旧 expected_version 也是 200 回放流
+        replay = self.turn(
+            client,
+            lesson_id,
+            {
+                "type": continue_action["type"],
+                "action_id": continue_action["action_id"],
+                "expected_version": version,  # 旧版本
+            },
+        )
+        self.assertEqual(len(replay), 1)
+        self.assertEqual(replay[0]["type"], "turn_completed")
+        self.assertTrue(replay[0]["replayed"])
+        self.assertEqual(replay[0]["turn_id"], original_turn_id)
+        self.assertGreater(replay[0]["seq"], max_seq)
+        self.assertEqual(replay[0]["snapshot"]["version"], version2)
+        self.assertEqual(replay[0]["snapshot"]["prompt"], snapshot2["prompt"])
+        self.assertNotIn("stream_started", [e["type"] for e in replay])
+        self.assertEqual(self.state(client, lesson_id)["version"], version2)
+
+        # start 的 action_id completed 重放（snapshot 为当前快照）
+        start_replay = self.turn(client, lesson_id, start_action)
+        self.assertEqual(len(start_replay), 1)
+        self.assertEqual(start_replay[0]["type"], "turn_completed")
+        self.assertTrue(start_replay[0]["replayed"])
+        self.assertEqual(start_replay[0]["turn_id"], start_turn_id)
+        self.assertEqual(start_replay[0]["snapshot"]["version"], version2)
+
+    def test_start_action_replay_single_event(self) -> None:
+        db = self.make_db()
+        app = self.make_app(db)
+        client = TestClient(app)
+        self.login(client)
+        lesson_id = self.open_lesson(client)["lesson_id"]
+        action = self.action("start", 1)
+        events = self.turn(client, lesson_id, action)
+        turn_id = events[0]["turn_id"]
+        snapshot = events[-1]["snapshot"]
+        replay = self.turn(
+            client, lesson_id, {**action, "expected_version": 1}
+        )
+        self.assertEqual([e["type"] for e in replay], ["turn_completed"])
+        self.assertTrue(replay[0]["replayed"])
+        self.assertEqual(replay[0]["turn_id"], turn_id)
+        self.assertEqual(replay[0]["snapshot"]["version"], snapshot["version"])
+        self.assertGreater(replay[0]["seq"], events[-1]["seq"])
+
+    def test_turn_in_progress_via_running_row(self) -> None:
+        db = self.make_db()
+        app = self.make_app(db)
+        client = TestClient(app)
+        self.login(client)
+        lesson_id = self.open_lesson(client)["lesson_id"]
+        conn = sqlite3.connect(db)
+        now = self.clock[0]
+        conn.execute(
+            "INSERT INTO turn_idempotency(tenant_id,lesson_session_id,action_id,turn_id,"
+            "action_payload,status,created_at,updated_at) VALUES (1,1,'run1','t_run',?,0,?,?)",
+            (json.dumps({"type": "start", "action_id": "run1", "expected_version": 1}), now, now),
+        )
+        conn.commit()
+        conn.close()
+        response = self.turn(
+            client, lesson_id, self.action("start", 1), expected_status=409
+        )
+        body = response.json()["error"]
+        self.assertEqual(body["code"], "turn_in_progress")
+        self.assertTrue(body["retryable"])
+        self.assertIn("retry_after_ms", body)
+        response = self.turn(
+            client,
+            lesson_id,
+            {"type": "start", "action_id": "run1", "expected_version": 1},
+            expected_status=409,
+        )
+        self.assertEqual(response.json()["error"]["code"], "turn_in_progress")
+        # 不存在/不属于自己的 lesson
+        response = client.get("/api/lessons/les_999/state")
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json()["error"]["code"], "lesson_not_found")
+        response = client.post(
+            "/api/lessons/not-a-lesson/turn",
+            json={"action": self.action("start", 1)},
+        )
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json()["error"]["code"], "lesson_not_found")
+        response = client.get("/api/lessons/not-a-lesson/state")
+        self.assertEqual(response.status_code, 404)
+
+    def test_failed_turn_error_event_and_same_action_retry(self) -> None:
+        db = self.make_db()
+        control: dict[str, Any] = {
+            "stream_calls": 0,
+            "fail_calls": {1},
+            "emit_chunk_before_fail": True,
+        }
+
+        def graph_builder(deps):
+            from runtime.teaching.graph import build_graph
+
+            return FailingGraph(build_graph(deps), control)
+
+        app = self.make_app(db, graph_builder=graph_builder)
+        client = TestClient(app)
+        self.login(client)
+        lesson_id = self.open_lesson(client)["lesson_id"]
+        action = self.action("start", 1)
+        events = self.turn(client, lesson_id, action)
+        types = [e["type"] for e in events]
+        self.assertEqual(types[0], "turn_started")
+        self.assertIn("stream_started", types)
+        self.assertIn("stream_ended", types)
+        self.assertIn("error", types)
+        self.assertEqual(types[-1], "turn_completed")
+        self.assertNotIn("prompt", types)
+        error_event = next(e for e in events if e["type"] == "error")
+        self.assertEqual(error_event["error"]["code"], "turn_failed")
+        self.assertTrue(error_event["error"]["retryable"])
+        snapshot = events[-1]["snapshot"]
+        self.assertEqual(snapshot["version"], 1)
+        self.assertIsNone(snapshot["prompt"])
+        self.assertEqual(snapshot["timeline"], [])
+        self.assertNotIn("replayed", events[-1])
+
+        state = self.state(client, lesson_id)
+        self.assertEqual(state["version"], 1)
+        self.assertIsNone(state["prompt"])
+        self.assertIsNone(state["in_progress_turn_id"])
+        conn = sqlite3.connect(db)
+        idem = conn.execute("SELECT status, final_version FROM turn_idempotency").fetchone()
+        self.assertEqual(idem, (2, None))
+        conn.close()
+
+        # 同一 action_id 重执行成功
+        retry_events = self.turn(client, lesson_id, action)
+        self.assertEqual(retry_events[-1]["snapshot"]["version"], 2)
+        idem_row = next(e for e in retry_events if e["type"] == "turn_completed")
+        self.assertNotIn("replayed", idem_row)
+        self.assertEqual(retry_events[0]["turn_id"], events[0]["turn_id"])
+
+    def test_failed_retry_after_version_advanced_replays(self) -> None:
+        db = self.make_db()
+        control: dict[str, Any] = {"stream_calls": 0, "fail_calls": {2}}
+
+        def graph_builder(deps):
+            from runtime.teaching.graph import build_graph
+
+            return FailingGraph(build_graph(deps), control)
+
+        app = self.make_app(db, graph_builder=graph_builder)
+        client = TestClient(app)
+        self.login(client)
+        lesson_id = self.open_lesson(client)["lesson_id"]
+        events = self.turn(client, lesson_id, self.action("start", 1))
+        version = events[-1]["snapshot"]["version"]
+
+        failed_action = self.action("continue", version)
+        fail_events = self.turn(client, lesson_id, failed_action)
+        self.assertIn("error", [e["type"] for e in fail_events])
+        self.assertEqual(fail_events[-1]["snapshot"]["version"], version)
+
+        # 另一个 action 推进版本
+        other_events = self.turn(client, lesson_id, self.action("continue", version))
+        new_version = other_events[-1]["snapshot"]["version"]
+        self.assertEqual(new_version, version + 1)
+
+        # 重试失败的 action_id：版本已推进 -> 回放当前快照，不再执行图
+        calls_before = control["stream_calls"]
+        replay = self.turn(client, lesson_id, failed_action)
+        self.assertEqual(control["stream_calls"], calls_before)
+        self.assertEqual([e["type"] for e in replay], ["turn_completed"])
+        self.assertTrue(replay[0]["replayed"])
+        self.assertEqual(replay[0]["snapshot"]["version"], new_version)
+        self.assertEqual(self.state(client, lesson_id)["version"], new_version)
+
+
+    def test_failed_commit_recovers_without_regrading(self) -> None:
+        db = self.make_db()
+        grader = FakeGrader(verdict=1, score=1.0, detail="正确")
+        app = self.make_app(db, grader=grader)
+        client = TestClient(app)
+        self.login(client)
+        lesson_id = self.open_lesson(client)["lesson_id"]
+        state, _ = self.advance_until(
+            client, lesson_id, lambda p, s: p.get("stage") == "practice" and p["kind"] == "question"
+        )
+        version = state["version"]
+        import infra.sqlite.repos as repos_mod
+
+        original = repos_mod.SqliteBffRepo.commit_turn_success
+        control = {"fail": True}
+
+        def flaky(self, **kwargs):
+            if control["fail"]:
+                control["fail"] = False
+                raise RuntimeError("injected commit failure")
+            return original(self, **kwargs)
+
+        repos_mod.SqliteBffRepo.commit_turn_success = flaky
+        try:
+            calls_before = len(grader.calls)
+            action = self.action(
+                "submit",
+                version,
+                input={"kind": "numeric", "values": {"R": "4", "P": "36", "W": "8640"}},
+            )
+            failed = self.turn(client, lesson_id, action)
+            self.assertIn("error", [e["type"] for e in failed])
+            self.assertEqual(failed[-1]["snapshot"]["version"], version)
+            self.assertEqual(len(grader.calls), calls_before + 1)
+            self.assertEqual(self.state(client, lesson_id)["version"], version)
+
+            recovered = self.turn(client, lesson_id, action)
+            self.assertEqual([e["type"] for e in recovered], ["turn_completed"])
+            self.assertTrue(recovered[0]["replayed"])
+            snap = recovered[0]["snapshot"]
+            self.assertEqual(snap["version"], version + 1)
+            self.assertEqual(snap["prompt"]["kind"], "feedback")
+            self.assertEqual(snap["timeline"][-1]["kind"], "practice")
+            # 不重新判分
+            self.assertEqual(len(grader.calls), calls_before + 1)
+        finally:
+            repos_mod.SqliteBffRepo.commit_turn_success = original
+
+        state = self.state(client, lesson_id)
+        self.assertEqual(state["version"], version + 1)
+        self.assertEqual(state["prompt"]["kind"], "feedback")
+        self.assertEqual(state["timeline"][-1]["kind"], "practice")
+
+
+if __name__ == "__main__":
+    unittest.main()

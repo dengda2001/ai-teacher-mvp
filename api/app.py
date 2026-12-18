@@ -1,0 +1,231 @@
+"""FastAPI 应用：学生端 API/BFF 路由（JSON + 单请求 SSE）。"""
+from __future__ import annotations
+
+import json
+import os
+from typing import Any, Callable
+
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse, Response, StreamingResponse
+
+from . import errors as errs
+from .errors import ApiError
+from .service import COOKIE_NAME, BffService, TurnHandle
+
+SSE_HEADERS = {
+    "Cache-Control": "no-cache",
+    "Connection": "keep-alive",
+    "X-Accel-Buffering": "no",
+}
+
+
+def _format_sse(event: dict[str, Any]) -> str:
+    data = json.dumps(event, ensure_ascii=False, separators=(",", ":"))
+    seq = event.get("seq")
+    event_type = event.get("type")
+    prefix = f"id: {seq}\n" if seq is not None else ""
+    return f"{prefix}event: {event_type}\ndata: {data}\n\n"
+
+
+def _stream_response(handle: TurnHandle, ping_interval_s: float) -> StreamingResponse:
+    def generator():
+        index = 0
+        while True:
+            batch, done = handle.wait_events(index, timeout=ping_interval_s)
+            if batch:
+                for event in batch:
+                    yield _format_sse(event)
+                    index += 1
+                continue
+            if done:
+                break
+            yield ": ping\n\n"
+
+    return StreamingResponse(
+        generator(),
+        media_type="text/event-stream",
+        headers=SSE_HEADERS,
+    )
+
+
+async def _read_json(request: Request, *, allow_empty: bool = False) -> Any:
+    raw = await request.body()
+    if not raw or not raw.strip():
+        if allow_empty:
+            return {}
+        raise errs.invalid_input("请求体不能为空。")
+    try:
+        return json.loads(raw)
+    except (TypeError, UnicodeDecodeError, json.JSONDecodeError):
+        raise errs.invalid_input("请求体不是合法 JSON。")
+
+
+def _auth_student(request: Request, service: BffService) -> int:
+    cookie = request.cookies.get(COOKIE_NAME)
+    student_id = service.read_session_cookie(cookie)
+    if student_id is None:
+        raise errs.unauthorized()
+    if service.get_student(student_id) is None:
+        raise errs.unauthorized()
+    return student_id
+
+
+def _check_origin(request: Request, service: BffService) -> None:
+    host = request.headers.get("host") or request.url.netloc
+    if not service.check_origin(
+        origin=request.headers.get("origin"),
+        referer=request.headers.get("referer"),
+        scheme=request.url.scheme,
+        host=host,
+    ):
+        raise errs.forbidden()
+
+
+def _default_components() -> tuple[Any, Any, Any]:
+    env_ready = bool(
+        os.environ.get("LLM_API_KEY")
+        and (os.environ.get("LLM_BASE_URL") or os.environ.get("OPENAI_BASE_URL"))
+        and (os.environ.get("LLM_MODEL") or os.environ.get("OPENAI_MODEL"))
+    )
+    if env_ready:
+        try:
+            from llm import build_llm_components
+
+            components = build_llm_components()
+            return components.teacher, components.grader, components.planner
+        except Exception:
+            pass
+    from .dev_components import DevGrader, DevPlanner, DevTeacher
+
+    return DevTeacher(), DevGrader(), DevPlanner()
+
+
+def create_app(
+    db_path: str = "data/ch23.sqlite",
+    *,
+    teacher: Any = None,
+    grader: Any = None,
+    planner: Any = None,
+    now_fn: Callable[[], int] | None = None,
+    checkpointer: Any | None = None,
+    graph_builder: Callable[..., Any] | None = None,
+    ping_interval_s: float = 15.0,
+    dev_mode: bool = True,
+    demo_student_id: int = 2,
+    session_secret: str | None = None,
+    allowed_origins: list[str] | None = None,
+    trace_path: str | None = None,
+    auto_seed: bool = True,
+) -> FastAPI:
+    if teacher is None or grader is None or planner is None:
+        default_teacher, default_grader, default_planner = _default_components()
+        teacher = teacher or default_teacher
+        grader = grader or default_grader
+        planner = planner or default_planner
+
+    service_kwargs: dict[str, Any] = {
+        "teacher": teacher,
+        "grader": grader,
+        "planner": planner,
+        "now_fn": now_fn,
+        "checkpointer": checkpointer,
+        "ping_interval_s": ping_interval_s,
+        "dev_mode": dev_mode,
+        "demo_student_id": demo_student_id,
+        "session_secret": session_secret,
+        "allowed_origins": allowed_origins,
+        "trace_path": trace_path,
+        "auto_seed": auto_seed,
+    }
+    if graph_builder is not None:
+        service_kwargs["graph_builder"] = graph_builder
+    service = BffService(db_path, **service_kwargs)
+
+    app = FastAPI(title="AI Teacher API (M1a)", docs_url=None, redoc_url=None, openapi_url=None)
+    app.state.service = service
+
+    @app.exception_handler(ApiError)
+    async def _api_error_handler(request: Request, exc: ApiError):
+        return JSONResponse(status_code=exc.status, content=exc.envelope())
+
+    @app.exception_handler(Exception)
+    async def _unexpected_error_handler(request: Request, exc: Exception):
+        error = errs.internal_error()
+        return JSONResponse(status_code=error.status, content=error.envelope())
+
+    @app.post("/api/auth/dev-login")
+    async def dev_login(request: Request):
+        if not service.dev_mode:
+            raise errs.forbidden("dev 登录仅在开发环境可用。")
+        _check_origin(request, service)
+        await _read_json(request, allow_empty=True)
+        student = service.get_student(service.demo_student_id)
+        if student is None:
+            raise errs.internal_error("demo 学生不存在。")
+        me = {
+            "student_id": str(service.demo_student_id),
+            "display_name": str(student.get("display_name") or ""),
+        }
+        cookie = service.make_session_cookie(service.demo_student_id)
+        response = JSONResponse(content=me)
+        response.set_cookie(
+            key=COOKIE_NAME,
+            value=cookie,
+            max_age=7 * 24 * 3600,
+            path="/",
+            httponly=True,
+            samesite="Lax",
+            secure=os.environ.get("AIT_COOKIE_SECURE") == "1",
+        )
+        return response
+
+    @app.post("/api/auth/logout")
+    async def logout(request: Request):
+        _check_origin(request, service)
+        response = Response(status_code=204)
+        response.delete_cookie(
+            key=COOKIE_NAME,
+            path="/",
+            httponly=True,
+            samesite="Lax",
+            secure=os.environ.get("AIT_COOKIE_SECURE") == "1",
+        )
+        return response
+
+    @app.get("/api/me")
+    async def me(request: Request):
+        student_id = _auth_student(request, service)
+        return JSONResponse(content=service.me(student_id))
+
+    @app.post("/api/lessons")
+    async def open_lesson(request: Request):
+        student_id = _auth_student(request, service)
+        _check_origin(request, service)
+        body = await _read_json(request, allow_empty=True)
+        if not isinstance(body, dict):
+            raise errs.invalid_input("请求体必须是 JSON 对象。")
+        chapter_id = body.get("chapter_id")
+        result = service.open_lesson(student_id, chapter_id)
+        return JSONResponse(content=result)
+
+    @app.post("/api/lessons/{lesson_id}/turn")
+    async def turn(request: Request, lesson_id: str):
+        student_id = _auth_student(request, service)
+        _check_origin(request, service)
+        body = await _read_json(request)
+        handle = service.dispatch_turn(student_id, lesson_id, body)
+        return _stream_response(handle, service.ping_interval_s)
+
+    @app.get("/api/lessons/{lesson_id}/state")
+    async def state(request: Request, lesson_id: str):
+        student_id = _auth_student(request, service)
+        snapshot = service.get_state(student_id, lesson_id)
+        return JSONResponse(content=snapshot)
+
+    @app.get("/api/trace")
+    async def trace(request: Request, n: int = 50):
+        _auth_student(request, service)
+        limit = max(1, min(int(n), 500))
+        return JSONResponse(content=service.read_trace(limit))
+
+    return app

@@ -203,6 +203,27 @@ class StepRepo(Protocol):
         """单事务写入 practice answer、重算并投影 kp_progress，可选写 event。"""
 
 
+class BffRepo(Protocol):
+    """API/BFF 适配层持久化（幂等记录、turn 日志、开课事务）。"""
+
+    def get_idempotency(self, lesson_session_id: int, action_id: str) -> Row | None:
+        ...
+
+    def get_running_turn(self, lesson_session_id: int) -> Row | None:
+        ...
+
+    def list_turn_log(self, lesson_session_id: int) -> list[Row]:
+        ...
+
+    def allocate_event_seq(self, lesson_session_id: int) -> int:
+        ...
+
+    def open_lesson_atomic(
+        self, *, student_id: int, chapter_id: int, product_code: str, now_ms: int
+    ) -> tuple[str, Row | None]:
+        ...
+
+
 @dataclass(frozen=True)
 class Repos:
     """节点依赖的 repository 集合；由 adapter 注入，便于测试替身。"""
@@ -215,3 +236,4 @@ class Repos:
     memory: MemoryRepo
     events: EventRepo
     steps: StepRepo | None = None
+    bff: BffRepo | None = None

@@ -6,6 +6,11 @@ cd "$(dirname "$0")"
 BE_PORT="${BE_PORT:-8100}"
 FE_PORT="${FE_PORT:-5173}"
 
+PYTHON="${PYTHON:-.venv/bin/python}"
+if [[ ! -x "$PYTHON" ]]; then
+  PYTHON="python3"
+fi
+
 cleanup() {
   if [[ -n "${BE_PID:-}" ]]; then
     kill "$BE_PID" 2>/dev/null || true
@@ -14,7 +19,7 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 echo "▶ backend  : http://127.0.0.1:${BE_PORT}"
-python3 -m agent.web --port "$BE_PORT" &
+"$PYTHON" -m api.server --port "$BE_PORT" &
 BE_PID=$!
 
 echo "▶ frontend : http://127.0.0.1:${FE_PORT}"
