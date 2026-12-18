@@ -1,39 +1,137 @@
-import Mastery from './components/Mastery'
-import Outline from './components/Outline'
-import Stage from './components/Stage'
-import TracePanel from './components/TracePanel'
-import { useSession } from './useSession'
+import { useEffect, useState } from 'react'
+import { AppHeader } from './components/AppHeader'
+import { Dock } from './components/Dock'
+import { ForbiddenScreen } from './components/ForbiddenScreen'
+import { LoadingScreen } from './components/LoadingScreen'
+import { LoginScreen } from './components/LoginScreen'
+import { MobileProgress } from './components/MobileProgress'
+import { OpenLessonScreen } from './components/OpenLessonScreen'
+import { Rail } from './components/Rail'
+import { Timeline } from './components/Timeline'
+import { Toast } from './components/Toast'
+import type { LessonController } from './state/useLessonController'
+import { useLessonController } from './state/useLessonController'
+
+function LessonView({ controller }: { controller: LessonController }) {
+  const { state } = controller
+  const snapshot = state.snapshot
+  const [railOpenLesson, setRailOpenLesson] = useState<string | null>(null)
+  const lessonKey = snapshot?.lesson_id ?? null
+  const railOpen = railOpenLesson !== null && railOpenLesson === lessonKey
+  const setRailOpen = (open: boolean) => setRailOpenLesson(open ? lessonKey : null)
+
+  useEffect(() => {
+    if (!railOpen) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setRailOpenLesson(null)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [railOpen])
+
+  if (!snapshot) return null
+
+  return (
+    <div className={`app ${railOpen ? 'rail-open' : ''}`}>
+      <AppHeader controller={controller} />
+      <div className="app-body">
+        <aside className="rail" id="kp-rail" aria-label="本章进度">
+          <Rail
+            snapshot={snapshot}
+            prompt={snapshot.prompt}
+            onCloseRail={() => setRailOpen(false)}
+            onLogout={controller.logout}
+          />
+        </aside>
+        <div
+          className="rail-backdrop"
+          onClick={() => setRailOpen(false)}
+          aria-hidden="true"
+        />
+        <main className="workspace">
+          <MobileProgress
+            snapshot={snapshot}
+            prompt={snapshot.prompt}
+            railOpen={railOpen}
+            onToggle={() => setRailOpen(!railOpen)}
+          />
+          <Timeline snapshot={snapshot} state={state} />
+          <div className="dock-wrap">
+            <Dock controller={controller} />
+          </div>
+        </main>
+      </div>
+    </div>
+  )
+}
 
 export default function App() {
-  const { action, state, trace, error, send, restart, show } = useSession()
+  const controller = useLessonController()
+  const { state } = controller
+
+  let screen
+  switch (state.bootPhase) {
+    case 'login':
+      screen = (
+        <LoginScreen
+          authBusy={state.authBusy}
+          loginError={state.loginError}
+          onLogin={controller.loginDev}
+        />
+      )
+      break
+    case 'open':
+      screen = (
+        <OpenLessonScreen
+          me={state.me}
+          busy={state.busy === 'opening'}
+          openError={state.openError}
+          openCompleteSnapshot={state.openCompleteSnapshot}
+          onOpen={controller.openLesson}
+          onRetry={controller.retryOpen}
+          onLogout={controller.logout}
+        />
+      )
+      break
+    case 'forbidden':
+      screen = (
+        <ForbiddenScreen
+          message={state.forbiddenMessage}
+          onRetry={controller.retryBoot}
+          onLogout={controller.logout}
+        />
+      )
+      break
+    case 'lesson':
+      screen = state.snapshot ? (
+        <LessonView controller={controller} />
+      ) : (
+        <LoadingScreen
+          bootError={state.bootError}
+          me={state.me}
+          onRetry={controller.retryBoot}
+          onLogout={controller.logout}
+        />
+      )
+      break
+    case 'booting':
+    case 'loading':
+    default:
+      screen = (
+        <LoadingScreen
+          bootError={state.bootError}
+          me={state.me}
+          onRetry={controller.retryBoot}
+          onLogout={controller.logout}
+        />
+      )
+      break
+  }
+
   return (
     <>
-      <header>
-        <div>
-          <h1>AI Teacher — Heating Effect of an Electric Current</h1>
-          <div className="sub">Vite + React frontend · Python API backend · state in SQLite</div>
-        </div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button className="btn small ghost" onClick={() => void restart()}>
-            Restart
-          </button>
-        </div>
-      </header>
-
-      {error && <div className="errbar">⚠ {error}</div>}
-
-      <div className="layout">
-        <aside style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <Outline state={state} />
-          <Mastery state={state} />
-        </aside>
-
-        <main className="panel stage">
-          <Stage action={action} send={send} restart={restart} show={show} />
-        </main>
-
-        <TracePanel trace={trace} />
-      </div>
+      {screen}
+      <Toast toast={state.toast} />
     </>
   )
 }
