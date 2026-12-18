@@ -45,9 +45,9 @@ START
 
 - **begin 的章节完成分支**：`begin` 读 `v_chapter_progress`；`status=2` → `chapter_complete=True` → `summary`，否则 → `prepare`。
 - **判分拆成薄节点**：`review_grade` / `example_grade` / `grade` 共享 `grade_item()`；`review` / `worked_example` 只做 `interrupt` 收输入，不在 resume 前写库。
-- **复习一题一题出 + 反馈停顿**：`review` 只问 `review_items[review_index]`；答完 `review_grade` 判当前题 → `student_turn` 的 `review_feedback` 闸门（`options=["continue","question"]`，无 retry）；学生看反馈后 `continue` → 下一道 `review` 或最后一题后 `review_end` → `explain_kp`；`review_done` 在最后一题判完/超时后才 True。
+- **复习一题一题出 + 反馈停顿**：`review` 只问 `review_items[review_index]`；答完 `review_grade` 判当前题 → `student_turn` 的 `review_feedback` 闸门（`options=["continue","question"]`，无 retry）；学生看反馈后 `continue` → 下一道 `review` 或最后一题后 `review_end` → `explain_kp`；`review_done` 在最后一题判完/超时后才 True。反馈门 `continue` 清 `current_item_version_id`，避免后续 explain 阶段追问把旧复习题注入 `current_item`。已判分停在反馈门后 review deadline 到期：`continue` 若还有剩余题经 `review` 入口走超时分支（`review_timeout=True`），最后一题直接 `review_end`（`review_timeout` 保持 False，无剩余题被跳过）；反馈门 `question` 仍由 `followup_agent` 回答（仅受 lesson 时间盒约束）后返回同一门。
 - **分段计划并行**：`prepare` 后 fan-out 到 `review` 和 `explain_plan`；`explain_plan` 只写 `explain_segments/explain_index`，不碰 review；`explain_kp` 在 join 后直接读 plan。
-- **review 的追问分两处**：作答前在 `review` 提问 → `student_turn`（`last_node="review"`）→ `followup_agent` 回答完直接回 `review` 重新 interrupt 当前题，不推进、不进入 `review_grade`；判分后在 `review_feedback` 闸门提问 → `followup_agent` 按 after-feedback 回答，回答完回 `student_turn` 重新停在 `review_feedback` 闸门（`review_feedback` 不在 `FOLLOWUP_REENTER_NODES`）。
+- **review 的追问分两处**：作答前在 `review` 提问 → `student_turn`（`last_node="review"`）→ `followup_agent` 回答完直接回 `review` 重新 interrupt 当前题，不推进、不进入 `review_grade`；判分后在 `review_feedback` 闸门提问 → `followup_agent` 按 after-feedback 回答，回答完回 `student_turn` 重新停在 `review_feedback` 闸门（`review_feedback` 不在 `FOLLOWUP_REENTER_NODES`；review deadline 到期不会在追问返回时切阶段，仅 lesson 时间盒守卫可拦截）。
 - 学生随时提问：`student_turn` 是共享闸门；`last_node` 记录入口，代码静态表决定 question/continue/retry 落点；**先不设次数上限**，由 40 分钟时间/成本兜底。
 - 作答前不泄漏答案/解法；feedback 后可讲错因；follow-up 不改 verdict/mastery。
 - hint 按钮：`hint` 是事件，回到当前交互节点重新 `interrupt`；M1a 在 `practice` 生效：`hint_level+1` 并通过 `Teacher.hint`（失败/泄漏时确定性 fallback）生成提示文本写入 `hint_text`，在重新 `interrupt` 的 payload 里返回 `hint_level` + `hint`。不进入下一阶段、不判分；`review` / `worked_example` 暂不接受 `hint`。
@@ -385,13 +385,13 @@ if verdict in (incorrect, partial):   # partial 按 wrong 计
 - **continue 优雅处理**：未到 deadline 时收到 `continue` 不报错，自循环重新 interrupt 同一题（同一 `q_id`、不推进 `review_index`、不换题）；到/过 deadline 时在解析事件前直接走超时分支。`submit`/`question` 不变，其它未知事件仍报错。
 - DB：只读；写 event；**不写 `answer`/`kp_progress`/mastery**。
 - 追问：`question` → `student_turn`，`last_node="review"`；回答完回 `review`，继续当前 `review_index`，不进入判分。
-- 不变量：每题一次 interrupt；`review_items` 预选后不重选；`interrupt` 前不判分、不写库；5 分钟到 → `review_done=True`、`review_timeout=True` → `explain_kp`（先回顾薄弱点，不结束本节）。
+- 不变量：每题一次 interrupt；`review_items` 预选后不重选；`interrupt` 前不判分、不写库；5 分钟到 → `review_done=True`、`review_timeout=True`、`current_item_version_id=None` → `explain_kp`（先回顾薄弱点，不结束本节）；无题/索引越界/题缺失走 `review_end` 时同样清 `current_item_version_id`。
 
 **`review_grade`（判当前题，不等待；判完进入反馈停顿）**
 
 - 目的：对 `submission` 调 `grade_item(source=2)`，写 `answer(source=2, attempt_no=1)`，生成当前题反馈。
 - 输出：`last_feedback`、`last_submission`、`review_result={item_version_id, verdict, score, detail, feedback, index, total, has_more}`、`last_node="review_feedback"`、`review_index+1`、`review_done=not has_more`；`Command(goto="student_turn")`（反馈停顿）。
-- 反馈闸门：`student_turn` payload `{type:"student_turn", last_node:"review_feedback", options:["continue","question"]}`；**无 retry/hint**。`continue`：还有题（`review_done=False` 且 `review_index < len(review_items)`）→ `review` 下一题（不重复推进 index），否则 → `review_end`（join 后 `explain_kp` 同 turn 流式）；`question` → `followup_agent`（after-feedback 可见），回答完回 `student_turn` 重出反馈闸门；`retry` 被拒绝。
+- 反馈闸门：`student_turn` payload `{type:"student_turn", last_node:"review_feedback", options:["continue","question"]}`；**无 retry/hint**。`continue`：还有题（`review_done=False` 且 `review_index < len(review_items)`）→ `review` 下一题（不重复推进 index），否则 → `review_end`（join 后 `explain_kp` 同 turn 流式）；并清 `review_result`/`last_submission`/`pending_question`/`current_item_version_id`。`question` → `followup_agent`（after-feedback 可见），回答完回 `student_turn` 重出反馈闸门（保留 `review_result`）；`retry` 被拒绝。反馈门停留期间 review deadline 到期：`continue` 有剩余题经 `review` 入口走超时分支（`review_timeout=True`），最后一题直接 `review_end`（`review_timeout` 保持 False，无剩余题被跳过）；`question` 只受 lesson 时间盒约束，仍由 `followup_agent` 回答后回同一门。
 - DB：写 `answer(source=2)` + event；**不写 `kp_progress`/mastery/memory**。
 - 不变量：判分节点本身不接收 `question`；`submission` 用后清空；`submission_id` 幂等（含 source）；复习不改 mastery。
 - 失败：判分异常 → `needs_judge`；仍然进入反馈闸门。
@@ -438,7 +438,7 @@ if verdict in (incorrect, partial):   # partial 按 wrong 计
 - 分流：
   - 已有 `pending_question` → 先 `followup_agent`，不再 interrupt。
   - `question` → `followup_agent`；回答完**不**回通用 `student_turn`，按 `last_node` 直接回原阶段：`review` / `worked_example` / `practice` → 原节点重新 interrupt 同一题（同一 `q_id`，沿用 `review_index` / `current_item_version_id` / `hint_level` / `hint_text` / `answer_attempt`）；`explain_kp` / `grade` / `review_feedback` / 其它 → `student_turn` 闸门（`review_feedback` 回到反馈闸门并保留 `review_result`）。`pending_question` 用后清空。
-  - `continue` → 静态表的下一节点；explain 的 continue 推进 `explain_index`，最后一段后 `explain_done=True`；`review_feedback` continue 不推进 `review_index`（`review_grade` 已推进），清 `review_result`/`last_submission`。
+  - `continue` → 静态表的下一节点；explain 的 continue 推进 `explain_index`，最后一段后 `explain_done=True`；`review_feedback` continue 不推进 `review_index`（`review_grade` 已推进），清 `review_result`/`last_submission`/`current_item_version_id`（回到 `review` 时 `review` 会写入下一题题号；进入 `review_end` 后不再残留旧复习题）。
   - `retry` → `practice`，复用 `current_item_version_id`，`answer_attempt+1`，不重新选题；仅 `grade` 且未超 `MAX_ATTEMPTS` 允许，`review_feedback` 拒绝。
   - `student_turn` 自身 interrupt payload 保持 `{type:"student_turn", last_node, options}`；`review_feedback` 的 options 固定 `["continue","question"]`。
 - 不变量：不改 `verdict`/mastery；不写 `answer` / `kp_progress`；`last_node` 由 review/explain_kp/worked_example/practice/grade/review_feedback 写（`review_grade` 写 `review_feedback`），`example_grade` 不写。

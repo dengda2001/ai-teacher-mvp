@@ -72,6 +72,7 @@
 - **输出**：`last_feedback`、`last_submission`、`review_result={item_version_id, verdict, score, detail, feedback, index, total, has_more}`、`last_node="review_feedback"`；`review_index+1`、`review_done=not has_more`；`Command(goto="student_turn")`。
 - **DB**：写 `answer(source=2)` + `answer_submitted` event；**不写 `kp_progress`/mastery/memory**。
 - **不变量**：`source=2`；`attempt_no=1`；`submission_id` 含 source；`submission` 用后清空；不接收 `question`；判分后必须经 `student_turn` 的 `review_feedback` 闸门（`options=["continue","question"]`，无 retry）。
+- **反馈闸门边界**：`continue` 清 `review_result`/`last_submission`/`current_item_version_id`（避免后续 explain 阶段追问把旧复习题注入 `current_item`）；还有题回 `review` 出下一题，否则 `review_end` → `explain_kp`。已判分停在反馈门后 review deadline 到期：`continue` 若还有剩余题经 `review` 入口走超时分支（`review_timeout=True`），最后一题直接 `review_end`（`review_timeout` 保持 False，无剩余题被跳过）；反馈门 `question` 仍由 `followup_agent` 回答（仅受 lesson 时间盒约束）并返回同一门。
 - **失败**：判分异常 → `needs_judge`；仍然进入反馈闸门。
 - **验收**：`answer(source=2)` 幂等；mastery 不变；`review_index` 正确推进；同题 practice/diagnostic 不撞唯一键；feedback 闸门 payload 正确。
 
@@ -160,11 +161,11 @@
 - **输入**：`event.type`、`last_node`、`pending_question`、`review_items`/`review_index`/`review_done`、question、context、memory。
 - **输出**：`Command(goto=...)`；`pending_question` 用后清空；`messages` 按需追加；`student_turn` interrupt payload 为 `{type:"student_turn", last_node, options}`。
 - **已有 pending_question**：先 `followup_agent`，不要重复 interrupt。
-- **continue 落点**：review→review；explain→下一段/worked_example；worked→worked；practice→practice；**review_feedback→还有题 review / 否则 review_end**；grade→decide。
+- **continue 落点**：review→review；explain→下一段/worked_example；worked→worked；practice→practice；**review_feedback→还有题 review / 否则 review_end（清 `current_item_version_id`、`review_result`、`last_submission`）**；grade→decide。
 - **question 落点**：`question` 进 `followup_agent`；回答完按 `last_node` 回原阶段：review/worked_example/practice → 原节点重新 interrupt 同一题（不换题、不推进 index、不判分、保留 hint）；explain_kp/grade/**review_feedback** → `student_turn` 闸门。
 - **retry**：只有 grade feedback 允许，复用当前题，`answer_attempt+1`；不增加 mastery evidence；`review_feedback` 不提供并拒绝 retry。
 - **DB**：只读；写 trace；M2 可产出 candidate memory。
-- **不变量**：`last_node` 由 review/explain_kp/worked_example/practice/grade/review_feedback 写（`review_grade` 写 `review_feedback`），`example_grade` 不写；不改 verdict/mastery；不写 `answer`/`kp_progress`；review_feedback continue 不清空/推进 `review_index`。
+- **不变量**：`last_node` 由 review/explain_kp/worked_example/practice/grade/review_feedback 写（`review_grade` 写 `review_feedback`），`example_grade` 不写；不改 verdict/mastery；不写 `answer`/`kp_progress`；review_feedback continue 不推进 `review_index`，但会清 `current_item_version_id`/`review_result`/`last_submission`。
 - **可见性**：`last_node in {grade, review_feedback}` → after_feedback；其余 → before_answer。before_answer 不给答案/完整解法；after_feedback 可讲错因。
 - **followup_agent**：`Teacher.answer_stream(question, kp, context_pack, state, on_chunk)`；发 `followup_chunk`；写 `AIMessage(kind="followup")`；清 `pending_question`；按 `last_node` `Command(goto=原阶段 | "student_turn")`（空问题早退同规则）。`review_feedback` 不在 `FOLLOWUP_REENTER_NODES`，回答后回 `student_turn` 重出反馈闸门，保留 `review_result`。
 - **失败**：模型超时/超步 → 模板回答；然后按 `last_node` 回原阶段。
@@ -220,8 +221,9 @@
 | review 一题一题出 | `review_index` 0→1；resume 不重选 `review_items`；continue 重发不推进 |
 | review 作答中提问 | `last_node="review"`，followup 回答完回 `review` 重新 interrupt 同题，不进入 `review_grade` |
 | review 提交后 | `review_grade` → `student_turn` payload `{last_node:"review_feedback", options:["continue","question"]}`；state 有 `review_result` |
-| review feedback continue | 还有题 → 下一道 `review_question`（不重复推进）；最后题 → `review_end` → `explain_kp` 流式 |
-| review feedback 提问 | after_feedback 可见；回答完回 `student_turn` 重新停在 `review_feedback`；不改 verdict/库 |
+| review feedback continue | 还有题 → 下一道 `review_question`（不重复推进）；最后题 → `review_end` → `explain_kp` 流式；清 `current_item_version_id`，后续 explain 追问不注入旧复习题 |
+| review feedback 提问 | after_feedback 可见；回答完回 `student_turn` 重新停在 `review_feedback`；不改 verdict/库；review deadline 到期仍回答并回同一门（仅 lesson 时间盒可拦截） |
+| review feedback 到点后 continue | 还有剩余题 → 经 `review` 入口超时 → `review_end`（`review_timeout=True`）；最后一题 → 直接 `review_end`（`review_timeout` 保持 False） |
 | worked/practice 提问 | followup 回答完回原节点重新 interrupt 同题（practice 保留 hint） |
 | explain/grade 提问 | followup 回答完回 `student_turn` 闸门 |
 | review_grade | 写 `answer(source=2)`；mastery 不变；index+1；写 `last_node="review_feedback"` |

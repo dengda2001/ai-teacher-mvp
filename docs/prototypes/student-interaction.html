@@ -1033,11 +1033,19 @@
     endedReason: null,
     railOpen: false,
     fuSeq: 0,
+    promptSeq: 0,
     practiceAttempt: 1
   };
 
   const $ = (id) => document.getElementById(id);
   const deepClone = (v) => JSON.parse(JSON.stringify(v));
+  // 同一道题因 hint / followup 重新下发：question_id、输入值与提示保持不变，但 prompt_id 必须换新。
+  function withNewPromptId(prompt) {
+    if (!prompt) return prompt;
+    state.promptSeq = (state.promptSeq || 0) + 1;
+    const base = String(prompt.prompt_id || "pr").replace(/_r\d+$/, "");
+    return Object.assign({}, prompt, { prompt_id: base + "_r" + state.promptSeq });
+  }
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const fmt = (sec) => {
     sec = Math.max(0, Math.floor(sec));
@@ -1384,6 +1392,7 @@
   function renderDock() {
     const dock = $("dock");
     const prompt = state.prompt;
+    if (dock) dock.dataset.promptId = prompt ? prompt.prompt_id : "";
     const streaming = state.streaming;
     const expired = expiredKind();
     const kpNow = KP_BY_ID[kpCurrentId()] || KP[0];
@@ -1849,9 +1858,12 @@
       const level = state.hints.length + 1;
       const text = level === 1 ? HINT_1 : level === 2 ? HINT_2 : HINT_3;
       state.hints.push({ level, text });
-      prompt.hint = { level, text };
-      prompt.hints = deepClone(state.hints);
-      prompt.actions = (prompt.actions || []).map((a) => a.id === "hint" ? { ...a, label: "再给一点提示" } : a);
+      state.prompt = withNewPromptId({
+        ...prompt,
+        hint: { level, text },
+        hints: deepClone(state.hints),
+        actions: (prompt.actions || []).map((a) => a.id === "hint" ? { ...a, label: "再给一点提示" } : a)
+      });
       renderDock();
       showToast("已获得提示 · 不消耗作答次数");
       return;
@@ -1905,6 +1917,10 @@
     }
     if (kind === "explain" && !state.prompt) {
       state.prompt = continuePrompt();
+    }
+    // 追问回答完回到原题/原反馈门/ContinuePrompt：同 question_id、保留输入与提示，新 prompt_id。
+    if (kind === "followup" && state.prompt) {
+      state.prompt = withNewPromptId(state.prompt);
     }
     state.streamShown = "";
   }
@@ -2060,6 +2076,7 @@
     state.staticExpired = sc.expired || null;
     state.endedReason = sc.endedReason || null;
     state.fuSeq = 0;
+    state.promptSeq = 0;
     state.practiceAttempt = (sc.prompt && sc.prompt.attempt && sc.prompt.attempt.current) || (name === "feedback" ? 1 : 1);
     renderTabs();
     renderAll();

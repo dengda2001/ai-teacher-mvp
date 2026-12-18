@@ -108,6 +108,7 @@ class ReviewTest(unittest.TestCase):
         self.assertTrue(cmd.update["review_done"])
         self.assertTrue(cmd.update["review_timeout"])
         self.assertIn("先回顾", cmd.update["last_feedback"])
+        self.assertIsNone(cmd.update["current_item_version_id"])
 
     def test_no_items_goes_to_explain(self) -> None:
         cmd = review(
@@ -155,6 +156,7 @@ class ReviewTest(unittest.TestCase):
         )
         self.assertEqual(cmd.goto, "review_end")
         self.assertTrue(cmd.update["review_done"])
+        self.assertIsNone(cmd.update["current_item_version_id"])
 
     def test_unknown_event_raises(self) -> None:
         with self.assertRaises(ValueError):

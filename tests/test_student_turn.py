@@ -180,6 +180,7 @@ class StudentTurnTest(unittest.TestCase):
         self.assertNotIn("review_index", cmd.update)
         self.assertIsNone(cmd.update["review_result"])
         self.assertIsNone(cmd.update["last_submission"])
+        self.assertIsNone(cmd.update["current_item_version_id"])
 
     def test_review_feedback_continue_after_last_goes_to_review_end(self) -> None:
         cmd = student_turn(
@@ -189,6 +190,7 @@ class StudentTurnTest(unittest.TestCase):
                 review_index=2,
                 review_done=True,
                 review_result={"item_version_id": 12, "has_more": False},
+                current_item_version_id=12,
             ),  # type: ignore[arg-type]
             repos=None,  # type: ignore[arg-type]
             ctx=make_ctx(),
@@ -197,6 +199,7 @@ class StudentTurnTest(unittest.TestCase):
         self.assertEqual(cmd.goto, "review_end")
         self.assertTrue(cmd.update["review_done"])
         self.assertIsNone(cmd.update["review_result"])
+        self.assertIsNone(cmd.update["current_item_version_id"])
 
     def test_review_feedback_question_goes_to_followup(self) -> None:
         cmd = student_turn(

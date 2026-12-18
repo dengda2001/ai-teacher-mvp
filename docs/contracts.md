@@ -221,7 +221,7 @@ interrupt payload 带 `fields: [{key,label,unit}]`（`_fields_from_spec` 白名�
 
 **学生提问**：在 `review` / `explain` / `worked_example` / `practice` / `feedback` 后都允许 `question` 事件，**先不设次数上限**；由 40 分钟时间预算和成本上限兜底。`question` 先进入 `student_turn` 闸门并交给 `followup_agent`；回答完按 `last_node` 回原阶段：`review` / `worked_example` / `practice` 回到原节点重新 interrupt 同一题（不换题、不推进 `review_index`、保留 `hint_level`/`hint_text`/`answer_attempt`），`explain_kp` / `grade` / `review_feedback` 回到 `student_turn` 闸门；`student_turn` 的 interrupt payload 为 `{type:"student_turn", last_node, options}`。作答前的追问不能给答案/完整解法；feedback（`grade` / `review_feedback`）后的追问可以讲错因，但不能改 verdict/mastery；追问不写 `answer` / `kp_progress`。`last_node` 由 review/explain_kp/worked_example/practice/grade/review_feedback 写（`review_grade` 写 `last_node="review_feedback"`），`example_grade` 不写；落点由静态表决定。
 
-**复习反馈停顿**：`review_grade` 判分后写 `review_result = {item_version_id, verdict, score, detail, feedback, index, total, has_more}`（0-based index）并保留 `last_feedback`，推进 `review_index`/`review_done`，进入 `student_turn` 且 `last_node="review_feedback"`；payload 为 `{type:"student_turn", last_node:"review_feedback", options:["continue","question"]}`（**无 retry/hint**）。`continue`：还有复习题 → 下一道 `review`（不重复推进 index），否则 → `review_end` → join `explain_kp`；`question` → `followup_agent` 按 after-feedback 处理，回答后回 `student_turn` 重新停在 feedback gate；`retry` 报错拒绝。复习不写 `kp_progress`/mastery，answer source 仍为 `2 (diagnostic)`。`review` 在未到 deadline 时收到 `continue` 无害重出同一题（不推进 `review_index`）；到/过 deadline 时 `continue` 仍走 `review_end` + `review_timeout=True`。
+**复习反馈停顿**：`review_grade` 判分后写 `review_result = {item_version_id, verdict, score, detail, feedback, index, total, has_more}`（0-based index）并保留 `last_feedback`，推进 `review_index`/`review_done`，进入 `student_turn` 且 `last_node="review_feedback"`；payload 为 `{type:"student_turn", last_node:"review_feedback", options:["continue","question"]}`（**无 retry/hint**）。`continue`：还有复习题 → 下一道 `review`（不重复推进 index），否则 → `review_end` → join `explain_kp`；清 `review_result`/`last_submission`/`pending_question`/`current_item_version_id`（避免后续 explain 阶段追问把旧复习题注入 `current_item`）；`question` → `followup_agent` 按 after-feedback 处理，回答后回 `student_turn` 重新停在 feedback gate；`retry` 报错拒绝。复习不写 `kp_progress`/mastery，answer source 仍为 `2 (diagnostic)`；`review` 无重试，`answer.attempt_no` 固定 1（`attempt={current:1,max:1}`）。`review` 在未到 deadline 时收到 `continue` 无害重出同一题（不推进 `review_index`）；到/过 deadline 时 `continue` 仍走 `review_end` + `review_timeout=True`。已判分停在反馈门后 deadline 到期：反馈门 `question` 仍由 `followup_agent` 回答（仅受 lesson 时间盒约束）后回同一门；`continue` 还有剩余题时经 `review` 入口走超时（`review_timeout=True`），最后一题直接 `review_end` 且 `review_timeout` 保持 False（无剩余题被跳过）。
 
 ### `answer_spec` JSON 示例
 
@@ -341,6 +341,12 @@ SELECT * FROM answer WHERE student_id = ? ORDER BY created_at DESC LIMIT 20;
 
 `lesson_session` 追加 `version`（快照/乐观锁版本，默认 0）与 `last_seq`（monotonic 事件序号，默认 0）。
 
+**适配层落库与边界说明**：
+- `lesson_session.version` schema 默认 0；开课事务必须显式置 `version=1`（并据此返回 v1 快照），才能让首个 `start` 的 `expected_version=1` 通过乐观锁；`last_seq` 从 0 开始，首个事件 `seq=1`。
+- `turn_idempotency.turn_id` 的唯一性由适配层保证（schema 无 `turn_id` 唯一约束）；`turn_log.turn_id` 无外键（仅 `lesson_session_id` 外键）；`turn_log.payload` JSON 除下表最小字段外可包含适配层追加字段（如 `stem`/`input`/`summary` 文本/`kp_title` 等），读取方须容忍额外字段。
+- 写幂等不是字面 upsert：`SqliteAnswerRepo.insert` 对已存在 `submission_id`（或唯一键冲突）返回旧行、**首次写入为准**（不覆盖 verdict/score）；`event` 日志按 `client_event_id` 使用 `INSERT OR IGNORE` 去重。适配层失败重跑时若 answer/event 已写入，应复用已存 verdict/snapshot，不再重判/覆盖。
+- **过期结算崩溃窗口**：`summary` 节点在返回前已提交 `lesson_session.status=ENDED` + `lesson_summary` memory + `lesson_completed`/`lesson_timeout` 事件，而 LangGraph checkpoint 在其后的 turn 提交阶段才落盘；适配层若检测到该 lesson 已结算（无 active 会话/已有 summary），必须返回或回放已持久化的 summary 快照，不能再次调用图 `begin`（无 active 课次时 `begin` 会抛错）。
+
 | 表.字段 | 值 |
 |---|---|
 | `turn_idempotency.status` | `0=running`, `1=completed`, `2=failed` |
@@ -350,6 +356,6 @@ SELECT * FROM answer WHERE student_id = ? ORDER BY created_at DESC LIMIT 20;
 - `explain`: 段元信息（`segment_id`/`index`/`total`/`title`/`goal`/`kp_id`/`visuals`/`equations`）与文本/流关联；
 - `followup`: 学生问题原文 `question`、`stage`（`last_node`）、回答 `answer`；
 - `example`: `submitted`/`skipped`/`self_check {verdict, detail, score}`/`solution {text, steps}`；
-- `practice` / `review`: `submitted`、`verdict`、`detail`、`feedback`、`hint_level`、`hints`、`attempt`（`{current,max}`）、`question_id`、`item_version_id`；
+- `practice` / `review`: `submitted`、`verdict`、`detail`、`feedback`、`hint_level`、`hints`、`attempt`（`{current,max}`；review 固定 `{current:1,max:1}`）、`question_id`、`item_version_id`；
 - `summary`: `covered_kp_ids`、`weak_kp_ids`、`chapter_complete`；
 - `prompt_snapshot`（`kind=6`）: `prompt_id`、`question_id`、prompt 类型/`actions`、`hint`/`hints`、`at_ms` 等下发时快照。

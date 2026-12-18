@@ -496,6 +496,45 @@ class FollowupGraphTest(unittest.TestCase):
         session = self.repos.sessions.get(session_id)
         self.assertEqual(session["status"], int(LessonStatus.ACTIVE))
 
+    def test_review_feedback_completion_clears_item_for_explain_followup(self) -> None:
+        """最后一题反馈 continue 后清 current_item_version_id，explain 追问不注入旧复习题。"""
+        teacher = FakeTeacher()
+        graph, config, _ = self._make_graph(teacher=teacher, weak_kp_ids=[2])
+        _, first = self._reach_interrupt(graph, config, "review_question")
+        total = int(first["total"])
+        self.assertGreaterEqual(total, 1)
+        out: dict[str, Any] = {}
+        for index in range(total):
+            out = graph.invoke(
+                Command(resume={"type": "submit", "answer": "fake answer"}),
+                config=config,
+            )
+            self.assertEqual(
+                self._payload(out)["last_node"], "review_feedback"
+            )
+            out = graph.invoke(
+                Command(resume={"type": "continue"}), config=config
+            )
+            if index < total - 1:
+                self.assertEqual(
+                    self._payload(out)["type"], "review_question"
+                )
+        payload = self._payload(out)
+        self.assertEqual(payload["type"], "student_turn")
+        self.assertEqual(payload["last_node"], "explain_kp")
+        state = graph.get_state(config).values
+        self.assertIsNone(state["current_item_version_id"])
+
+        # explain 阶段追问：老师收到的 state 不应带旧 review item。
+        out = graph.invoke(
+            Command(resume={"type": "question", "text": "为什么?"}),
+            config=config,
+        )
+        self._assert_followup_message(out)
+        self.assertEqual(len(teacher.answer_calls), 1)
+        self.assertEqual(teacher.answer_calls[0]["last_node"], "explain_kp")
+        self.assertIsNone(teacher.answer_calls[0]["current_item"])
+
     def test_review_feedback_question_uses_after_feedback_and_returns_to_gate(self) -> None:
         teacher = FakeTeacher()
         graph, config, _ = self._make_graph(

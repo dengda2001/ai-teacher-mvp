@@ -175,6 +175,7 @@ class ReviewGradeTest(unittest.TestCase):
         self.assertEqual(cmd.goto, "review_end")
         self.assertTrue(cmd.update["review_done"])
         self.assertIsNone(cmd.update["review_result"])
+        self.assertIsNone(cmd.update["current_item_version_id"])
 
 
 if __name__ == "__main__":

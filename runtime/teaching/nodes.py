@@ -738,6 +738,7 @@ def review(
                 "review_timeout": False,
                 "submission": None,
                 "review_result": None,
+                "current_item_version_id": None,
             },
         )
 
@@ -749,6 +750,7 @@ def review(
                 "review_timeout": False,
                 "submission": None,
                 "review_result": None,
+                "current_item_version_id": None,
             },
         )
 
@@ -798,6 +800,7 @@ def review(
                 "review_deadline_ms": deadline_ms,
                 "submission": None,
                 "review_result": None,
+                "current_item_version_id": None,
                 "last_feedback": "复习题暂时不可用，先进入本章讲解。",
             },
         )
@@ -919,6 +922,7 @@ def review_grade(
                 "review_timeout": False,
                 "submission": None,
                 "review_result": None,
+                "current_item_version_id": None,
             },
         )
 
@@ -2040,6 +2044,9 @@ def student_turn(
                 "pending_question": None,
                 "review_result": None,
                 "last_submission": None,
+                # 反馈门结束后不再指向已判过的复习题，避免后续 explain 阶段追问
+                # 时 followup_agent 把旧 review item 注入为 current_item。
+                "current_item_version_id": None,
             }
             if has_more:
                 return Command(goto="review", update=update)

@@ -23,9 +23,14 @@ export type EpochMs = number;
 // 1. 学生动作（请求体）
 // ---------------------------------------------------------------------------
 
-/** 学生可发出的动作类型；与后端 runtime/teaching/events.py 的 EventType 对应。 */
+/**
+ * 学生可发出的动作类型。
+ * - `start` 仅 API 适配层用于触发首轮图执行（首次 graph invocation / 新 thread），
+ *   **不是**后端 EventType，也不会作为 interrupt resume dict 传给图；
+ * - 其余动作对应后端 runtime/teaching/events.py 的 EventType。
+ */
 export type ActionType =
-  | 'start' // 驱动新开课次的初始 turn（仅 active 且 prompt==null 且 in_progress_turn_id==null）
+  | 'start' // 仅 API 适配层触发首轮图执行（非后端 EventType；仅 active 且 prompt==null 且 in_progress_turn_id==null）
   | 'submit' // 提交答案
   | 'question' // 向老师提问
   | 'hint' // 要下一级提示（仅 practice）
@@ -311,7 +316,10 @@ export interface FeedbackPrompt {
   prompt_id: string;
   /** 反馈所属阶段；必填。 */
   stage: 'practice' | 'review';
-  /** 刚作答的题目版本 id；可与 timeline 里的 practice/review 条目对应。 */
+  /**
+   * 刚作答的题目版本 id；可与 timeline 里的 practice/review 条目对应。
+   * stage:"review" 时来自 `state.review_result.item_version_id`（或 `state.current_item_version_id`）。
+   */
   question_id: string;
   verdict: Verdict;
   /** 判分细节（如需要检查的字段），可省略。 */
@@ -435,7 +443,7 @@ export interface GradedQuestionEntryBase {
   verdict: Verdict;
   detail?: string;
   feedback: string;
-  /** 提交时第几次作答与上限（practice 重试后 attempt.current 递增；review 同样透出 attempt 信息）。 */
+  /** 提交时第几次作答与上限（practice 重试后 attempt.current 递增；review 无重试，固定 attempt_no=1 → {current:1,max:1}）。 */
   attempt?: { current: number; max: number };
 }
 
@@ -446,7 +454,7 @@ export interface PracticeEntry extends GradedQuestionEntryBase {
   hints: Array<{ level: number; text: string }>;
 }
 
-/** 已作答的复习题（不计掌握度；含 verdict/detail/feedback/attempt 信息）。 */
+/** 已作答的复习题（不计掌握度；含 verdict/detail/feedback 信息；attempt 固定 {current:1,max:1}，review 不重试）。 */
 export interface ReviewEntry extends GradedQuestionEntryBase {
   kind: 'review';
 }
