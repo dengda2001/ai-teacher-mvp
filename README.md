@@ -81,7 +81,7 @@ assets/                   # 该章 4 个图示/动画
 | 部分 | 技术 | 启动 | 端口 |
 |---|---|---|---|
 | 前端 | Vite + React + TypeScript | `cd frontend && npm install && npm run dev` | 5173 |
-| 后端 | Python 标准库 `http.server`（纯 JSON API + CORS） | `python3 -m agent.web --port 8100` | 8100 |
+| 后端 | Python FastAPI（`api.server`，JSON API + SSE） | `.venv/bin/python -m api.server --port 8100` | 8100 |
 
 开发期前端通过 Vite `server.proxy` 把 `/api` 转发到后端，**无需 CORS**；生产期由后端 CORS（`AIT_CORS_ORIGINS`）或同域反代解决。
 
@@ -98,7 +98,7 @@ assets/                   # 该章 4 个图示/动画
 - 后端 `GET /` 返回 404（已分离，不再托管页面）；`GET /api/*` 返回 JSON。
 - 真人在浏览器当学生，规则判分走 `ai-teacher-extract/grade.py`；判不了的题标 `needs manual grading` 且**不计分**。
 - 状态全在 SQLite；刷新按 `localStorage` 的 sid 续上。
-- 讲解用 `StubTeacher`（拼接教材原文，零 LLM）。接真 LLM 是 M2。
+- LLM / Dev 组件：仓库根 `.env` 会自动加载（不覆盖 shell 已有变量）；`AIT_COMPONENTS=auto`（默认，配置完整 `LLM_*`/`OPENAI_*` 即用真实 `LLMTeacher`/`LLMGrader`/`LLMPlanner`，否则回退 Dev 并告警）、`llm`（必须真实 LLM，失败即退出）、`dev`（强制 Dev；`AIT_DEV_COMPONENTS=1` 等价）。真实 LLM 调用 trace（purpose/tokens/latency/cost）写入 `trace.jsonl`（可用 `AIT_TRACE_PATH` 或 `--trace-path` 指定）并通过 `GET /api/trace` 查看。详见 `docs/llm-setup.md`。
 - **讲义按源 HTML 结构渲染**：`scripts/extract_lesson_struct.py` 从 `data/source/ch23.html` 抽 `data/lesson_struct.json`（eyebrow / 标题 / 段落 / 要点列表 / 公式 / 表格 / note），后端 `explain` 附带 `blocks`，前端按块渲染（不再压成一段、不折叠）。改了源 HTML 或想重抽：
   ```bash
   python3 scripts/extract_lesson_struct.py

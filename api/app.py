@@ -8,9 +8,12 @@ from typing import Any, Callable
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
+from . import config as runtime_config
 from . import errors as errs
 from .errors import ApiError
+from .llm_setup import resolve_default_components
 from .service import COOKIE_NAME, BffService, TurnHandle
+from .trace import JsonlTraceSink, resolve_trace_path
 
 SSE_HEADERS = {
     "Cache-Control": "no-cache",
@@ -81,23 +84,14 @@ def _check_origin(request: Request, service: BffService) -> None:
         raise errs.forbidden()
 
 
-def _default_components() -> tuple[Any, Any, Any]:
-    env_ready = bool(
-        os.environ.get("LLM_API_KEY")
-        and (os.environ.get("LLM_BASE_URL") or os.environ.get("OPENAI_BASE_URL"))
-        and (os.environ.get("LLM_MODEL") or os.environ.get("OPENAI_MODEL"))
-    )
-    if env_ready:
-        try:
-            from llm import build_llm_components
-
-            components = build_llm_components()
-            return components.teacher, components.grader, components.planner
-        except Exception:
-            pass
-    from .dev_components import DevGrader, DevPlanner, DevTeacher
-
-    return DevTeacher(), DevGrader(), DevPlanner()
+def _default_components(
+    *,
+    mode: str | None = None,
+    trace_sink: Callable[[dict[str, Any]], None] | None = None,
+) -> tuple[Any, Any, Any]:
+    """兼容旧调用：按环境/模式解析默认组件，返回 (teacher, grader, planner)。"""
+    resolved = resolve_default_components(mode=mode, trace_sink=trace_sink)
+    return resolved.teacher, resolved.grader, resolved.planner
 
 
 def create_app(
@@ -116,12 +110,23 @@ def create_app(
     allowed_origins: list[str] | None = None,
     trace_path: str | None = None,
     auto_seed: bool = True,
+    components: str | None = None,
 ) -> FastAPI:
+    # 支持 `uvicorn api.app:create_app --factory` 直接运行时自动读取仓库根 .env。
+    runtime_config.load_env_file()
+    resolved_trace_path = resolve_trace_path(trace_path)
+
+    selection = None
     if teacher is None or grader is None or planner is None:
-        default_teacher, default_grader, default_planner = _default_components()
-        teacher = teacher or default_teacher
-        grader = grader or default_grader
-        planner = planner or default_planner
+        sink = JsonlTraceSink(resolved_trace_path)
+        resolved = resolve_default_components(
+            mode=components,
+            trace_sink=sink,
+        )
+        teacher = teacher if teacher is not None else resolved.teacher
+        grader = grader if grader is not None else resolved.grader
+        planner = planner if planner is not None else resolved.planner
+        selection = resolved.selection
 
     service_kwargs: dict[str, Any] = {
         "teacher": teacher,
@@ -134,7 +139,7 @@ def create_app(
         "demo_student_id": demo_student_id,
         "session_secret": session_secret,
         "allowed_origins": allowed_origins,
-        "trace_path": trace_path,
+        "trace_path": str(resolved_trace_path),
         "auto_seed": auto_seed,
     }
     if graph_builder is not None:
@@ -143,6 +148,7 @@ def create_app(
 
     app = FastAPI(title="AI Teacher API (M1a)", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.service = service
+    app.state.component_selection = selection
 
     @app.exception_handler(ApiError)
     async def _api_error_handler(request: Request, exc: ApiError):

@@ -27,6 +27,7 @@ from runtime.teaching.graph import GraphDeps, build_graph
 
 from . import errors as errs
 from .errors import ApiError
+from .trace import read_trace_events, resolve_trace_path
 from .view import (
     ENTRY_KIND_TO_LOG,
     PROMPT_SNAPSHOT_KIND,
@@ -1028,11 +1029,7 @@ class BffService:
             conn.close()
         except sqlite3.DatabaseError:
             pass
-        self.trace_path = (
-            Path(trace_path)
-            if trace_path is not None
-            else Path(__file__).resolve().parents[1] / "trace.jsonl"
-        )
+        self.trace_path = resolve_trace_path(trace_path)
         self.allowed_origins = {
             origin.rstrip("/")
             for origin in (
@@ -1867,20 +1864,4 @@ class BffService:
 
     # ------------------------------------------------------------ trace
     def read_trace(self, limit: int = 50) -> list[dict[str, Any]]:
-        try:
-            if not self.trace_path.exists():
-                return []
-            lines = self.trace_path.read_text(encoding="utf-8").splitlines()
-        except OSError:
-            return []
-        out: list[dict[str, Any]] = []
-        for line in lines[-max(0, limit):]:
-            if not line.strip():
-                continue
-            try:
-                value = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            if isinstance(value, dict):
-                out.append(value)
-        return out
+        return read_trace_events(self.trace_path, limit)
