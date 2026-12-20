@@ -294,7 +294,7 @@ class TraceSinkTest(unittest.TestCase):
                 "prompt_tokens": 3,
                 "completion_tokens": 4,
                 "total_tokens": 7,
-                "cost_usd": 0.002,
+                "cost_rmb": 0.002,
                 "error": "auth failed for sk-hidden-key-999999",
                 "nested": {"token": "sk-hidden-key-999999"},
             }
@@ -307,12 +307,15 @@ class TraceSinkTest(unittest.TestCase):
         first, second = events
         self.assertIn("ts", first)
         self.assertIsInstance(first["ts"], float)
-        self.assertEqual(first["cost_usd"], 0.002)
+        self.assertEqual(first["cost_rmb"], 0.002)
         self.assertEqual(first["total_tokens"], 7)
         self.assertEqual(first["purpose"], "explain")
         self.assertIn("[redacted]", first["error"])
         self.assertIn("[redacted]", first["nested"]["token"])
-        self.assertIsNone(second["cost_usd"])
+        self.assertIsNone(second["cost_rmb"])
+        # 成本字段统一为 RMB，不再写 cost_usd。
+        self.assertNotIn("cost_usd", first)
+        self.assertNotIn("cost_usd", second)
         self.assertEqual(read_trace_events(trace_file, 1), [second])
         self.assertEqual(read_trace_events(trace_file, 0), [])
 
@@ -433,7 +436,7 @@ class FakeLLMProvider:
                 prompt_tokens=10,
                 completion_tokens=5,
                 total_tokens=15,
-                cost_usd=0.001,
+                cost_rmb=0.001,
             ),
             finish_reason="stop",
         )
@@ -447,7 +450,7 @@ class FakeLLMProvider:
             prompt_tokens=20,
             completion_tokens=7,
             total_tokens=27,
-            cost_usd=None,
+            cost_rmb=None,
         )
 
 
@@ -559,7 +562,9 @@ class CreateAppLLMTraceTest(unittest.TestCase):
         self.assertEqual(plan_entry["total_tokens"], 15)
         self.assertEqual(plan_entry["prompt_tokens"], 10)
         self.assertEqual(plan_entry["completion_tokens"], 5)
-        self.assertEqual(plan_entry["cost_usd"], 0.001)
+        self.assertEqual(plan_entry["cost_rmb"], 0.001)
+        self.assertEqual(plan_entry["cache_hit_tokens"], 0)
+        self.assertEqual(plan_entry["cache_miss_tokens"], 0)
         self.assertIsInstance(plan_entry["latency_ms"], int)
         self.assertTrue(str(plan_entry["trace_id"]).startswith("tr_"))
         self.assertIn("prompt_hash", plan_entry)
@@ -570,8 +575,10 @@ class CreateAppLLMTraceTest(unittest.TestCase):
         self.assertEqual(explain_entry["total_tokens"], 27)
         self.assertEqual(explain_entry["purpose"], "explain")
         self.assertIn("latency_ms", explain_entry)
-        self.assertIn("cost_usd", explain_entry)
-        self.assertIsNone(explain_entry["cost_usd"])
+        self.assertIn("cost_rmb", explain_entry)
+        self.assertIsNone(explain_entry["cost_rmb"])
+        self.assertIn("cache_hit_tokens", explain_entry)
+        self.assertIn("cache_miss_tokens", explain_entry)
         self.assertIsInstance(explain_entry["ts"], float)
 
         ordering = [

@@ -17,6 +17,7 @@ from typing import Any, Iterator
 
 import httpx
 
+from .pricing import compute_cost_rmb
 from .types import LLMError, LLMRequest, LLMResponse, LLMUsage
 
 
@@ -113,12 +114,52 @@ class OpenAICompatibleProvider:
         )
 
     @staticmethod
-    def _usage(data: dict[str, Any]) -> LLMUsage:
+    def _usage(data: dict[str, Any], model: str | None = None) -> LLMUsage:
         usage = data.get("usage") or {}
+
+        def _int(value: Any) -> int:
+            try:
+                return max(0, int(value or 0))
+            except (TypeError, ValueError):
+                return 0
+
+        prompt_tokens = _int(usage.get("prompt_tokens"))
+        completion_tokens = _int(usage.get("completion_tokens"))
+        total_tokens = _int(usage.get("total_tokens"))
+        hit_raw = usage.get("prompt_cache_hit_tokens")
+        miss_raw = usage.get("prompt_cache_miss_tokens")
+        if hit_raw is None and miss_raw is None:
+            details = usage.get("prompt_tokens_details")
+            if isinstance(details, dict) and details.get("cached_tokens") is not None:
+                hit_raw = details.get("cached_tokens")
+        hit: int | None = _int(hit_raw) if hit_raw is not None else None
+        miss: int | None = _int(miss_raw) if miss_raw is not None else None
+        if hit is None and miss is None:
+            cache_hit_tokens, cache_miss_tokens = 0, prompt_tokens
+        elif hit is None:
+            assert miss is not None
+            cache_miss_tokens = min(miss, prompt_tokens)
+            cache_hit_tokens = prompt_tokens - cache_miss_tokens
+        elif miss is None:
+            cache_hit_tokens = min(hit, prompt_tokens)
+            cache_miss_tokens = prompt_tokens - cache_hit_tokens
+        else:
+            cache_hit_tokens, cache_miss_tokens = hit, miss
+        cost_model = model or str(data.get("model") or "")
+        cost_rmb = compute_cost_rmb(
+            cost_model,
+            prompt_tokens,
+            completion_tokens,
+            cache_hit_tokens=cache_hit_tokens,
+            cache_miss_tokens=cache_miss_tokens,
+        )
         return LLMUsage(
-            prompt_tokens=int(usage.get("prompt_tokens") or 0),
-            completion_tokens=int(usage.get("completion_tokens") or 0),
-            total_tokens=int(usage.get("total_tokens") or 0),
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            total_tokens=total_tokens,
+            cost_rmb=cost_rmb,
+            cache_hit_tokens=cache_hit_tokens,
+            cache_miss_tokens=cache_miss_tokens,
         )
 
     def complete(self, request: LLMRequest) -> LLMResponse:
@@ -156,10 +197,11 @@ class OpenAICompatibleProvider:
                 provider=self.provider_name,
             )
 
+        response_model = str(data.get("model") or request.model or self.model)
         return LLMResponse(
             text=text,
-            model=str(data.get("model") or request.model or self.model),
-            usage=self._usage(data),
+            model=response_model,
+            usage=self._usage(data, model=response_model),
             finish_reason=choice.get("finish_reason"),
             raw=data,
         )
@@ -168,7 +210,8 @@ class OpenAICompatibleProvider:
         saw_done = False
         saw_text = False
         finish_reason: str | None = None
-        usage: LLMUsage | None = None
+        usage_payload: dict[str, Any] | None = None
+        stream_model: str | None = None
         self.last_stream_finish_reason = None
         self.last_stream_usage = None
         try:
@@ -197,8 +240,10 @@ class OpenAICompatibleProvider:
                             retryable=True,
                             provider=self.provider_name,
                         )
+                    if data.get("model"):
+                        stream_model = str(data["model"])
                     if data.get("usage"):
-                        usage = self._usage(data)
+                        usage_payload = data
                     try:
                         choice = data["choices"][0]
                         finish_reason = choice.get("finish_reason") or finish_reason
@@ -215,6 +260,12 @@ class OpenAICompatibleProvider:
                 retryable=True,
                 provider=self.provider_name,
             ) from exc
+        usage: LLMUsage | None = None
+        if usage_payload is not None:
+            usage = self._usage(
+                usage_payload,
+                model=stream_model or request.model or self.model,
+            )
         self.last_stream_finish_reason = finish_reason
         self.last_stream_usage = usage
         if not saw_done and finish_reason not in ("stop", "length"):

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .gateway import LLMGateway, TraceSink
+from .gateway import LLMGateway, TraceSink, resolve_max_cost_rmb
 from .grader import LLMGrader
 from .openai_compat import OpenAICompatibleProvider
 from .planner import LLMPlanner
@@ -27,8 +27,12 @@ def build_llm_components(
     max_retries: int = 1,
     retry_delay_s: float = 0.2,
     trace_sink: TraceSink | None = None,
+    max_cost_rmb: float | None = None,
 ) -> LLMComponents:
-    """默认用环境变量装配 OpenAI 兼容 provider；测试可注入 fake provider。"""
+    """默认用环境变量装配 OpenAI 兼容 provider；测试可注入 fake provider。
+
+    `max_cost_rmb` 未显式传入时读取 `LLM_MAX_COST_RMB`（人民币累计成本上限）。
+    """
     if provider is None:
         provider = OpenAICompatibleProvider.from_env()
     gateway = LLMGateway(
@@ -37,6 +41,7 @@ def build_llm_components(
         max_retries=max_retries,
         retry_delay_s=retry_delay_s,
         trace_sink=trace_sink,
+        max_cost_rmb=resolve_max_cost_rmb(max_cost_rmb),
     )
     return LLMComponents(
         gateway=gateway,

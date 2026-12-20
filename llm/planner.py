@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from typing import Any
 
 from runtime.teaching.prompts import load_plan_prompts
@@ -19,8 +20,20 @@ def _subject_code(material: dict[str, Any]) -> str | None:
 
 
 class LLMPlanner:
-    def __init__(self, gateway: LLMGateway) -> None:
+    def __init__(
+        self,
+        gateway: LLMGateway,
+        *,
+        plan_max_tokens: int | None = None,
+    ) -> None:
         self.gateway = gateway
+        if plan_max_tokens is None:
+            raw = os.environ.get("LLM_PLAN_MAX_TOKENS", "").strip()
+            try:
+                plan_max_tokens = int(raw) if raw else 4096
+            except ValueError:
+                plan_max_tokens = 4096
+        self.plan_max_tokens = max(512, int(plan_max_tokens))
 
     def plan_segments(
         self,
@@ -51,7 +64,7 @@ class LLMPlanner:
                 {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
                 {"role": "user", "content": "请只输出 JSON 分段计划。"},
             ],
-            max_tokens=800,
+            max_tokens=self.plan_max_tokens,
             metadata={
                 "purpose": "explain_plan",
                 "trace_id": state.get("trace_id"),

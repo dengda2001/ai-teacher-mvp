@@ -19,12 +19,14 @@ class LLMRequest:
 
 @dataclass(frozen=True)
 class LLMUsage:
-    """token 用量；cost_usd 可按 provider 价格计算，未知为 None。"""
+    """token 用量；cost_rmb 按 provider 人民币（RMB/CNY）价格计算，未知为 None。"""
 
     prompt_tokens: int = 0
     completion_tokens: int = 0
     total_tokens: int = 0
-    cost_usd: float | None = None
+    cost_rmb: float | None = None
+    cache_hit_tokens: int = 0
+    cache_miss_tokens: int = 0
 
 
 @dataclass(frozen=True)

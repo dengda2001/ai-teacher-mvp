@@ -33,7 +33,7 @@ def resolve_trace_path(
 class JsonlTraceSink:
     """可传给 LLMGateway(trace_sink=...) 的 JSONL 追加写入器。
 
-    - 每条事件追加 `ts`（epoch 秒）；llm_call 统一补 `cost_usd`（未知为 null）。
+    - 每条事件追加 `ts`（epoch 秒）；llm_call 统一补 `cost_rmb`（人民币，未知为 null）。
     - 写入前替换 API key 等敏感值，不记录 prompt 原文（只保留 gateway 的 prompt_hash）。
     - 用进程内锁串行化追加；I/O 失败只告警，不影响教学 turn。
     """
@@ -51,7 +51,7 @@ class JsonlTraceSink:
         record = dict(event)
         record.setdefault("ts", time.time())
         if record.get("type") == "llm_call":
-            record.setdefault("cost_usd", None)
+            record.setdefault("cost_rmb", None)
         cleaned = redact_secrets(record, self._env)
         return cleaned if isinstance(cleaned, dict) else record
 
