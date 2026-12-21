@@ -16,6 +16,8 @@ LLM_FEEDBACK_MAX_TOKENS  # 可选，feedback 默认 1024；避免 reasoning 占�
 LLM_HINT_MAX_TOKENS      # 可选，hint 默认 256
 LLM_PRICE_PERIOD         # 可选，auto | peak | off_peak，默认 auto（按 UTC 时间判断峰谷）
 LLM_MAX_COST_RMB         # 可选，Gateway 累计人民币成本上限；spent >= cap 时不再调用 provider
+LLM_EXPLAIN_TOOLS        # 可选，explain 有界 tool 切片开关；默认开，0/false/no/off/disabled 关闭
+LLM_TOOL_DB_PATH         # 可选，lookup_formula 只读 DB 路径（优先 AIT_DB_PATH，默认 data/ch23.sqlite）
 ```
 
 ### `.env` 自动加载
@@ -112,6 +114,18 @@ python -m api.server --port 8100 --trace-path /tmp/ait_trace.jsonl
   摘要，不含 prompt 原文）, `retryable=false`。planner 因此在 `/api/trace` 中可见 fallback 原因。
 - `type="cost_cap_exceeded"`：成本上限拦截时写入，字段 `spent_rmb`, `cap_rmb`, `trace_id`,
   `purpose`, `provider`, `model`, `mode`；此时不会调用 provider。
+- M1a explain tool 切片事件（不含 prompt 原文/工具参数原文/答案/PII）：
+  - `type="tool_call"`：`trace_id`, `tool`, `args_hash`（sha256 前 12 位）, `args_keys`, `kp_id`；
+  - `type="tool_result"`：`trace_id`, `tool`, `ok=true`, `result_count`, `kp_ids`, `elapsed_ms`；
+  - `type="tool_denied"`：未知/未授权工具（allowlist 拒绝），`tool`, `reason`, `error_code="tool_denied"`；
+  - `type="tool_error"`：schema 错误（`stage="schema"`, `error_code="invalid_args"`）、超时（`stage="timeout"`, `error_code="timeout"`）或工具异常（`stage="tool"`, `error_code="tool_error"`）；
+  - `type="explain_tool_summary"`：每次启用的 explain tool 调用结束写一条，字段
+    `enabled`, `provider_supports_tools`, `max_steps`(2), `steps`, `tool_calls_requested`,
+    `tool_names`, `tool_called`, `tool_ok`, `tool_result_count`, `denied`, `errors`,
+    `error_codes`, `grounded`, `formula_used`, `ungrounded_detected`, `grounding_checked`,
+    `fallback`, `fallback_used`, `trace_id`, `kp_id`, `segment_id`, `latency_ms`。
+  - `llm_call`（`mode="complete"`）在响应含 `tool_calls` 时附加 `tool_calls: [name...]`；
+    explain tool planning 调用的 `purpose="explain_tool_plan"`，最终流式讲解仍为 `purpose="explain"`。
 
 ### 成本上限（Cost Cap，人民币）
 
@@ -145,13 +159,42 @@ graph = build_graph(
 )
 ```
 
-- `LLMTeacher`：explain / followup / feedback / hint，读取 `prompts/`
+- `LLMTeacher`：explain / followup / feedback / hint，读取 `prompts/`；`explain_stream` 内置 M1a 有界 tool 切片（默认启用，见下）
 - `LLMPlanner`：把 KP 拆成 1–4 段；`max_tokens` 默认 4096（`LLM_PLAN_MAX_TOKENS` 可覆盖，
   最小 512；构造参数 `plan_max_tokens` 优先），避免推理 token 占满旧 800 预算导致
   `finish_reason=length`
 - `LLMGrader`：numeric 规则判分 + short_text LLM judge
-- `LLMGateway`：Observe（trace/token/RMB 成本）→ Reliability（重试一次/fallback/cost cap）→ Provider
+- `LLMGateway`：Observe（trace/token/RMB 成本）→ Reliability（重试一次/fallback/cost cap）→ Provider；`emit_trace(event)` 供 Teacher 写工具事件
 - 流式：`gateway.stream()` 逐段 yield；`explain_kp` / `followup_agent` 转 `explain_chunk` / `followup_chunk`
+
+## explain 有界 tool 切片（M1a）
+
+- **启用**：仅当 `LLM_EXPLAIN_TOOLS` 未关闭且 provider 声明 `supports_tools=True`
+  （`OpenAICompatibleProvider` 支持 OpenAI `tools` / `tool_calls`）。未声明能力的
+  fake/旧 provider 自动走原单次 `stream` 路径；也可用 `LLMTeacher(explain_tools=False)`
+  或 `build_llm_components(explain_tools=False)` 关闭。`build_llm_components` 新增
+  可选 `explain_tools`、`tool_context` 参数（与 `trace_sink` 一样传入即可）。
+- **流程（max_steps=2 / 最多 1 次工具调用）**：
+  1. 非流式 planning 调用：messages 加 `prompts/explain/tools.md` 策略，请求带
+     `tools=[lookup_formula]` 与 `tool_choice="auto"`（purpose=`explain_tool_plan`）。
+  2. 无 `tool_calls`：响应正文即最终讲解，模型步数 1；有 `tool_calls`：只取第一个，
+     经 `tools.execute_tool`（Trace → Allowlist → Schema → Timeout → Tool）执行，
+     把 assistant `tool_calls` + `role:"tool"` 结果追加为消息，不带 `tools` 发起最终
+     `stream`（purpose=`explain`）；模型步数 2。最终 chunks 经 `on_chunk` 转发。
+- **工具**：`lookup_formula(topic)` 只读 SQLite `equation` + `knowledge_point`
+  （formula-sheet KP 优先），不读题库答案/学生数据；DB 来源按
+  `tool_context`/`state.db_path`/`LLM_TOOL_DB_PATH`/`AIT_DB_PATH`/`data/ch23.sqlite`
+  解析，可用 `state.tool_repos` 注入 repos。
+- **Fallback**：工具被拒绝（`tool_denied`）、参数/hash schema 错误（`invalid_args`）、
+  超时（`timeout`，默认 1.0s，可用 `tool_timeout_s` 配置）或 tool 异常时写 trace，
+  错误作为 tool 结果交回模型继续（`fallback` 记录错误码）；planning 调用失败时降级
+  为无工具流式讲解；最终 LLM 失败仍由 `explain_kp` 的确定性模板兜底。
+- **Grounding**：允许公式来自材料 `equations`/公式 blocks + 工具成功结果；
+  `llm/explain_agent.py` 做归一化匹配（空白/×/上下标/下标），模型输出若含材料/工具
+  之外的 `=` 公式则判 ungrounded，替换为基于允许公式的确定性 fallback
+  （`fallback="ungrounded"`；`ungrounded_detected=true`，最终 `grounded=true`）。
+- **测试**：`tests/test_tool_slice.py`；eval 见 `evals/cases/tool_slice.yaml` 与
+  `docs/eval.md`。
 
 ## 注意
 
@@ -159,8 +202,11 @@ graph = build_graph(
 - 真实学生数据前需要脱敏/DPIA；trace 不要存原始学生隐私。
 - 所有成本字段统一为 **人民币**：`LLMUsage.cost_rmb`、trace `cost_rmb`、上限
   `LLM_MAX_COST_RMB` / `max_cost_rmb`；不使用其他币种字段。
-- 模型不可用/超时/超出 cost cap 时：explain 走模板 fallback，planner 走确定性分组，
-  grader 返回 `needs_judge`。
+- 模型不可用/超时/超出 cost cap 时：explain 走模板 fallback（若 tool planning 失败
+  先尝试一次无工具流式讲解），planner 走确定性分组，grader 返回 `needs_judge`。
+- 真实 provider 若使用推理型模型，planning 调用（`complete`）也会消耗 reasoning
+  token；`LLM_EXPLAIN_MAX_TOKENS` 需留足预算。若模型/网关不支持 OpenAI `tools`，
+  切片自动退回普通流式讲解，不报错。
 - 推理型模型（如返回 `reasoning_content` 的模型）会先消耗 token 做推理；若
   `finish_reason=length` 且正文为空，provider 会显式报错而不是静默返回空串。可提高
   `LLM_EXPLAIN_MAX_TOKENS` / `LLM_PLAN_MAX_TOKENS`（如 4096/8192），或改用非推理模型

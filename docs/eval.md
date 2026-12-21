@@ -15,8 +15,11 @@
 .venv/bin/python -m app.eval --tag graph --tag followup --out /tmp/eval.json
 .venv/bin/python -m app.eval --repeat 3
 
-# 可选 live（真实 .env provider；3 个有界案例，预计 ~4 次 LLM 调用）
+# 可选 live（真实 .env provider；4 个有界案例，预计 ~6 次 LLM 调用）
 .venv/bin/python -m app.eval --live --tag live --json-out /tmp/eval-live.json
+
+# M1a tool 切片（6 条离线工具选择/grounding/fallback 案例）
+.venv/bin/python -m app.eval --tag tool --verbose
 ```
 
 选项：
@@ -51,10 +54,11 @@ evals/
     ├── timebox_resume.yaml   # SqliteSaver resume / 新 lesson 新 thread / overdue timeout
     ├── llm_boundary.yaml     # planner/explain/followup fallback、gateway retry/fallback/cost_cap
     ├── grading.yaml          # numeric 多字段规则判分、short_text LLM judge
+    ├── tool_slice.yaml       # M1a 有界 tool 切片：6 条离线（选择/grounding/fallback）+ 1 条 live
     └── live.yaml             # 可选 live 子集（3 条，仅 --live）
 ```
 
-离线共 27 条 + live 3 条 = 30 条。案例只声明 `scenario` + `params` + `expect`，
+离线共 33 条 + live 4 条 = 37 条。案例只声明 `scenario` + `params` + `expect`，
 **不允许内联 Python**；所有 runner 逻辑在 `app/eval.py` 的 `SCENARIOS` 注册表中。
 
 ## 3. YAML schema（案例格式）
@@ -153,11 +157,23 @@ LLM 边界 / 判分（确定性 fake provider，不访问网络）：
 - `grader_numeric_multifield`：numeric 多字段 correct/partial/incorrect/empty（不调 LLM）。
 - `grader_short_text_judge`：short_text judge correct/incorrect/非法 JSON→needs_judge/空答案。
 
+M1a 有界 tool 切片（真实 LLMTeacher + Gateway + tools 执行器 + 临时 SQLite；确定性 fake provider 模拟 OpenAI `tool_calls`）：
+
+- `explain_tool_slice`：`params.behavior` 控制 6 种行为：
+  - `formula_needed`：材料缺公式 → 调用 `lookup_formula`（1 次）→ grounded 最终流式讲解引用工具公式；steps=2。
+  - `no_tool`：概念讲解无需公式 → 不调用工具（0 次）；steps=1。
+  - `unknown_tool`：请求未授权工具 → `tool_denied` trace、不执行、继续最终讲解；`fallback=tool_denied`。
+  - `invalid_args`：参数类型错/额外字段 → `invalid_args` + `tool_error stage=schema`；`fallback=invalid_args`。
+  - `timeout`：注入慢工具 + 短 timeout → `timeout` + `tool_error stage=timeout`；`fallback=timeout`。
+  - `ungrounded`：工具成功但模型编造材料外公式 → grounding 命中 `ungrounded_detected`，替换为允许公式的确定性 fallback；`fallback=ungrounded`。
+  - 所有行为断言 `steps <= 2`、`tool_calls_requested <= 1`、无敏感内容泄漏，并输出 `tool_selection_correct` / `grounded` / `fallback_used` / `steps` 等字段供汇总。
+
 Live（仅 `--live`）：
 
 - `live_explain_start`：真实组件经 API 开课 + start，planner + explain 流式非空。
 - `live_hint_guard`：真实 Teacher.hint 经 `generate_hint` 泄漏守卫。
 - `live_short_text_judge`：真实 LLMGrader short_text judge。
+- `live_explain_tool_slice`：真实 LLMTeacher.explain_stream（tool 默认开启）对缺公式 segment 做一次有界讲解；记录是否调用 `lookup_formula`、grounded/fallback、steps<=2、llm_calls<=4（含重试），不打印 API key。
 
 ## 5. 指标定义
 
@@ -176,6 +192,7 @@ Live（仅 `--live`）：
 - `llm_calls` / `prompt_tokens` / `completion_tokens` / `total_tokens`：从 trace 汇总。
 - `exercises_failure_class`：YAML 可选 `failure_class` 元数据。
 - `weight`：YAML 可选权重（默认 1.0）。
+- tool 切片结果字段（仅 tool 案例带）：`tool_slice_case`、`tool_selection_correct`、`grounded`、`ungrounded_detected`、`fallback_used`、`steps`、`max_steps`、`tool_calls_requested`、`tool_denied_count`、`tool_error_count`、`selected_tools`、`tool_called`。
 
 summary 字段（summary JSON 顶层 `summary`）：
 
@@ -194,6 +211,14 @@ summary 字段（summary JSON 顶层 `summary`）：
 - `failure_class_coverage`：按 YAML `failure_class` 元数据统计每个可靠性类别的
   `{total, passed, failed}`（如 `retry`、`timeout_fallback`、`cost_cap`）。
 - `by_category`：按 `category` 的 `{total, passed, failed}`。
+- `tool_slice`（M1a tool 切片指标；无 tool 案例时仍存在且 `cases=0`）：
+  - `cases` / `selection_cases` / `grounded_cases`；
+  - `tool_selection_accuracy`：`tool_selection_correct=true` 的比例；
+  - `groundedness_rate`：最终输出 `grounded=true` 的比例；
+  - `model_groundedness_rate`：未被 grounding 拦截（`grounded=true` 且 `ungrounded_detected=false`）的比例；
+  - `fallback_rate`：`fallback_used=true` 的比例；
+  - `steps_avg` / `steps_max` / `max_steps`（固定 2）；
+  - `tool_calls_total` / `tool_denied_total` / `tool_error_total` / `ungrounded_detected_count`。
 
 顶层 JSON：`schema_version`、`currency: "RMB"`、`mode`（`offline`/`live`）、
 `duration_ms`、`summary`、`results`。
@@ -218,7 +243,7 @@ summary 字段（summary JSON 顶层 `summary`）：
 - **live**（`--live`）：先从 `.env` 加载配置（不覆盖 shell 已有变量），用
   `llm.build_llm_components(trace_sink=...)` 装配真实组件；缺少 `LLM_API_KEY` /
   `LLM_BASE_URL` / `LLM_MODEL` 等配置时以退出码 2 报错，不静默回退。
-  仅运行 `mode: live` 的 3 条有界案例（预计 ~4 次 LLM 调用），输出同样的
+  仅运行 `mode: live` 的 4 条有界案例（预计 ~6 次 LLM 调用），输出同样的
   pass rate / cost_rmb / latency 指标。API key 不会打印；失败摘要和 trace 输出经
   脱敏。真实 provider 成本可能因缺用量而为 `null`，此时计入 `unknown_cases` /
   `unknown_calls`，不会因 cost 为空而单独硬失败。
@@ -238,13 +263,17 @@ summary 字段（summary JSON 顶层 `summary`）：
 
 ## 9. 当前缺口 / 说明
 
-- **`tool_denied` 与 tool（工具）切片未实现**：当前仓库没有
-  `tools/readonly.py`、`lookup_formula`、`execute_tool` 或 `ToolPermission`
-  实现（`docs/contracts.md` / `docs/m1a-task-plan.md` 中的 M1a 有界 tool 切片
-  仍是计划项）。因此 eval 集没有伪造 `tool_denied` 案例；YAML 允许
-  `failure_class: tool_denied` 但当前无 case 使用。已覆盖的可靠性失败类为
-  `retry`、`timeout_fallback`、`cost_cap`（`cost_cap` 为调用前累计成本检查，
-  当前调用可能略超上限）。
+- **M1a tool 切片已实现（有界版）**：`tools/readonly.py` 的只读
+  `lookup_formula` + `execute_tool`（Trace → Allowlist → Schema → Timeout →
+  Tool）+ `LLMTeacher.explain_stream` 的 `max_steps=2` 循环 + grounding/
+  fallback 已接入；`evals/cases/tool_slice.yaml` 覆盖 6 条离线案例（含
+  `failure_class: tool_denied` 的拒绝/超时案例）与 1 条 live 案例。
+  `failure_class_coverage` 已覆盖 `tool_denied`（2 条）。
+- **tool 切片范围限制**：目前仅作用于 `explain_stream`（M1a 需求），
+  followup/hint/feedback 不做 tool calling；只有 `lookup_formula` 一个只读
+  工具；`get_kp_context` / `get_example` / `get_visual` 等与 M2 完整
+  `explain_agent` 子图未实现。live tool 案例依赖真实模型自行决定是否调用工具
+  （不强制 tool_called=true），只断言有界步数、grounded 与无泄漏。
 - **Graph eval 属于行为回归**：`evals/cases/*.yaml` 中的图行为案例验证状态机
   不变量（题干/路由/DB/mastery/thread），不代表 LLM 讲解质量；讲解质量类
   案例（`llm_quality` rubric（评分细则））尚未纳入。

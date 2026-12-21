@@ -86,10 +86,10 @@ class CaseLoadingTest(unittest.TestCase):
         offline = [case for case in cases if case.mode == "offline"]
         live = [case for case in cases if case.mode == "live"]
         self.assertGreaterEqual(len(offline), 20)
-        self.assertLessEqual(len(offline), 30)
-        self.assertEqual(len(offline), 27)
-        self.assertEqual(len(live), 3)
-        self.assertEqual(len(cases), 30)
+        self.assertLessEqual(len(offline), 40)
+        self.assertEqual(len(offline), 33)
+        self.assertEqual(len(live), 4)
+        self.assertEqual(len(cases), 37)
         for case in cases:
             self.assertTrue(case.expect, case.id)
             self.assertTrue(case.tags, case.id)
@@ -99,15 +99,18 @@ class CaseLoadingTest(unittest.TestCase):
         self.assertIn("retry", exercised)
         self.assertIn("timeout_fallback", exercised)
         self.assertIn("cost_cap", exercised)
-        self.assertNotIn("tool_denied", exercised)
+        self.assertIn("tool_denied", exercised)
 
     def test_select_cases_filters_tags_ids_and_live(self) -> None:
         cases = load_cases()
         offline = select_cases(cases, live=False)
-        self.assertEqual(len(offline), 27)
+        self.assertEqual(len(offline), 33)
         self.assertTrue(all(case.mode == "offline" for case in offline))
         live_only = select_cases(cases, tags=["live"], live=True)
-        self.assertEqual(len(live_only), 3)
+        self.assertEqual(len(live_only), 4)
+        tool_cases = select_cases(cases, tags=["tool"], live=False)
+        self.assertEqual(len(tool_cases), 6)
+        self.assertTrue(all(case.scenario == "explain_tool_slice" for case in tool_cases))
         self.assertTrue(all(case.mode == "live" for case in live_only))
         self.assertEqual(select_cases(cases, tags=["live"], live=False), [])
         grading = select_cases(cases, tags=["grading"], live=False)
@@ -350,6 +353,51 @@ class MetricsTest(unittest.TestCase):
         self.assertEqual(summary["failure_class_coverage"]["cost_cap"], {"total": 1, "passed": 1, "failed": 0})
         self.assertEqual(summary["by_category"]["cat1"], {"total": 2, "passed": 1, "failed": 1})
         self.assertEqual(summary["by_category"]["cat2"], {"total": 1, "passed": 1, "failed": 0})
+        self.assertEqual(summary["tool_slice"]["cases"], 0)
+
+    def test_summarize_results_tool_slice_metrics(self) -> None:
+        results = [
+            {
+                "id": "tool_ok",
+                "category": "tool_slice",
+                "status": "pass",
+                "tool_slice_case": True,
+                "tool_selection_correct": True,
+                "grounded": True,
+                "ungrounded_detected": False,
+                "fallback_used": False,
+                "steps": 1,
+                "tool_calls_requested": 0,
+                "tool_denied_count": 0,
+                "tool_error_count": 0,
+            },
+            {
+                "id": "tool_fallback",
+                "category": "tool_slice",
+                "status": "pass",
+                "tool_slice_case": True,
+                "tool_selection_correct": False,
+                "grounded": True,
+                "ungrounded_detected": True,
+                "fallback_used": True,
+                "steps": 2,
+                "tool_calls_requested": 1,
+                "tool_denied_count": 1,
+                "tool_error_count": 0,
+            },
+        ]
+        tool = summarize_results(results)["tool_slice"]
+        self.assertEqual(tool["cases"], 2)
+        self.assertAlmostEqual(tool["tool_selection_accuracy"], 0.5)
+        self.assertAlmostEqual(tool["groundedness_rate"], 1.0)
+        self.assertAlmostEqual(tool["model_groundedness_rate"], 0.5)
+        self.assertAlmostEqual(tool["fallback_rate"], 0.5)
+        self.assertAlmostEqual(tool["steps_avg"], 1.5)
+        self.assertEqual(tool["steps_max"], 2)
+        self.assertEqual(tool["max_steps"], 2)
+        self.assertEqual(tool["tool_calls_total"], 1)
+        self.assertEqual(tool["tool_denied_total"], 1)
+        self.assertEqual(tool["ungrounded_detected_count"], 1)
 
 
 class RunnerCliTest(unittest.TestCase):
@@ -490,25 +538,41 @@ class RunnerCliTest(unittest.TestCase):
             out_path = Path(tmp) / "all.json"
             code, stdout, stderr = _run_cli(["--json-out", str(out_path)])
             self.assertEqual(code, 0, stderr)
-            self.assertEqual(stdout.count("PASS"), 27)
+            self.assertEqual(stdout.count("PASS"), 33)
             data = json.loads(out_path.read_text(encoding="utf-8"))
             self.assertEqual(data["currency"], "RMB")
             summary = data["summary"]
-            self.assertEqual(summary["total"], 27)
-            self.assertEqual(summary["passed"], 27)
+            self.assertEqual(summary["total"], 33)
+            self.assertEqual(summary["passed"], 33)
             self.assertEqual(summary["failed"], 0)
             self.assertEqual(summary["pass_rate"], 1.0)
             self.assertEqual(summary["failure_classes"], {})
-            self.assertGreaterEqual(summary["assertions_checked"], 300)
+            self.assertGreaterEqual(summary["assertions_checked"], 380)
             self.assertEqual(
                 summary["cost_rmb"]["known_cases"] + summary["cost_rmb"]["unknown_cases"],
-                27,
+                33,
             )
             self.assertGreater(summary["cost_rmb"]["total"], 0)
             self.assertGreater(summary["latency_ms"]["avg"], 0)
             self.assertIn("retry", summary["failure_class_coverage"])
             self.assertIn("timeout_fallback", summary["failure_class_coverage"])
             self.assertIn("cost_cap", summary["failure_class_coverage"])
+            self.assertEqual(
+                summary["failure_class_coverage"]["tool_denied"],
+                {"total": 2, "passed": 2, "failed": 0},
+            )
+            tool = summary["tool_slice"]
+            self.assertEqual(tool["cases"], 6)
+            self.assertAlmostEqual(tool["tool_selection_accuracy"], 1.0)
+            self.assertAlmostEqual(tool["groundedness_rate"], 1.0)
+            self.assertAlmostEqual(tool["model_groundedness_rate"], 5 / 6, places=4)
+            self.assertAlmostEqual(tool["fallback_rate"], 4 / 6, places=4)
+            self.assertEqual(tool["steps_max"], 2)
+            self.assertAlmostEqual(tool["steps_avg"], round(11 / 6, 3))
+            self.assertEqual(tool["tool_calls_total"], 5)
+            self.assertEqual(tool["tool_denied_total"], 1)
+            self.assertEqual(tool["tool_error_total"], 2)
+            self.assertEqual(tool["ungrounded_detected_count"], 1)
             for row in data["results"]:
                 self.assertEqual(row["status"], "pass", row["id"])
                 self.assertEqual(row["mode"], "offline")

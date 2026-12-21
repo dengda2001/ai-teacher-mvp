@@ -1,0 +1,354 @@
+# M1a 有界 tool 切片：lookup_formula + max_steps=2 + 工具选择/grounding/fallback。
+# 离线案例使用确定性 fake provider（支持 OpenAI tool_calls），走真实 LLMTeacher +
+# LLMGateway + tools 执行器 + 临时 SQLite；不访问网络。
+
+- id: tool_formula_needed_calls_lookup_and_grounds
+  name: 需要公式时调用 lookup_formula 并 grounded 输出
+  category: tool_slice
+  tags: [offline, tool, explain, grounded]
+  description: >-
+    材料不含公式时，模型首步发起 lookup_formula(topic)；工具从 SQLite 只读返回
+    公式，最终流式讲解引用该公式；工具调用 1 次、模型步数 2（max_steps=2），
+    grounding 通过且无 fallback。
+  mode: offline
+  failure_class: none
+  scenario: explain_tool_slice
+  params:
+    behavior: formula_needed
+    kp_id: 8
+    topic: energy kWh
+  expect:
+    - check: is_true
+      path: tool_called
+    - check: equals
+      path: selected_tools
+      value: [lookup_formula]
+    - check: equals
+      path: tool_calls_requested
+      value: 1
+    - check: equals
+      path: tool_call_count
+      value: 1
+    - check: equals
+      path: tool_result_count
+      value: 1
+    - check: equals
+      path: tool_error_count
+      value: 0
+    - check: equals
+      path: steps
+      value: 2
+    - check: is_true
+      path: steps_within_max
+    - check: lte
+      path: llm_calls
+      value: 2
+    - check: gte
+      path: llm_calls
+      value: 1
+    - check: is_true
+      path: tool_selection_correct
+    - check: is_true
+      path: grounded
+    - check: is_true
+      path: formula_used
+    - check: is_false
+      path: fallback_used
+    - check: is_true
+      path: explanation_nonempty
+    - check: is_true
+      path: stream_matches_explanation
+    - check: gte
+      path: stream_chunk_count
+      value: 2
+    - check: is_false
+      path: secret_leaked
+
+- id: tool_concept_explanation_no_unnecessary_call
+  name: 概念讲解不需要公式时不调用工具
+  category: tool_slice
+  tags: [offline, tool, explain, no_call]
+  description: >-
+    当前材料足以解释概念（RCD），模型首步不发起 tool call；直接以首步文本完成
+    讲解（模型步数 1），工具调用 0 次，无 fallback。
+  mode: offline
+  failure_class: none
+  scenario: explain_tool_slice
+  params:
+    behavior: no_tool
+    kp_id: 7
+  expect:
+    - check: is_false
+      path: tool_called
+    - check: len_equals
+      path: selected_tools
+      value: 0
+    - check: equals
+      path: tool_calls_requested
+      value: 0
+    - check: equals
+      path: tool_call_count
+      value: 0
+    - check: equals
+      path: steps
+      value: 1
+    - check: is_true
+      path: steps_within_max
+    - check: is_true
+      path: tool_selection_correct
+    - check: is_true
+      path: grounded
+    - check: is_false
+      path: formula_used
+    - check: is_false
+      path: fallback_used
+    - check: is_true
+      path: explanation_nonempty
+    - check: is_false
+      path: secret_leaked
+
+- id: tool_unknown_denied_handled
+  name: 未知/未授权工具被拒绝且流程不崩
+  category: tool_slice
+  tags: [offline, tool, explain, denied, fallback]
+  description: >-
+    模型请求未授权工具 delete_answers；执行器在 allowlist 阶段拒绝并写
+    tool_denied trace，不执行工具；Teacher 用 role=tool 错误结果继续最终讲解，
+    标记 fallback=tool_denied，不崩溃不泄漏。
+  mode: offline
+  failure_class: tool_denied
+  scenario: explain_tool_slice
+  params:
+    behavior: unknown_tool
+    kp_id: 8
+  expect:
+    - check: is_true
+      path: tool_called
+    - check: contains
+      path: selected_tools
+      value: delete_answers
+    - check: equals
+      path: tool_denied_count
+      value: 1
+    - check: equals
+      path: tool_result_count
+      value: 0
+    - check: equals
+      path: tool_error_count
+      value: 0
+    - check: equals
+      path: steps
+      value: 2
+    - check: is_true
+      path: steps_within_max
+    - check: is_true
+      path: tool_selection_correct
+    - check: is_true
+      path: fallback_used
+    - check: equals
+      path: fallback
+      value: tool_denied
+    - check: is_true
+      path: grounded
+    - check: is_true
+      path: explanation_nonempty
+    - check: is_false
+      path: secret_leaked
+
+- id: tool_invalid_args_schema_error_handled
+  name: 工具参数 schema 错误被拦截并 fallback
+  category: tool_slice
+  tags: [offline, tool, explain, schema, fallback]
+  description: >-
+    模型调用 lookup_formula 但参数类型错误且带额外字段；执行器 Schema 阶段
+    返回 invalid_args + tool_error trace，不执行工具；最终讲解无公式并
+    fallback=invalid_args，不崩溃。
+  mode: offline
+  failure_class: none
+  scenario: explain_tool_slice
+  params:
+    behavior: invalid_args
+    kp_id: 8
+  expect:
+    - check: is_true
+      path: tool_called
+    - check: equals
+      path: selected_tools
+      value: [lookup_formula]
+    - check: equals
+      path: tool_result_count
+      value: 0
+    - check: equals
+      path: tool_error_count
+      value: 1
+    - check: equals
+      path: tool_denied_count
+      value: 0
+    - check: contains
+      path: tool_error_codes
+      value: invalid_args
+    - check: equals
+      path: fallback
+      value: invalid_args
+    - check: is_true
+      path: fallback_used
+    - check: equals
+      path: steps
+      value: 2
+    - check: is_true
+      path: steps_within_max
+    - check: is_true
+      path: tool_selection_correct
+    - check: is_true
+      path: grounded
+    - check: is_true
+      path: explanation_nonempty
+    - check: is_false
+      path: secret_leaked
+
+- id: tool_timeout_handled_with_fallback
+  name: 工具超时被有界中断并 fallback
+  category: tool_slice
+  tags: [offline, tool, explain, timeout, fallback]
+  description: >-
+    注入慢速 lookup_formula 与很短的 timeout_s；执行器在 Timeout 阶段返回
+    timeout + tool_error trace，Teacher 继续最终讲解并标记 fallback=timeout；
+    模型步数仍 <=2。
+  mode: offline
+  failure_class: tool_denied
+  scenario: explain_tool_slice
+  params:
+    behavior: timeout
+    kp_id: 8
+  expect:
+    - check: is_true
+      path: tool_called
+    - check: equals
+      path: selected_tools
+      value: [lookup_formula]
+    - check: equals
+      path: tool_calls_requested
+      value: 1
+    - check: equals
+      path: tool_result_count
+      value: 0
+    - check: equals
+      path: tool_error_count
+      value: 1
+    - check: contains
+      path: tool_error_codes
+      value: timeout
+    - check: equals
+      path: fallback
+      value: timeout
+    - check: is_true
+      path: fallback_used
+    - check: equals
+      path: steps
+      value: 2
+    - check: is_true
+      path: steps_within_max
+    - check: lte
+      path: llm_calls
+      value: 2
+    - check: is_true
+      path: tool_selection_correct
+    - check: is_true
+      path: grounded
+    - check: is_true
+      path: explanation_nonempty
+    - check: is_false
+      path: secret_leaked
+
+- id: tool_ungrounded_formula_falls_back
+  name: 讲解出现材料/工具之外的公式时 grounding 拦截并 fallback
+  category: tool_slice
+  tags: [offline, tool, explain, grounding, fallback]
+  description: >-
+    工具成功返回公式，但最终流式讲解编造了不在材料/工具结果中的公式
+    E = mc^3；grounding 检查命中 ungrounded，Teacher 替换为基于允许公式的
+    确定性 fallback，不输出编造公式。
+  mode: offline
+  failure_class: none
+  scenario: explain_tool_slice
+  params:
+    behavior: ungrounded
+    kp_id: 8
+  expect:
+    - check: is_true
+      path: tool_called
+    - check: equals
+      path: selected_tools
+      value: [lookup_formula]
+    - check: equals
+      path: tool_result_count
+      value: 1
+    - check: is_true
+      path: ungrounded_detected
+    - check: is_true
+      path: foreign_formula_removed
+    - check: not_contains
+      path: explanation_text
+      value: "mc^3"
+    - check: contains
+      path: explanation_text
+      value: "W (kWh)"
+    - check: equals
+      path: fallback
+      value: ungrounded
+    - check: is_true
+      path: fallback_used
+    - check: is_true
+      path: grounded
+    - check: is_true
+      path: formula_used
+    - check: equals
+      path: steps
+      value: 2
+    - check: is_true
+      path: steps_within_max
+    - check: is_true
+      path: tool_selection_correct
+    - check: is_true
+      path: explanation_nonempty
+    - check: is_true
+      path: stream_matches_explanation
+    - check: is_false
+      path: secret_leaked
+
+- id: live_explain_tool_slice
+  name: 真实 LLM explain 有界 tool 切片
+  category: live
+  tags: [live, llm, tool]
+  description: >-
+    用 .env 真实组件对缺失公式的 segment 调用 explain_stream（tool 默认开启）；
+    记录是否调用 lookup_formula、grounded/fallback、模型步数（<=2）与调用
+    次数（<=4，含重试）；不打印 API key。
+  mode: live
+  scenario: live_explain_tool_slice
+  expect:
+    - check: is_true
+      path: explanation_nonempty
+    - check: is_true
+      path: tool_enabled
+    - check: gte
+      path: steps
+      value: 1
+    - check: lte
+      path: steps
+      value: 2
+    - check: is_true
+      path: steps_within_max
+    - check: gte
+      path: llm_calls
+      value: 1
+    - check: lte
+      path: llm_calls
+      value: 4
+    - check: is_true
+      path: grounded
+    - check: gte
+      path: tool_summary_event_count
+      value: 1
+    - check: is_false
+      path: secret_leaked

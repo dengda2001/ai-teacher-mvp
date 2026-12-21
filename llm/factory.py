@@ -9,6 +9,7 @@ from .openai_compat import OpenAICompatibleProvider
 from .planner import LLMPlanner
 from .teacher import LLMTeacher
 from .types import LLMProvider
+from typing import Any
 
 
 @dataclass(frozen=True)
@@ -28,10 +29,14 @@ def build_llm_components(
     retry_delay_s: float = 0.2,
     trace_sink: TraceSink | None = None,
     max_cost_rmb: float | None = None,
+    explain_tools: bool | None = None,
+    tool_context: Any = None,
 ) -> LLMComponents:
     """默认用环境变量装配 OpenAI 兼容 provider；测试可注入 fake provider。
 
     `max_cost_rmb` 未显式传入时读取 `LLM_MAX_COST_RMB`（人民币累计成本上限）。
+    `explain_tools` 未显式传入时读取 `LLM_EXPLAIN_TOOLS`（默认开启；provider
+    不支持 tool calling 时自动退回普通流式讲解）。
     """
     if provider is None:
         provider = OpenAICompatibleProvider.from_env()
@@ -45,7 +50,11 @@ def build_llm_components(
     )
     return LLMComponents(
         gateway=gateway,
-        teacher=LLMTeacher(gateway),
+        teacher=LLMTeacher(
+            gateway,
+            explain_tools=explain_tools,
+            tool_context=tool_context,
+        ),
         grader=LLMGrader(gateway),
         planner=LLMPlanner(gateway),
         provider=provider,

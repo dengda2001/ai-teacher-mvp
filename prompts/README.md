@@ -10,6 +10,7 @@ prompts/
 ├── teachers/        # 科目讲解思路：physics/chemistry/biology/maths/generic
 ├── explain/         # 讲解模板
 │   ├── plan.md      # 把 KP 拆成 1–4 段
+│   ├── tools.md     # M1a 有界 tool 切片策略（lookup_formula，仅启用时加载）
 │   ├── strategies/  # default / worked_example / step_by_step ...
 │   └── review_recap.md
 ├── followup/        # 学生追问（base.md + 科目 teacher）

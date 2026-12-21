@@ -53,10 +53,12 @@ def load_explain_prompts(
     strategy: int,
     *,
     review_timeout: bool = False,
+    explain_tools: bool = False,
 ) -> dict[str, str]:
     """加载一次讲解所需的 prompt 片段。
 
     返回 dict 而不是直接拼接，方便 Teacher 按自己的消息结构组装。
+    `explain_tools=True` 时附加 `explain/tools.md`（M1a 有界工具策略）。
     """
     strategy_file = _strategy_file(strategy)
     result = {
@@ -66,7 +68,14 @@ def load_explain_prompts(
     }
     if review_timeout:
         result["recap"] = read_prompt("explain/review_recap.md")
+    if explain_tools:
+        result["tools"] = load_explain_tools_prompt()
     return result
+
+
+def load_explain_tools_prompt() -> str:
+    """加载 explain 有界 tool 切片策略（只读 lookup_formula）。"""
+    return read_prompt("explain/tools.md")
 
 
 def compose_explain_prompt(
@@ -74,14 +83,16 @@ def compose_explain_prompt(
     strategy: int,
     *,
     review_timeout: bool = False,
+    explain_tools: bool = False,
 ) -> str:
     """把 prompt 片段按固定顺序拼成一段文本；Teacher 可直接使用。"""
     parts = load_explain_prompts(
         subject_code,
         strategy,
         review_timeout=review_timeout,
+        explain_tools=explain_tools,
     )
-    order = ("system", "teacher", "strategy", "recap")
+    order = ("system", "teacher", "strategy", "tools", "recap")
     return "\n\n".join(parts[key] for key in order if key in parts)
 
 

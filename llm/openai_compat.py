@@ -18,7 +18,7 @@ from typing import Any, Iterator
 import httpx
 
 from .pricing import compute_cost_rmb
-from .types import LLMError, LLMRequest, LLMResponse, LLMUsage
+from .types import LLMError, LLMRequest, LLMResponse, LLMUsage, ToolCall
 
 
 def _env(*names: str, default: str = "") -> str:
@@ -33,6 +33,8 @@ class OpenAICompatibleProvider:
     """OpenAI chat/completions 格式的最小同步封装。"""
 
     provider_name = "openai-compatible"
+    # 该 provider 支持 OpenAI function/tool calling（M1a explain 有界 tool 切片）。
+    supports_tools = True
 
     def __init__(
         self,
@@ -96,7 +98,46 @@ class OpenAICompatibleProvider:
             payload["max_tokens"] = request.max_tokens
         if request.response_format == "json":
             payload["response_format"] = {"type": "json_object"}
+        if request.tools:
+            payload["tools"] = request.tools
+            if request.tool_choice is not None:
+                payload["tool_choice"] = request.tool_choice
         return payload
+
+    @staticmethod
+    def _parse_tool_calls(message: dict[str, Any]) -> list[ToolCall]:
+        """解析 OpenAI 兼容响应里的 message.tool_calls。"""
+        raw_calls = message.get("tool_calls")
+        if not isinstance(raw_calls, list):
+            return []
+        result: list[ToolCall] = []
+        for index, raw in enumerate(raw_calls):
+            if not isinstance(raw, dict):
+                continue
+            function = raw.get("function")
+            if not isinstance(function, dict):
+                continue
+            name = function.get("name")
+            if not isinstance(name, str) or not name.strip():
+                continue
+            arguments = function.get("arguments")
+            if isinstance(arguments, str):
+                args_text = arguments
+            elif arguments is None:
+                args_text = "{}"
+            else:
+                args_text = json.dumps(arguments, ensure_ascii=False)
+            call_id = raw.get("id")
+            if not isinstance(call_id, str) or not call_id.strip():
+                call_id = f"call_{index}"
+            result.append(
+                ToolCall(
+                    id=call_id,
+                    name=name.strip(),
+                    arguments=args_text,
+                )
+            )
+        return result
 
     def _raise_for_status(self, response: httpx.Response) -> None:
         if response.status_code < 400:
@@ -180,8 +221,10 @@ class OpenAICompatibleProvider:
         try:
             data = response.json()
             choice = data["choices"][0]
-            text = choice["message"].get("content") or ""
+            message = choice.get("message") or {}
+            text = message.get("content") or ""
             finish_reason = choice.get("finish_reason")
+            tool_calls = self._parse_tool_calls(message)
         except (ValueError, KeyError, IndexError, TypeError) as exc:
             raise LLMError(
                 f"LLM 响应格式错误：{response.text[:300]}",
@@ -189,7 +232,7 @@ class OpenAICompatibleProvider:
                 provider=self.provider_name,
             ) from exc
 
-        if not text and finish_reason == "length":
+        if not text and not tool_calls and finish_reason == "length":
             raise LLMError(
                 "LLM 输出为空且 finish_reason=length：max_tokens 可能被 reasoning 占满，"
                 "请提高 max_tokens 或改用非推理模型",
@@ -204,6 +247,7 @@ class OpenAICompatibleProvider:
             usage=self._usage(data, model=response_model),
             finish_reason=choice.get("finish_reason"),
             raw=data,
+            tool_calls=tool_calls,
         )
 
     def stream(self, request: LLMRequest) -> Iterator[str]:

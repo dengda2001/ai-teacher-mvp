@@ -252,7 +252,23 @@ steps = [EXPLAIN(group) for group in groups]
 - `review_timeout=True` 时先回顾 weak KP，再讲当前段；讲完清掉标记。
 - prompt 统一在 `prompts/system` + `prompts/teachers/<subject>.md` + `prompts/explain/strategies`。
 
-**M2（`explain_agent` 子图）**
+**M1a 已实现：explain 内有界 tool 切片（`max_steps=2`，不改主图节点）**
+
+- `explain_kp` 仍只调用 `Teacher.explain_stream(kp, material, state, strategy, on_chunk)`；切片封装在 `LLMTeacher` 内，只对声明 `supports_tools=True` 的 provider 生效（`OpenAICompatibleProvider`）；`LLM_EXPLAIN_TOOLS=0` 或构造参数 `explain_tools=False` 可关闭；其他 provider/Fake 自动走原单次 `stream` 路径。
+- 流程（最多 2 个模型步、最多 1 次工具调用）：
+  1. 带 OpenAI `tools`（`lookup_formula(topic)`，schema `topic: string 1..200`）+ `tool_choice="auto"` 的非流式 planning 调用（purpose=`explain_tool_plan`）。
+  2. 无 `tool_calls`：该响应正文即最终讲解（steps=1），stream chunks 经 `on_chunk` 发出。
+  3. 有 `tool_calls`：只取第一个，经 `execute_tool`（Trace → Allowlist → Schema → Timeout → Tool）执行；把 assistant `tool_calls` + `role:"tool"` 结果追加到 messages，再不带 `tools` 做最终流式调用（purpose=`explain`），chunks 经 `on_chunk` 转发，`max_steps=2` 封顶。
+- `lookup_formula` 只读 `equation` + `knowledge_point`（含 formula-sheet KP），不读题库/答案/学生数据；匹配主题、符号、关键词，默认最多 5 条。
+- 工具策略 prompt 在 `prompts/explain/tools.md`（仅在启用切片时由 `compose_explain_prompt(..., explain_tools=True)` 加入）：只在当前段需要材料中没有的公式时调用；概念/定义/材料已有公式不调用；绝不为答案调用；最多一次；不提及工具机制。
+- 失败与 fallback：
+  - 工具被拒绝/参数 schema 错误/超时/异常：写 `tool_denied` / `tool_error` trace，错误作为 tool 结果交回模型继续；summary `fallback` 记录错误码。
+  - planning 调用失败：降级为无工具流式讲解（仍计 2 步内）；最终 LLM 失败：`explain_kp` 原有确定性模板 fallback。
+  - grounding：允许公式 = 材料 equations/公式 blocks + 工具成功返回公式；归一化后匹配（支持 `P = I²R` 等链式等价写法）；出现材料/工具之外的 `=` 公式判 ungrounded，替换为基于允许公式的确定性 fallback 并写 `fallback=ungrounded`。
+- Trace：`tool_call` / `tool_result` / `tool_denied` / `tool_error` / `explain_tool_summary`（steps、tool names、denied/errors、grounded、formula_used、fallback 等，不含 prompt/参数原文/PII/答案）。
+- Eval：`evals/cases/tool_slice.yaml` 6 条离线 + 1 条 live；指标见 `docs/eval.md` 的 `summary.tool_slice`。
+
+**M2（完整 `explain_agent` 子图，未实现）**
 
 ```text
 model → tool_calls? → tools → model → finalize
@@ -262,7 +278,7 @@ model → tool_calls? → tools → model → finalize
 
 - 只读工具：
   - `get_kp_context(block_ids)`
-  - `lookup_formula(topic)`
+  - `lookup_formula(topic)`（M1a 已实现）
   - `get_example(kp_id, difficulty)`
   - `get_visual(kp_id)`
   - `get_student_state()`
@@ -600,6 +616,8 @@ summary → END
 |---|---|
 | planner 输出非法 JSON/schema | 确定性 LessonPlan |
 | explain_agent 超 max_steps/超时/超成本 | fallback 到确定性 explain prompt |
+| explain tool 被拒绝/参数错/超时/异常 | 写 trace；工具错误交回模型继续或 planning 失败降级无工具流式；不崩不泄漏 |
+| explain 输出编造材料/工具外公式 | grounding 拦截 → 基于允许公式的确定性 fallback |
 | LLM provider timeout | 重试 1 次 → fallback 模型 → 结束本次课 |
 | grade 抛错 | `needs_judge`/`error`；不计 evidence；继续 |
 | 无 approved item | 跳过 check；explanation_only 或 abandon |
@@ -623,7 +641,7 @@ START → begin → prepare（memory 读）
 ```
 
 - `thread_id = student_id:chapter_id:lesson_session_id`；每节课新 thread，上一节 summary 从 `student_memory` 读。
-- 无 LessonPlan；`explain` 内加一个有界 tool 切片：`lookup_formula` + `max_steps=2` + 工具选择 eval。
+- 无 LessonPlan；`explain` 内有界 tool 切片已实现：`lookup_formula` + `max_steps=2` + 6 条离线 + 1 条 live 工具选择 eval（grounding / fallback / trace 见 §5.4）。
 - 输入：numeric 多字段 + short_text；mc/symbolic/visual/multi_part M2。
 - 先做稳：状态、checkpoint、interrupt、eval、时间盒。
 - `ask_check` 支持多字段 numeric；按 KP 出题。
@@ -690,7 +708,7 @@ prompts/                 # 所有 LLM prompt；节点只引用文件
 - 每个节点写 `event` + trace（LangSmith）。
 - `teaching_flow` case：脚本化学生动作，断言 outcome（passed/abandoned/timeout）。
 - `llm_quality` case：讲解 rubric、groundedness。
-- M1a tool 切片：工具选择正确率、groundedness、fallback 率、步数/延迟/成本；plain vs tool A/B。
+- M1a tool 切片：工具选择正确率、groundedness（最终 + model 输出）、fallback 率、步数/延迟/成本；`evals/cases/tool_slice.yaml` 覆盖需要公式/不需要公式/未知工具/参数错误/超时/编造公式；plain vs tool A/B 留 M2。
 - 失败 case：timeout、judge failure、cost cap、no items、resume、abandon。
 - memory：lesson_summary 命中、misconception precision、strategy_effect 是否提升。
 - follow-up：作答前不泄漏答案；feedback 后 grounded；无硬上限但时间/成本可控。

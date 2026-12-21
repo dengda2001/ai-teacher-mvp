@@ -4,7 +4,8 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-from typing import Any, Callable
+import time
+from typing import Any, Callable, Mapping
 
 from runtime.teaching.contracts import Explanation, GradeResult
 from runtime.teaching.hints import parse_solution_steps, public_fields_from_spec
@@ -14,9 +15,30 @@ from runtime.teaching.prompts import (
     load_hint_prompts,
     read_prompt,
 )
+from tools import (
+    DEFAULT_ALLOWLIST,
+    DEFAULT_MAX_RESULTS,
+    ToolContext,
+    execute_tool,
+    openai_tool_definitions,
+)
 
+from .explain_agent import (
+    MAX_EXPLAIN_STEPS,
+    MAX_TOOL_CALLS,
+    check_grounding,
+    collect_allowed_formulas,
+    deterministic_fallback_explanation,
+)
 from .gateway import LLMGateway
 from .types import LLMRequest
+
+
+def _parse_bool_env(name: str, default: bool) -> bool:
+    raw = os.environ.get(name)
+    if raw is None or not raw.strip():
+        return default
+    return raw.strip().lower() not in ("0", "false", "no", "off", "disabled")
 
 
 def _subject_code(material: dict[str, Any]) -> str | None:
@@ -60,8 +82,27 @@ class LLMTeacher:
         explain_max_tokens: int | None = None,
         feedback_max_tokens: int | None = None,
         hint_max_tokens: int | None = None,
+        explain_tools: bool | None = None,
+        tool_context: Any = None,
+        tool_timeout_s: float = 1.0,
+        tool_registry: Mapping[str, Callable[[dict[str, Any], ToolContext], Any]] | None = None,
+        tool_allowlist: frozenset[str] | set[str] | None = None,
     ) -> None:
         self.gateway = gateway
+        if explain_tools is None:
+            explain_tools = _parse_bool_env("LLM_EXPLAIN_TOOLS", True)
+        self.explain_tools = bool(explain_tools)
+        self.tool_context = tool_context
+        try:
+            timeout_s = float(tool_timeout_s)
+        except (TypeError, ValueError):
+            timeout_s = 1.0
+        self.tool_timeout_s = timeout_s if timeout_s >= 0 else 1.0
+        self.tool_registry = tool_registry
+        self.tool_allowlist = frozenset(
+            tool_allowlist if tool_allowlist is not None else DEFAULT_ALLOWLIST
+        )
+        self.last_tool_summary: dict[str, Any] | None = None
         if explain_max_tokens is None:
             raw = os.environ.get("LLM_EXPLAIN_MAX_TOKENS", "").strip()
             try:
@@ -126,6 +167,365 @@ class LLMTeacher:
         response = self.gateway.complete(request)
         return Explanation(text=response.text, strategy=strategy)
 
+    def _provider_supports_tools(self) -> bool:
+        provider = self.gateway.provider
+        return bool(getattr(provider, "supports_tools", False)) and callable(
+            getattr(provider, "complete", None)
+        )
+
+    def _tool_ctx(
+        self,
+        kp: dict[str, Any],
+        material: dict[str, Any],
+        state: dict[str, Any],
+    ) -> ToolContext:
+        base = self.tool_context
+
+        def base_get(key: str, default: Any = None) -> Any:
+            if base is None:
+                return default
+            if isinstance(base, Mapping):
+                return base.get(key, default)
+            return getattr(base, key, default)
+
+        base_sink = base_get("trace_sink")
+        if self.gateway.trace_sink is not None:
+            trace_sink: Callable[[dict[str, Any]], None] | None = (
+                self.gateway.emit_trace
+            )
+        else:
+            trace_sink = base_sink
+        kp_id = state.get("kp_id")
+        if kp_id is None and isinstance(kp, dict):
+            kp_id = kp.get("id")
+        fallback_equations = material.get("equations")
+        if not fallback_equations:
+            fallback_equations = base_get("fallback_equations")
+        return ToolContext(
+            trace_id=state.get("trace_id") or base_get("trace_id"),
+            thread_id=state.get("thread_id") or base_get("thread_id"),
+            lesson_session_id=state.get("lesson_session_id")
+            or base_get("lesson_session_id"),
+            kp_id=kp_id if kp_id is not None else base_get("kp_id"),
+            trace_sink=trace_sink,
+            repos=base_get("repos") or state.get("repos") or state.get("tool_repos"),
+            db_path=base_get("db_path")
+            or state.get("db_path")
+            or state.get("tool_db_path"),
+            conn=base_get("conn") or state.get("tool_conn"),
+            fallback_equations=fallback_equations,
+            fallback_kp=base_get("fallback_kp") or (kp if isinstance(kp, dict) else None),
+            max_results=int(base_get("max_results", DEFAULT_MAX_RESULTS) or DEFAULT_MAX_RESULTS),
+        )
+
+    def _emit_tool_summary(
+        self, summary: dict[str, Any], started: float
+    ) -> None:
+        event = dict(summary)
+        event["type"] = "explain_tool_summary"
+        event["latency_ms"] = int((time.perf_counter() - started) * 1000)
+        self.last_tool_summary = dict(event)
+        self.gateway.emit_trace(event)
+
+    def _ground_and_emit(
+        self,
+        *,
+        raw_text: str,
+        chunks: list[str],
+        allowed: list[str],
+        kp: dict[str, Any],
+        material: dict[str, Any],
+        summary: dict[str, Any],
+        on_chunk: Callable[[str], None],
+        fallback_prefix: str | None = None,
+    ) -> str:
+        """对最终文本做 grounding 检查；不通过则替换为确定性 fallback。"""
+        grounding = check_grounding(raw_text, allowed)
+        summary["grounding_checked"] = True
+        summary["grounded"] = bool(grounding["grounded"])
+        summary["formula_used"] = bool(grounding["formula_used"])
+        summary["ungrounded_detected"] = bool(grounding["ungrounded_formulas"])
+        if not str(raw_text or "").strip():
+            fallback_text = deterministic_fallback_explanation(kp, allowed)
+            fallback_check = check_grounding(fallback_text, allowed)
+            summary["grounded"] = bool(fallback_check["grounded"])
+            summary["formula_used"] = bool(fallback_check["formula_used"])
+            summary["fallback"] = fallback_prefix or "empty"
+            summary["fallback_used"] = True
+            on_chunk(fallback_text)
+            return fallback_text
+        if not grounding["grounded"]:
+            fallback_text = deterministic_fallback_explanation(kp, allowed)
+            fallback_check = check_grounding(fallback_text, allowed)
+            summary["grounded"] = bool(fallback_check["grounded"])
+            summary["formula_used"] = bool(fallback_check["formula_used"])
+            summary["fallback"] = fallback_prefix or "ungrounded"
+            summary["fallback_used"] = True
+            on_chunk(fallback_text)
+            return fallback_text
+        if chunks:
+            for chunk in chunks:
+                if chunk:
+                    on_chunk(chunk)
+        else:
+            on_chunk(raw_text)
+        return raw_text
+
+    def _explain_stream_with_tools(
+        self,
+        kp: dict[str, Any],
+        material: dict[str, Any],
+        state: dict[str, Any],
+        strategy: int,
+        on_chunk: Callable[[str], None],
+    ) -> Explanation:
+        started = time.perf_counter()
+        trace_id = state.get("trace_id")
+        segment = material.get("segment")
+        segment_id = (
+            segment.get("segment_id") if isinstance(segment, dict) else None
+        )
+        kp_id = state.get("kp_id")
+        if kp_id is None and isinstance(material.get("kp"), dict):
+            kp_id = material["kp"].get("id")
+        system = compose_explain_prompt(
+            _subject_code(material),
+            strategy,
+            review_timeout=bool(state.get("review_timeout")),
+            explain_tools=True,
+        )
+        prompt_hash = _prompt_hash(system)
+        base_messages = self._messages(
+            system,
+            _context_payload(kp, material, state),
+            "请按当前 strategy 讲解这一段的当前 KP；不要提前给出练习答案。",
+        )
+        task_metadata = {
+            "trace_id": trace_id,
+            "prompt_hash": prompt_hash,
+            "kp_id": kp_id,
+            "strategy": strategy,
+        }
+        tool_ctx = self._tool_ctx(kp, material, state)
+        summary: dict[str, Any] = {
+            "enabled": True,
+            "provider_supports_tools": True,
+            "max_steps": MAX_EXPLAIN_STEPS,
+            "steps": 0,
+            "tool_calls_requested": 0,
+            "tool_names": [],
+            "tool_called": False,
+            "tool_ok": None,
+            "tool_result_count": 0,
+            "denied": 0,
+            "errors": 0,
+            "error_codes": [],
+            "grounded": None,
+            "formula_used": False,
+            "ungrounded_detected": False,
+            "grounding_checked": False,
+            "fallback": None,
+            "fallback_used": False,
+            "trace_id": trace_id,
+            "kp_id": kp_id,
+            "segment_id": segment_id,
+        }
+        emitted = False
+
+        def finish() -> None:
+            nonlocal emitted
+            if emitted:
+                return
+            emitted = True
+            self._emit_tool_summary(summary, started)
+
+        try:
+            # 第 1 步：带 tools 的非流式 planning 调用。
+            tools = openai_tool_definitions(allowlist=self.tool_allowlist)
+            summary["steps"] += 1
+            plan_request = LLMRequest(
+                messages=list(base_messages),
+                metadata={
+                    **task_metadata,
+                    "purpose": "explain_tool_plan",
+                },
+                max_tokens=self.explain_max_tokens,
+                tools=tools,
+                tool_choice="auto",
+            )
+            try:
+                plan_response = self.gateway.complete(plan_request)
+            except Exception:
+                # planning 失败：降级为无工具流式讲解（仍受 max_steps=2 限制）。
+                summary["steps"] += 1
+                summary["fallback"] = "plan_error"
+                summary["fallback_used"] = True
+                stream_request = LLMRequest(
+                    messages=list(base_messages),
+                    metadata={**task_metadata, "purpose": "explain"},
+                    max_tokens=self.explain_max_tokens,
+                )
+                chunks: list[str] = []
+                response = self.gateway.stream(stream_request, chunks.append)
+                raw_text = response.text or "".join(chunks)
+                allowed = collect_allowed_formulas(material, None)
+                text = self._ground_and_emit(
+                    raw_text=raw_text,
+                    chunks=chunks,
+                    allowed=allowed,
+                    kp=kp,
+                    material=material,
+                    summary=summary,
+                    on_chunk=on_chunk,
+                )
+                finish()
+                return Explanation(text=text, strategy=strategy)
+
+            tool_calls = list(getattr(plan_response, "tool_calls", None) or [])
+            if not tool_calls:
+                # 不需要工具：planning 调用本身即最终讲解（steps=1）。
+                raw_text = plan_response.text or ""
+                if not raw_text.strip():
+                    # 模型没给正文：用无工具流式补一次（仍是第 2 步）。
+                    summary["steps"] += 1
+                    stream_request = LLMRequest(
+                        messages=list(base_messages),
+                        metadata={**task_metadata, "purpose": "explain"},
+                        max_tokens=self.explain_max_tokens,
+                    )
+                    chunks = []
+                    response = self.gateway.stream(stream_request, chunks.append)
+                    raw_text = response.text or "".join(chunks)
+                    allowed = collect_allowed_formulas(material, None)
+                    text = self._ground_and_emit(
+                        raw_text=raw_text,
+                        chunks=chunks,
+                        allowed=allowed,
+                        kp=kp,
+                        material=material,
+                        summary=summary,
+                        on_chunk=on_chunk,
+                    )
+                else:
+                    allowed = collect_allowed_formulas(material, None)
+                    text = self._ground_and_emit(
+                        raw_text=raw_text,
+                        chunks=[raw_text],
+                        allowed=allowed,
+                        kp=kp,
+                        material=material,
+                        summary=summary,
+                        on_chunk=on_chunk,
+                    )
+                finish()
+                return Explanation(text=text, strategy=strategy)
+
+            # 最多执行 1 次工具调用（多出的忽略，不进入第 3 步）。
+            selected = tool_calls[0]
+            summary["tool_calls_requested"] = len(tool_calls)
+            if len(tool_calls) > MAX_TOOL_CALLS:
+                summary["extra_tool_calls"] = len(tool_calls) - MAX_TOOL_CALLS
+            summary["tool_names"] = [selected.name]
+            summary["tool_called"] = True
+            try:
+                parsed_args = json.loads(selected.arguments or "{}")
+            except Exception:
+                parsed_args = None
+            result = execute_tool(
+                selected.name,
+                parsed_args,
+                tool_ctx,
+                allowlist=self.tool_allowlist,
+                timeout_s=self.tool_timeout_s,
+                registry=self.tool_registry,
+            )
+            tool_data: Any = None
+            if result.ok:
+                tool_data = result.data
+                summary["tool_ok"] = True
+                summary["tool_result_count"] = 1
+            else:
+                summary["tool_ok"] = False
+                if result.error_code == "tool_denied":
+                    summary["denied"] = 1
+                else:
+                    summary["errors"] = 1
+                error_code = result.error_code or "tool_error"
+                summary["error_codes"].append(error_code)
+                summary["fallback"] = error_code
+                summary["fallback_used"] = True
+
+            call_id = selected.id or "call_1"
+            raw_args = (
+                selected.arguments
+                if isinstance(selected.arguments, str) and selected.arguments.strip()
+                else "{}"
+            )
+            assistant_message = {
+                "role": "assistant",
+                "content": plan_response.text or "",
+                "tool_calls": [
+                    {
+                        "id": call_id,
+                        "type": "function",
+                        "function": {
+                            "name": selected.name,
+                            "arguments": raw_args,
+                        },
+                    }
+                ],
+            }
+            if result.ok:
+                content = json.dumps(result.data, ensure_ascii=False, default=str)
+            else:
+                content = json.dumps(
+                    {
+                        "ok": False,
+                        "error_code": result.error_code,
+                        "error": result.error,
+                    },
+                    ensure_ascii=False,
+                    default=str,
+                )
+            tool_message = {
+                "role": "tool",
+                "tool_call_id": call_id,
+                "content": content[:6000],
+            }
+
+            # 第 2 步：带 tool 结果的最终流式讲解（不再带 tools，防止二次调用）。
+            summary["steps"] += 1
+            final_request = LLMRequest(
+                messages=[*base_messages, assistant_message, tool_message],
+                metadata={
+                    **task_metadata,
+                    "purpose": "explain",
+                    "tool_used": True,
+                },
+                max_tokens=self.explain_max_tokens,
+            )
+            chunks = []
+            response = self.gateway.stream(final_request, chunks.append)
+            raw_text = response.text or "".join(chunks)
+            allowed = collect_allowed_formulas(material, tool_data if result.ok else None)
+            text = self._ground_and_emit(
+                raw_text=raw_text,
+                chunks=chunks,
+                allowed=allowed,
+                kp=kp,
+                material=material,
+                summary=summary,
+                on_chunk=on_chunk,
+            )
+            finish()
+            return Explanation(text=text, strategy=strategy)
+        except Exception:
+            if not emitted:
+                summary["fallback"] = summary.get("fallback") or "llm_error"
+                summary["fallback_used"] = True
+                finish()
+            raise
+
     def explain_stream(
         self,
         kp: dict[str, Any],
@@ -134,6 +534,25 @@ class LLMTeacher:
         strategy: int,
         on_chunk: Callable[[str], None],
     ) -> Explanation:
+        supports_tools = self._provider_supports_tools()
+        if self.explain_tools and supports_tools:
+            return self._explain_stream_with_tools(
+                kp, material, state, strategy, on_chunk
+            )
+        self.last_tool_summary = {
+            "enabled": False,
+            "provider_supports_tools": supports_tools,
+            "reason": (
+                "disabled"
+                if not self.explain_tools
+                else "provider_unsupported"
+            ),
+            "max_steps": MAX_EXPLAIN_STEPS,
+            "steps": 1,
+            "tool_called": False,
+            "grounded": None,
+            "fallback_used": False,
+        }
         system = compose_explain_prompt(
             _subject_code(material),
             strategy,

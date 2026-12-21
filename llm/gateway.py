@@ -87,6 +87,15 @@ class LLMGateway:
         if self.trace_sink is not None:
             self.trace_sink(event)
 
+    def emit_trace(self, event: dict[str, Any]) -> None:
+        """给 Teacher/agent 写工具相关 trace 事件（sink 异常不影响调用）。"""
+        if self.trace_sink is None:
+            return
+        try:
+            self.trace_sink(event)
+        except Exception:
+            pass
+
     def _record_cost(self, usage: LLMUsage | None) -> None:
         if usage is None:
             return
@@ -175,26 +184,30 @@ class LLMGateway:
                         time.sleep(self.retry_delay_s)
                         continue
                     break
-                self._trace(
-                    {
-                        "type": "llm_call",
-                        "mode": "complete",
-                        "provider": _provider_name(provider),
-                        "model": response.model,
-                        "trace_id": request.metadata.get("trace_id"),
-                        "purpose": request.metadata.get("purpose"),
-                        "prompt_hash": request.metadata.get("prompt_hash"),
-                        "latency_ms": int((time.perf_counter() - started) * 1000),
-                        "prompt_tokens": response.usage.prompt_tokens,
-                        "completion_tokens": response.usage.completion_tokens,
-                        "total_tokens": response.usage.total_tokens,
-                        "cache_hit_tokens": response.usage.cache_hit_tokens,
-                        "cache_miss_tokens": response.usage.cache_miss_tokens,
-                        "cost_rmb": response.usage.cost_rmb,
-                        "finish_reason": response.finish_reason,
-                        "fallback": is_fallback,
-                    }
-                )
+                complete_event = {
+                    "type": "llm_call",
+                    "mode": "complete",
+                    "provider": _provider_name(provider),
+                    "model": response.model,
+                    "trace_id": request.metadata.get("trace_id"),
+                    "purpose": request.metadata.get("purpose"),
+                    "prompt_hash": request.metadata.get("prompt_hash"),
+                    "latency_ms": int((time.perf_counter() - started) * 1000),
+                    "prompt_tokens": response.usage.prompt_tokens,
+                    "completion_tokens": response.usage.completion_tokens,
+                    "total_tokens": response.usage.total_tokens,
+                    "cache_hit_tokens": response.usage.cache_hit_tokens,
+                    "cache_miss_tokens": response.usage.cache_miss_tokens,
+                    "cost_rmb": response.usage.cost_rmb,
+                    "finish_reason": response.finish_reason,
+                    "fallback": is_fallback,
+                }
+                tool_calls = getattr(response, "tool_calls", None) or []
+                if tool_calls:
+                    complete_event["tool_calls"] = [
+                        getattr(call, "name", str(call)) for call in tool_calls
+                    ]
+                self._trace(complete_event)
                 self._record_cost(response.usage)
                 self._last_provider_name = _provider_name(provider)
                 return response

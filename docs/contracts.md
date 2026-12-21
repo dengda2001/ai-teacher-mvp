@@ -306,9 +306,33 @@ SELECT * FROM answer WHERE student_id = ? ORDER BY created_at DESC LIMIT 20;
 
 ## 11. explain_agent / tool 切片
 
-- **M1a 有界切片**：`lookup_formula` + `max_steps=2`；模型决定是否查公式；输出 schema + grounding + fallback；4–6h；5 条工具选择 eval。
-- **M2 完整 explain_agent**：`prepare → explain_segment → ask_check → grade → decide`；工具 `get_kp_context` / `lookup_formula` / `get_example` / `get_visual` / `get_student_state` / `get_prerequisite` / `get_student_memory`；`max_steps=3–5`；A/B eval 证明价值。
-- 只读工具；失败 fallback 到确定性讲解；DeepAgents 不进教学 loop。
+### 11.1 M1a 已实现（bounded tool slice）
+
+- 代码：`tools/readonly.py`（`tool` + 执行管道）、`tools/__init__.py`、`llm/explain_agent.py`（grounding/fallback 纯函数）、`llm/teacher.py`（有界循环）、`llm/openai_compat.py`（OpenAI tool_calls 解析）、`prompts/explain/tools.md`（工具策略 prompt）。
+- **工具 `lookup_formula(topic: str)`**（只读）：
+  - 数据源只读 `equation` + `knowledge_point`（讲义公式 / formula-sheet KP）；绝不查询 `item_version` / `answer` / `answer_spec` / 学生数据；SQLite 文件以 `mode=ro` 打开。
+  - 匹配：大小写不敏感的主题/标题/符号/关键词（含少量同义词扩展，如 power/resistance/kWh/efficiency/water）；公式表 KP（`is_teachable=0`）同分优先；结果上限默认 5（最大 20）。
+  - 返回：`{topic, count, truncated, source, grounded, results[]}`；每条 result 含 `equation_id/code/topic/text/plain/latex/format/formulas/symbols/kp{id,title,anchor}/source_refs[]`。
+  - 可由 `repos` / `db_path` / `conn` 驱动；无 DB 时可回退当前材料 `fallback_equations`（source=`material:equations`）。
+- **执行管道 `execute_tool(name, args, ctx, *, allowlist, timeout_s=1.0, registry=None, ...)`**：
+  - 顺序：Trace（`tool_call`，只记工具名/args hash/键名/kp_id）→ Allowlist（未知/未授权 → `error_code=tool_denied` + `tool_denied` trace）→ Schema 校验（缺字段/类型错/额外字段/空串/非法 JSON → `error_code=invalid_args` + `tool_error stage=schema`）→ Timeout（线程 future 超时 → `error_code=timeout` + `tool_error stage=timeout`）→ Tool call（异常捕获 → `error_code=tool_error`）。
+  - 返回冻结 dataclass `ToolResult(ok, name, data, error_code, error, elapsed_ms)`；任何异常不逃逸；trace 不写 prompt/参数原文/PII/答案。
+  - 默认 allowlist 只含 `lookup_formula`；OpenAI `tools` 定义由 `openai_tool_definitions()` 从同一 schema 生成（`additionalProperties=false`）。
+- **有界 explain tool loop（`LLMTeacher.explain_stream`）**：
+  - 启用条件：`LLM_EXPLAIN_TOOLS`（默认开；`0/false/no/off/disabled` 关闭）且 provider 声明 `supports_tools=True`（`OpenAICompatibleProvider` 支持；未声明的 fake/旧 provider 自动走原流式路径，不改变旧行为）。构造参数 `LLMTeacher(explain_tools=..., tool_context=..., tool_timeout_s=..., tool_registry=...)` / `build_llm_components(explain_tools=..., tool_context=...)` 可覆盖。
+  - 最多 2 个模型步（`max_steps=2`）/ 最多 1 次工具调用：
+    1. 带 `tools` + `tool_choice="auto"` 的非流式 planning 调用（purpose=`explain_tool_plan`）。无 tool_calls 时该响应正文即最终讲解（steps=1，不额外调用）；有 tool_calls 时只执行第一个。
+    2. 执行 `execute_tool`，把 assistant `tool_calls` 消息 + `role:"tool"` 结果消息追加到消息列表，再不带 `tools` 做最终流式调用（purpose=`explain`）；chunks 经 `on_chunk` 转发。
+  - 工具失败（拒绝/参数/schema/超时/异常）时把错误作为 tool 结果交给最终讲解继续，或 planning 失败时降级为无工具流式讲解；最终 LLM 失败仍由 `explain_kp` 的确定性模板兜底。
+  - **Grounding**（`llm/explain_agent.py`）：允许公式 = 当前材料 `equations` / 含 `=` 的 `blocks` + 工具成功返回的 `formulas`；对文本做归一化（空白/×/上下标/下标记号/大小写）后匹配允许公式及链式等式组合（如 `P = I²R` ← `P = VI = I²R`）；残留无法匹配的 `=` 公式判为 ungrounded。ungrounded/空输出时用基于允许公式的确定性 fallback 文本替换，并标记 `fallback=ungrounded`。
+  - **Trace/元数据**（经 gateway trace_sink，无 prompt 原文/PII/答案）：`tool_call`、`tool_result`、`tool_denied`、`tool_error`、`explain_tool_summary`（`enabled/max_steps/steps/tool_calls_requested/tool_names/tool_ok/tool_result_count/denied/errors/error_codes/grounded/formula_used/ungrounded_detected/fallback/fallback_used/grounding_checked/kp_id/segment_id/latency_ms`）；`LLMTeacher.last_tool_summary` 保留同形 dict。gateway `llm_call`（complete）在响应含 tool_calls 时附加 `tool_calls:[name...]`。
+  - 数据库来源解析：`ToolContext` / `state.db_path` / `state.tool_repos` / 环境变量 `LLM_TOOL_DB_PATH`、`AIT_DB_PATH` / 默认 `data/ch23.sqlite`；缺少时退回材料 equations。
+- **工具选择 eval**：`evals/cases/tool_slice.yaml` 6 条离线（需要公式/不需要公式/未知工具拒绝/参数 schema 错误/超时/编造公式 grounding fallback）+ 1 条可选 live；`app/eval.py` 新增 scenarios `explain_tool_slice`、`live_explain_tool_slice` 与 summary `tool_slice` 指标（`tool_selection_accuracy`、`groundedness_rate`、`model_groundedness_rate`、`fallback_rate`、`steps_avg`、`steps_max`）。
+
+### 11.2 M2 完整 explain_agent（未实现）
+
+- `prepare → explain_segment → ask_check → grade → decide`；工具 `get_kp_context` / `lookup_formula` / `get_example` / `get_visual` / `get_student_state` / `get_prerequisite` / `get_student_memory`；`max_steps=3–5`；输出 schema `{strategy, explanation, source_refs, visual_ids, check_question?}`；`source_refs` 必须属于当前 KP；A/B eval 证明价值。
+- 只读工具；失败 fallback 到确定性讲解；DeepAgents 不进教学 loop。当前 tool 切片只作用在 `explain_stream`，followup/hint/feedback 与主图节点不变。
 
 ## 12. 学生记忆（student_memory）
 

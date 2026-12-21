@@ -6,15 +6,26 @@ from typing import Any, Iterator, Protocol
 
 
 @dataclass(frozen=True)
+class ToolCall:
+    """模型发起的一次 tool call（OpenAI chat/completions 格式）。"""
+
+    id: str                             # tool_call_id；回填 role=tool 消息时使用
+    name: str                           # 工具名（如 lookup_formula）
+    arguments: str = "{}"               # JSON 字符串；由调用方解析/校验
+
+
+@dataclass(frozen=True)
 class LLMRequest:
     """一次模型调用。"""
 
-    messages: list[dict[str, str]]       # [{"role":"system"/"user"/"assistant","content":...}]
+    messages: list[dict[str, Any]]       # [{"role":"system"/"user"/"assistant","content":...}]
     model: str | None = None             # None=provider 默认模型
     temperature: float = 0.3
     max_tokens: int | None = None
     response_format: str | None = None   # None 或 "json"
     metadata: dict[str, Any] = field(default_factory=dict)  # trace/purpose 等
+    tools: list[dict[str, Any]] | None = None   # OpenAI tools 定义；None=不带工具
+    tool_choice: str | dict[str, Any] | None = None  # "auto" / "none" / ...
 
 
 @dataclass(frozen=True)
@@ -38,6 +49,7 @@ class LLMResponse:
     usage: LLMUsage = field(default_factory=LLMUsage)
     finish_reason: str | None = None
     raw: dict[str, Any] | None = None
+    tool_calls: list[ToolCall] = field(default_factory=list)  # 空列表=没有工具调用
 
 
 class LLMError(Exception):

@@ -59,12 +59,14 @@ from llm import (
     LLMRequest,
     LLMResponse,
     LLMTeacher,
+    ToolCall,
     build_llm_components,
 )
 from llm.types import LLMUsage
 from runtime.teaching.contracts import Explanation, GradeResult, RunContext
 from runtime.teaching.graph import GraphDeps, build_graph
 from runtime.teaching.hints import generate_hint, hint_leaks_answer
+from tools import ToolContext
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CASES_GLOB = "evals/cases/*.yaml"
@@ -706,6 +708,85 @@ def summarize_results(results: list[dict[str, Any]]) -> dict[str, Any]:
         else:
             bucket["failed"] += 1
 
+    tool_cases = [result for result in results if result.get("tool_slice_case")]
+    selection_cases = [
+        result
+        for result in tool_cases
+        if isinstance(result.get("tool_selection_correct"), bool)
+    ]
+    grounded_cases = [
+        result
+        for result in tool_cases
+        if isinstance(result.get("grounded"), bool)
+    ]
+    tool_steps = [
+        int(result["steps"])
+        for result in tool_cases
+        if isinstance(result.get("steps"), int)
+        and not isinstance(result.get("steps"), bool)
+    ]
+    tool_slice = {
+        "cases": len(tool_cases),
+        "tool_selection_accuracy": (
+            round(
+                sum(1 for r in selection_cases if r["tool_selection_correct"])
+                / len(selection_cases),
+                6,
+            )
+            if selection_cases
+            else 0.0
+        ),
+        "selection_cases": len(selection_cases),
+        "groundedness_rate": (
+            round(
+                sum(1 for r in grounded_cases if r["grounded"])
+                / len(grounded_cases),
+                6,
+            )
+            if grounded_cases
+            else 0.0
+        ),
+        "model_groundedness_rate": (
+            round(
+                sum(
+                    1
+                    for r in grounded_cases
+                    if r["grounded"] and not bool(r.get("ungrounded_detected"))
+                )
+                / len(grounded_cases),
+                6,
+            )
+            if grounded_cases
+            else 0.0
+        ),
+        "grounded_cases": len(grounded_cases),
+        "fallback_rate": (
+            round(
+                sum(1 for r in tool_cases if r.get("fallback_used")) / len(tool_cases),
+                6,
+            )
+            if tool_cases
+            else 0.0
+        ),
+        "steps_avg": (
+            round(sum(tool_steps) / len(tool_steps), 3) if tool_steps else 0.0
+        ),
+        "steps_max": max(tool_steps) if tool_steps else 0,
+        "max_steps": 2,
+        "tool_calls_total": sum(
+            int(r.get("tool_calls_requested") or 0) for r in tool_cases
+        ),
+        "tool_denied_total": sum(
+            int(r.get("tool_denied_count") or 0) for r in tool_cases
+        ),
+        "tool_error_total": sum(
+            int(r.get("tool_error_count") or 0) for r in tool_cases
+        ),
+        "ungrounded_detected_count": sum(
+            1 for r in tool_cases if r.get("ungrounded_detected")
+        ),
+    }
+
     return {
         "total": total,
         "passed": passed,
@@ -718,6 +799,7 @@ def summarize_results(results: list[dict[str, Any]]) -> dict[str, Any]:
         "failure_classes": failure_classes,
         "failure_class_coverage": coverage,
         "by_category": by_category,
+        "tool_slice": tool_slice,
     }
 
 
@@ -999,6 +1081,7 @@ class ScriptedProvider:
         completion_tokens: int = 3,
         complete_fn: Callable[[LLMRequest], LLMResponse] | None = None,
         stream_fn: Callable[[LLMRequest], Iterable[str]] | None = None,
+        supports_tools: bool = False,
     ) -> None:
         self.text = text
         self.chunks = list(chunks) if chunks is not None else [text]
@@ -1010,6 +1093,7 @@ class ScriptedProvider:
         self.completion_tokens = completion_tokens
         self.complete_fn = complete_fn
         self.stream_fn = stream_fn
+        self.supports_tools = bool(supports_tools)
         self.complete_calls: list[LLMRequest] = []
         self.stream_calls: list[LLMRequest] = []
         self.last_stream_usage: LLMUsage | None = None
@@ -2731,6 +2815,260 @@ def inspect_signature(fn: Any) -> set[str]:
         return set()
 
 
+# ---------------------------------------------------------------------------
+# M1a 有界 tool 切片 scenarios（确定性 fake provider，不访问网络）
+# ---------------------------------------------------------------------------
+
+
+def _tool_material_for_kp(
+    store,
+    kp_id: int,
+    *,
+    drop_equations: bool = True,
+    drop_formula_blocks: bool = True,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    kp = store.repos.content.kp(kp_id)
+    if kp is None:
+        raise EvalScenarioError(f"seed knowledge_point {kp_id} 不存在")
+    blocks = store.repos.content.blocks(kp_id)
+    equations = store.repos.content.equations(kp_id)
+    visuals = store.repos.content.visuals(kp_id)
+    if drop_formula_blocks:
+        blocks = [
+            block
+            for block in blocks
+            if int(block.get("kind", 2) or 0) != 6
+            and "=" not in str(block.get("text") or "")
+        ]
+    if drop_equations:
+        equations = []
+    segment = {
+        "segment_id": f"{kp_id}:s1",
+        "title": str(kp.get("title") or ""),
+        "goal": "eval tool slice",
+        "block_ids": [
+            int(block["id"]) for block in blocks if block.get("id") is not None
+        ],
+    }
+    material = {
+        "subject": store.repos.content.subject(CHAPTER_ID) or {},
+        "kp": kp,
+        "segment": segment,
+        "blocks": blocks,
+        "equations": equations,
+        "visuals": visuals,
+        "weak_kps": [],
+    }
+    return kp, material
+
+
+@scenario("explain_tool_slice")
+def scenario_explain_tool_slice(case: EvalCase, ctx: EvalContext) -> dict[str, Any]:
+    """M1a explain 有界 tool 切片：真实 LLMTeacher + Gateway + tools 执行器。"""
+    params = case.params or {}
+    behavior = str(params.get("behavior") or "formula_needed")
+    default_kp = 7 if behavior == "no_tool" else 8
+    kp_id = int(params.get("kp_id", default_kp))
+    topic = str(params.get("topic") or "energy kWh")
+    formula_line = "W (kWh) = P (kW) × t (h)"
+    formula_text = (
+        f"根据公式 {formula_line}，电能（electrical energy）等于功率乘时间。"
+    )
+    concept_text = "RCD 检测火线与零线的电流差，动作很快，用来保护人身安全。"
+
+    with ctx.store() as store:
+        kp, material = _tool_material_for_kp(store, kp_id)
+        # 初始 planning 响应
+        plan_usage = _make_usage(prompt_tokens=8, completion_tokens=4, cost=0.0001)
+
+        def complete_fn(request: LLMRequest) -> LLMResponse:
+            if behavior == "no_tool":
+                return LLMResponse(
+                    text=concept_text,
+                    model="eval-fake-model",
+                    usage=plan_usage,
+                    finish_reason="stop",
+                )
+            if behavior == "unknown_tool":
+                tool_calls = [
+                    ToolCall(id="call_denied", name="delete_answers", arguments="{}")
+                ]
+            elif behavior == "invalid_args":
+                tool_calls = [
+                    ToolCall(
+                        id="call_bad_args",
+                        name="lookup_formula",
+                        arguments=json.dumps({"topic": 123, "extra": True}),
+                    )
+                ]
+            else:
+                tool_calls = [
+                    ToolCall(
+                        id="call_formula",
+                        name="lookup_formula",
+                        arguments=json.dumps({"topic": topic}, ensure_ascii=False),
+                    )
+                ]
+            return LLMResponse(
+                text="",
+                model="eval-fake-model",
+                usage=plan_usage,
+                finish_reason="tool_calls",
+                tool_calls=tool_calls,
+            )
+
+        def stream_fn(request: LLMRequest) -> Iterable[str]:
+            if behavior == "formula_needed":
+                return [
+                    "根据公式 ",
+                    formula_line,
+                    "，电能（electrical energy）等于功率乘时间。",
+                ]
+            if behavior == "ungrounded":
+                return ["由公式 ", "E = mc^3", " 可以解释本段。"]
+            return ["这一段的公式暂时无法核对，", "我们先按材料理解概念。"]
+
+        provider = ScriptedProvider(
+            complete_fn=complete_fn,
+            stream_fn=stream_fn,
+            supports_tools=True,
+            cost=0.0001,
+            prompt_tokens=8,
+            completion_tokens=4,
+        )
+        gateway = LLMGateway(
+            provider,
+            max_retries=1,
+            retry_delay_s=0,
+            trace_sink=ctx.trace_sink,
+        )
+        teacher_kwargs: dict[str, Any] = {"explain_tools": True}
+        if behavior == "timeout":
+            def slow_lookup(args: dict[str, Any], _ctx: ToolContext) -> dict[str, Any]:
+                import time as _time
+
+                _time.sleep(0.05)
+                return {"count": 1, "results": [], "grounded": True}
+
+            teacher_kwargs["tool_timeout_s"] = 0.002
+            teacher_kwargs["tool_registry"] = {"lookup_formula": slow_lookup}
+        teacher = LLMTeacher(gateway, **teacher_kwargs)
+        chunks: list[str] = []
+        explanation = teacher.explain_stream(
+            kp,
+            material,
+            {
+                "trace_id": f"eval-tool-{case.id}",
+                "kp_id": kp_id,
+                "db_path": str(ctx.db_path),
+            },
+            0,
+            chunks.append,
+        )
+        events = list(ctx.trace_events)
+        summary = teacher.last_tool_summary or {}
+        tool_call_events = [e for e in events if e.get("type") == "tool_call"]
+        tool_result_events = [e for e in events if e.get("type") == "tool_result"]
+        tool_denied_events = [e for e in events if e.get("type") == "tool_denied"]
+        tool_error_events = [e for e in events if e.get("type") == "tool_error"]
+        summary_events = [
+            e for e in events if e.get("type") == "explain_tool_summary"
+        ]
+        llm_calls = [e for e in events if e.get("type") == "llm_call"]
+        selected_tools = list(summary.get("tool_names") or [])
+        error_codes = list(summary.get("error_codes") or [])
+        steps = int(summary.get("steps") or 0)
+        tool_called = bool(summary.get("tool_called"))
+        grounded = summary.get("grounded")
+        ungrounded_detected = bool(summary.get("ungrounded_detected"))
+        fallback_used = bool(summary.get("fallback_used"))
+        fallback = summary.get("fallback")
+
+        if behavior == "formula_needed":
+            selection_correct = (
+                selected_tools == ["lookup_formula"]
+                and summary.get("tool_ok") is True
+                and len(tool_result_events) == 1
+                and len(tool_call_events) == 1
+            )
+        elif behavior == "no_tool":
+            selection_correct = (
+                not tool_called
+                and int(summary.get("tool_calls_requested") or 0) == 0
+                and len(tool_call_events) == 0
+            )
+        elif behavior == "unknown_tool":
+            selection_correct = (
+                selected_tools == ["delete_answers"]
+                and len(tool_denied_events) == 1
+                and len(tool_result_events) == 0
+                and summary.get("tool_ok") is False
+            )
+        elif behavior == "invalid_args":
+            selection_correct = (
+                selected_tools == ["lookup_formula"]
+                and "invalid_args" in error_codes
+                and len(tool_error_events) == 1
+                and len(tool_result_events) == 0
+                and len(tool_denied_events) == 0
+            )
+        elif behavior == "timeout":
+            selection_correct = (
+                selected_tools == ["lookup_formula"]
+                and "timeout" in error_codes
+                and len(tool_error_events) == 1
+                and len(tool_result_events) == 0
+            )
+        elif behavior == "ungrounded":
+            selection_correct = (
+                selected_tools == ["lookup_formula"]
+                and len(tool_result_events) == 1
+                and ungrounded_detected
+                and bool(grounded)
+                and fallback_used
+            )
+        else:
+            raise EvalScenarioError(f"未知 tool slice behavior: {behavior}")
+
+        final_text = str(explanation.text or "")
+        return {
+            "behavior": behavior,
+            "kp_id": kp_id,
+            "explanation_text": final_text,
+            "explanation_text_len": len(final_text),
+            "explanation_nonempty": bool(final_text.strip()),
+            "stream_chunks": chunks,
+            "stream_chunk_count": len(chunks),
+            "streamed_text": "".join(chunks),
+            "stream_matches_explanation": "".join(chunks) == final_text,
+            "tool_called": tool_called,
+            "selected_tools": selected_tools,
+            "tool_call_count": len(tool_call_events),
+            "tool_result_count": len(tool_result_events),
+            "tool_denied_count": len(tool_denied_events),
+            "tool_error_count": len(tool_error_events),
+            "tool_calls_requested": int(summary.get("tool_calls_requested") or 0),
+            "tool_ok": summary.get("tool_ok"),
+            "tool_error_codes": error_codes,
+            "steps": steps,
+            "max_steps": int(summary.get("max_steps") or 2),
+            "steps_within_max": steps <= 2,
+            "llm_calls": len(llm_calls),
+            "tool_selection_correct": selection_correct,
+            "grounded": grounded,
+            "model_grounded": bool(grounded) and not ungrounded_detected,
+            "ungrounded_detected": ungrounded_detected,
+            "formula_used": bool(summary.get("formula_used")),
+            "fallback": fallback,
+            "fallback_used": fallback_used,
+            "summary_event_count": len(summary_events),
+            "foreign_formula_removed": "mc^3" not in final_text,
+            "tool_slice_case": True,
+            "secret_leaked": _env_secret_leaked(final_text)
+            or _env_secret_leaked(ctx.trace_events),
+        }
+
+
 @scenario("grader_numeric_multifield")
 def scenario_grader_numeric_multifield(case: EvalCase, ctx: EvalContext) -> dict[str, Any]:
     provider = ScriptedProvider(text="should-not-be-called")
@@ -2978,6 +3316,75 @@ def scenario_live_short_text_judge(case: EvalCase, ctx: EvalContext) -> dict[str
         }
 
 
+@scenario("live_explain_tool_slice", live=True)
+def scenario_live_explain_tool_slice(case: EvalCase, ctx: EvalContext) -> dict[str, Any]:
+    """可选 live：真实 LLMTeacher explain（tool 默认开启）走一次有界 tool 切片。"""
+    components = _live_components(ctx)
+    with ctx.store() as store:
+        kp, material = _tool_material_for_kp(
+            store,
+            8,
+            drop_equations=True,
+            drop_formula_blocks=True,
+        )
+        chunks: list[str] = []
+        explanation = components.teacher.explain_stream(
+            kp,
+            material,
+            {
+                "trace_id": "eval-live-tool",
+                "kp_id": 8,
+                "db_path": str(ctx.db_path),
+            },
+            0,
+            chunks.append,
+        )
+        summary = getattr(components.teacher, "last_tool_summary", None) or {}
+        events = list(ctx.trace_events)
+        llm_calls = [e for e in events if e.get("type") == "llm_call"]
+        summary_events = [
+            e for e in events if e.get("type") == "explain_tool_summary"
+        ]
+        tool_call_events = [e for e in events if e.get("type") == "tool_call"]
+        tool_result_events = [e for e in events if e.get("type") == "tool_result"]
+        tool_error_events = [
+            e for e in events if e.get("type") in ("tool_error", "tool_denied")
+        ]
+        text = str(explanation.text or "")
+        steps = int(summary.get("steps") or 0)
+        return {
+            "explanation_nonempty": bool(text.strip()),
+            "explanation_len": len(text),
+            "stream_chunk_count": len(chunks),
+            "streamed_len": len("".join(chunks)),
+            "tool_enabled": bool(summary.get("enabled")),
+            "tool_called": bool(summary.get("tool_called")),
+            "selected_tools": list(summary.get("tool_names") or []),
+            "tool_ok": summary.get("tool_ok"),
+            "tool_call_count": len(tool_call_events),
+            "tool_result_count": len(tool_result_events),
+            "tool_error_count": len(tool_error_events),
+            "tool_calls_requested": int(summary.get("tool_calls_requested") or 0),
+            "tool_error_codes": list(summary.get("error_codes") or []),
+            "model_grounded": bool(summary.get("grounded"))
+            and not bool(summary.get("ungrounded_detected")),
+            "grounded": summary.get("grounded"),
+            "formula_used": bool(summary.get("formula_used")),
+            "ungrounded_detected": bool(summary.get("ungrounded_detected")),
+            "fallback": summary.get("fallback"),
+            "fallback_used": bool(summary.get("fallback_used")),
+            "steps": steps,
+            "max_steps": int(summary.get("max_steps") or 2),
+            "steps_within_max": steps <= 2,
+            "llm_calls": len(llm_calls),
+            "tool_summary_event_count": len(summary_events),
+            "tool_slice_case": True,
+            "tool_selection_correct": None,
+            "secret_leaked": _env_secret_leaked(text)
+            or _env_secret_leaked(ctx.trace_events),
+        }
+
+
 # ---------------------------------------------------------------------------
 # Case runner / CLI
 # ---------------------------------------------------------------------------
@@ -3055,6 +3462,22 @@ def _run_case(
             "weight": case.weight,
             "exercises_failure_class": case.failure_class,
         }
+        for key in (
+            "tool_slice_case",
+            "tool_selection_correct",
+            "grounded",
+            "ungrounded_detected",
+            "fallback_used",
+            "steps",
+            "max_steps",
+            "tool_calls_requested",
+            "tool_denied_count",
+            "tool_error_count",
+            "selected_tools",
+            "tool_called",
+        ):
+            if key in observation:
+                result[key] = observation[key]
         if not verbose:
             observation = {}
         return result, observation
@@ -3166,6 +3589,24 @@ def _format_summary(payload: dict[str, Any]) -> str:
     else:
         coverage_text = "none"
     lines.append(f"Reliability failure-class coverage: {coverage_text}")
+    tool = summary.get("tool_slice") or {}
+    if tool.get("cases"):
+        selection_text = (
+            f"{tool['tool_selection_accuracy'] * 100:.2f}%"
+            if tool.get("selection_cases")
+            else "n/a"
+        )
+        lines.append(
+            "Tool slice: "
+            f"cases={tool['cases']} "
+            f"selection_accuracy={selection_text} "
+            f"groundedness={tool['groundedness_rate'] * 100:.2f}% "
+            f"model_groundedness={tool['model_groundedness_rate'] * 100:.2f}% "
+            f"fallback_rate={tool['fallback_rate'] * 100:.2f}% "
+            f"steps_avg={tool['steps_avg']:.2f} steps_max={tool['steps_max']}/{tool['max_steps']} "
+            f"tool_calls={tool['tool_calls_total']} denied={tool['tool_denied_total']} "
+            f"errors={tool['tool_error_total']}"
+        )
     lines.append(f"Duration: {payload['duration_ms']:.1f}ms")
     return "\n".join(lines)
 

@@ -11,6 +11,7 @@ from .types import (
     LLMRequest,
     LLMResponse,
     LLMUsage,
+    ToolCall,
 )
 
 __all__ = [
@@ -25,5 +26,6 @@ __all__ = [
     "LLMTeacher",
     "LLMUsage",
     "OpenAICompatibleProvider",
+    "ToolCall",
     "build_llm_components",
 ]
