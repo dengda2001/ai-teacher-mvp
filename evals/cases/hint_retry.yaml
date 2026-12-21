@@ -1,0 +1,245 @@
+# 判分失败（needs_judge/error）、retry、hint 分级/泄漏守卫。
+
+- id: needs_judge_not_evidence_retry_allowed
+  name: needs_judge 不计 evidence 且允许 retry 一次
+  category: feedback_retry
+  tags: [offline, graph, grade, retry]
+  description: >-
+    grader 连续两次 needs_judge（grade 内重试一次）后记 needs_judge、evidence=0；
+    反馈闸门提供 retry；retry 复用同一题且 attempt=2，二次作答不计 evidence。
+  mode: offline
+  scenario: needs_judge_retry
+  expect:
+    - check: equals
+      path: grader_calls_after_first_submit
+      value: 2
+      label: grade 内重试一次
+    - check: equals
+      path: first_verdict
+      value: 2
+    - check: equals
+      path: first_options
+      value: [continue, question, retry]
+    - check: equals
+      path: first_progress.evidence_n
+      value: 0
+    - check: equals
+      path: first_progress.status
+      value: 1
+    - check: equals
+      path: answers_after_first_count
+      value: 1
+    - check: equals
+      path: answers_after_first_verdicts
+      value: [2]
+    - check: equals
+      path: retry_payload_type
+      value: practice_question
+    - check: is_true
+      path: retry_same_qid
+    - check: equals
+      path: retry_attempt
+      value: 2
+    - check: equals
+      path: grader_calls_after_second_submit
+      value: 3
+    - check: equals
+      path: second_verdict
+      value: 1
+    - check: equals
+      path: second_evidence_n
+      value: 0
+      label: attempt 2 不计 evidence
+    - check: equals
+      path: second_level
+      value: 0.0
+    - check: equals
+      path: second_options
+      value: [continue, question]
+    - check: not_contains
+      path: second_options
+      value: retry
+    - check: equals
+      path: second_progress.evidence_n
+      value: 0
+    - check: equals
+      path: answers_count
+      value: 2
+    - check: equals
+      path: answer_verdicts
+      value: [2, 1]
+    - check: equals
+      path: answer_attempts
+      value: [1, 2]
+    - check: equals
+      path: next_payload_type
+      value: practice_question
+    - check: is_true
+      path: next_qid_differs
+
+- id: grader_error_not_evidence_no_abandon
+  name: grader 异常两次后 needs_judge、不计 evidence、不 abandon
+  category: feedback_retry
+  tags: [offline, graph, grade, error]
+  description: >-
+    grader 每次抛错都会在 grade 内重试一次，仍失败按 needs_judge 记录；
+    两题都 needs_judge 后 summary 保持 KP current（不 abandon），无 answer 计分。
+  mode: offline
+  scenario: grader_error_flow
+  expect:
+    - check: equals
+      path: distinct_qids
+      value: 2
+    - check: equals
+      path: grader_calls
+      value: 4
+      label: 每题 2 次尝试（共 2 题）
+    - check: equals
+      path: evidence_after_each_submit
+      value: [0, 0]
+    - check: equals
+      path: first_options
+      value: [continue, question, retry]
+    - check: equals
+      path: answers_count
+      value: 2
+    - check: equals
+      path: answer_verdicts
+      value: [2, 2]
+    - check: equals
+      path: answer_attempts
+      value: [1, 1]
+    - check: is_true
+      path: final_payload_is_none
+    - check: equals
+      path: session_status
+      value: 3
+    - check: equals
+      path: session_ended_reason
+      value: 0
+    - check: equals
+      path: kp1_status
+      value: 1
+      label: 保持 current，不 abandon
+    - check: is_false
+      path: kp1_abandoned
+    - check: is_true
+      path: lesson_summary_written
+    - check: contains
+      path: event_names
+      value: 5
+    - check: not_contains
+      path: event_names
+      value: 6
+
+- id: hint_progression_no_leak_and_retry_resets
+  name: hint 分级不泄漏，retry 重置 hint
+  category: hint
+  tags: [offline, graph, hint]
+  description: >-
+    practice 连续 hint_level 1→2，文本非空且互异、不泄漏答案数值/容差，
+    payload fields 不含 value/tolerance；记 hint_used 事件但不写 answer；
+    答错后 retry 复用同题、attempt=2、hint_level 重置 0，再要提示从 level 1 开始。
+  mode: offline
+  scenario: hint_progression
+  expect:
+    - check: equals
+      path: initial_hint_level
+      value: 0
+    - check: is_true
+      path: initial_hint_is_none
+    - check: is_true
+      path: fields_clean
+    - check: equals
+      path: hint_levels
+      value: [1, 2]
+    - check: is_true
+      path: hint_texts_distinct
+    - check: is_true
+      path: hint_texts_nonempty
+    - check: equals
+      path: leaks
+      value: [false, false]
+    - check: equals
+      path: answers_after_hints
+      value: 0
+    - check: equals
+      path: evidence_after_hints
+      value: 0
+    - check: equals
+      path: hint_events_after_two
+      value: 2
+    - check: equals
+      path: teacher_hint_calls_after_two
+      value: [1, 2]
+    - check: contains
+      path: grade_options
+      value: retry
+    - check: equals
+      path: hint_level_after_submit
+      value: 2
+    - check: equals
+      path: retry_payload_type
+      value: practice_question
+    - check: is_true
+      path: retry_same_qid
+    - check: equals
+      path: retry_attempt
+      value: 2
+    - check: equals
+      path: retry_hint_level
+      value: 0
+    - check: equals
+      path: retry_payload_hint_level
+      value: 0
+    - check: is_none
+      path: retry_payload_hint
+    - check: equals
+      path: post_retry_hint_level
+      value: 1
+    - check: is_false
+      path: post_retry_leak
+    - check: equals
+      path: post_retry_teacher_hint_level
+      value: 1
+    - check: equals
+      path: teacher_hint_calls
+      value: [1, 2, 1]
+    - check: equals
+      path: answers_count_final
+      value: 1
+
+- id: hint_leak_guard_falls_back
+  name: Teacher hint 泄漏答案时走确定性 fallback
+  category: hint
+  tags: [offline, graph, hint, leak_guard]
+  description: >-
+    Teacher.hint 返回包含 answer_spec 数值的泄漏文本时，generate_hint 必须
+    丢弃并使用确定性 fallback：非空、level=1、不泄漏答案、fields 仍只含公开字段。
+  mode: offline
+  scenario: hint_leak_guard
+  expect:
+    - check: equals
+      path: hint_level
+      value: 1
+    - check: is_true
+      path: hint_nonempty
+    - check: is_true
+      path: fallback_used
+      label: 不使用泄漏文本
+    - check: is_false
+      path: leak_detected
+    - check: is_true
+      path: fields_clean
+    - check: equals
+      path: teacher_hint_calls
+      value: [1]
+    - check: equals
+      path: answers_count
+      value: 0
+    - check: equals
+      path: evidence_n
+      value: 0
+    - check: contains
+      path: hint_text
+      value: "先明确题目要你求的量"

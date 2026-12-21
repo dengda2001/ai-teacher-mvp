@@ -1,0 +1,319 @@
+# dd 图行为案例：练习证据、复习闸门、解释型 KP、章节完成。
+
+- id: heat_first_correct_asks_second_practice
+  name: 首题答对仍要求第二题证据
+  category: graph_flow
+  tags: [offline, graph, practice, decide]
+  description: >-
+    KP1 (heat) 有 2 道练习题，threshold=0.75、min_evidence=2。首题答对后
+    evidence=1、level=0.667，未达阈值，decide 必须出第二题而不是 finish_kp。
+  mode: offline
+  scenario: practice_min_evidence
+  params:
+    kp_id: 1
+    verdicts: [correct, correct]
+  expect:
+    - check: is_true
+      path: second_question_asked
+      label: 首题答对后仍出第二题
+    - check: equals
+      path: distinct_qids
+      value: 2
+    - check: equals
+      path: first_progress.evidence_n
+      value: 1
+    - check: equals
+      path: first_progress.status
+      value: 1
+      label: 首题后 KP 仍为 current
+    - check: gte
+      path: first_progress.level
+      value: 0.66
+    - check: lte
+      path: first_progress.level
+      value: 0.67
+    - check: contains
+      path: first_grade_options
+      value: retry
+    - check: equals
+      path: final_progress.status
+      value: 2
+      label: 第二题答对后 KP passed
+    - check: equals
+      path: final_progress.evidence_n
+      value: 2
+    - check: equals
+      path: final_progress.level
+      value: 0.75
+    - check: equals
+      path: answers_count
+      value: 2
+    - check: equals
+      path: answer_verdicts
+      value: [1, 1]
+
+- id: review_items_one_by_one_feedback_gate
+  name: 复习逐题与 review_feedback 闸门
+  category: graph_flow
+  tags: [offline, graph, review, followup]
+  description: >-
+    有上节 lesson_summary（weak_kp_ids=[1,2]）时，review 逐题出 2 题；
+    每题判分后停在 review_feedback 闸门（options=[continue, question]，无 retry）；
+    continue 进入下一题，最后一题后进入 explain_kp；复习答案 source=2 且不改 mastery。
+  mode: offline
+  scenario: review_feedback_gate
+  params:
+    weak_kp_ids: [1, 2]
+    verdict: incorrect
+  expect:
+    - check: equals
+      path: review_count
+      value: 2
+    - check: equals
+      path: distinct_qids
+      value: 2
+    - check: equals
+      path: questions.0.index
+      value: 0
+    - check: equals
+      path: questions.1.index
+      value: 1
+    - check: is_true
+      path: all_gates_expected
+      label: 两个反馈闸门 payload 均为 continue/question
+    - check: equals
+      path: gate_options
+      value: [continue, question]
+    - check: is_false
+      path: gate_has_retry
+    - check: equals
+      path: review_results.0.has_more
+      value: true
+    - check: equals
+      path: review_results.1.has_more
+      value: false
+    - check: equals
+      path: review_results.0.verdict
+      value: 0
+    - check: equals
+      path: review_results.1.verdict
+      value: 0
+    - check: is_true
+      path: review_result_items_match
+    - check: is_true
+      path: progress_unchanged
+      label: 复习不改 kp_progress/mastery
+    - check: equals
+      path: answer_sources
+      value: [2, 2]
+    - check: equals
+      path: answer_attempts
+      value: [1, 1]
+    - check: equals
+      path: answers_count
+      value: 2
+    - check: is_true
+      path: explain_entered
+    - check: equals
+      path: final_last_node
+      value: explain_kp
+    - check: equals
+      path: session_status
+      value: 1
+
+- id: review_deadline_timeout_skips_to_explain
+  name: 复习 5 分钟超时跳过剩余题进入讲解
+  category: graph_flow
+  tags: [offline, graph, review, timeout]
+  description: >-
+    复习截止时间到达后 continue 不判分、不结束本节，review_timeout=True
+    进入 explain_kp 并携带 weak_kps 做薄弱点回顾。
+  mode: offline
+  scenario: review_deadline_timeout
+  params:
+    weak_kp_ids: [1, 2]
+  expect:
+    - check: equals
+      path: next_payload_type
+      value: student_turn
+    - check: equals
+      path: next_last_node
+      value: explain_kp
+    - check: is_true
+      path: review_done
+    - check: equals
+      path: review_index
+      value: 0
+    - check: contains
+      path: last_feedback
+      value: "复习时间到"
+    - check: equals
+      path: answers_count
+      value: 0
+      label: 复习超时不写 answer
+    - check: contains
+      path: explain_weak_kp_ids
+      value: 1
+    - check: gte
+      path: explain_calls
+      value: 1
+    - check: equals
+      path: session_status
+      value: 1
+
+- id: worked_example_skip_no_mastery
+  name: 例题先藏解答，skip 后展示解答且不计 mastery
+  category: graph_flow
+  tags: [offline, graph, example]
+  description: >-
+    worked_example interrupt payload 不含解答；skip 后 example_solution 展示
+    解题步骤与参考答案，随后进入 practice；不写 answer、不改 kp_progress。
+  mode: offline
+  scenario: worked_example_skip
+  expect:
+    - check: equals
+      path: example_qid
+      value: 1
+    - check: is_false
+      path: payload_has_solution
+      label: interrupt payload 不提前给解答
+    - check: equals
+      path: after_skip_payload_type
+      value: practice_question
+    - check: equals
+      path: solution_message_count
+      value: 1
+    - check: is_true
+      path: solution_has_steps
+    - check: is_true
+      path: solution_has_reference
+    - check: equals
+      path: answers_count
+      value: 0
+    - check: equals
+      path: progress_evidence_n
+      value: 0
+    - check: equals
+      path: current_kp_status
+      value: 1
+
+- id: explanation_only_grid_flow
+  name: explanation_only KP grid 无 practice 流程
+  category: graph_flow
+  tags: [offline, graph, explanation_only]
+  description: >-
+    grid (kp 3, assessment_mode=1) 有例题但无练习题：讲解→例题 skip→practice
+    无题直接 finish_kp(passed)→下一 KP，不调用 grader。
+  mode: offline
+  scenario: explanation_only_flow
+  params:
+    kp_id: 3
+  expect:
+    - check: is_true
+      path: example_asked
+    - check: is_false
+      path: practice_asked
+    - check: equals
+      path: grader_calls
+      value: 0
+    - check: equals
+      path: target_progress.status
+      value: 2
+    - check: equals
+      path: target_progress.evidence_n
+      value: 0
+    - check: equals
+      path: answers_count
+      value: 0
+    - check: gte
+      path: explain_message_count
+      value: 1
+    - check: is_true
+      path: advanced_to_next_kp
+
+- id: explanation_only_rcd_flow
+  name: explanation_only KP rcd 无例题无练习直接通过
+  category: graph_flow
+  tags: [offline, graph, explanation_only]
+  description: >-
+    rcd (kp 7, assessment_mode=1) 既无 approved example 也无 practice：
+    讲解后 worked_example→practice 走 explanation_only 分支直接 finish_kp(passed)。
+  mode: offline
+  scenario: explanation_only_flow
+  params:
+    kp_id: 7
+  expect:
+    - check: is_false
+      path: example_asked
+    - check: is_false
+      path: practice_asked
+    - check: equals
+      path: grader_calls
+      value: 0
+    - check: equals
+      path: target_progress.status
+      value: 2
+    - check: equals
+      path: target_progress.evidence_n
+      value: 0
+    - check: equals
+      path: target_progress.level
+      value: 0.0
+    - check: equals
+      path: answers_count
+      value: 0
+    - check: gte
+      path: explain_message_count
+      value: 1
+
+- id: chapter_complete_summary
+  name: 章节完成时直接 summary 且不可再开课
+  category: graph_flow
+  tags: [offline, graph, summary, api]
+  description: >-
+    9 个 teachable KP 均 passed 后 begin 读到 chapter_complete=True 直接进入
+    summary：无 interrupt、写 lesson_summary、发 lesson_completed、session ENDED；
+    API POST /api/lessons 返回 409 chapter_complete。
+  mode: offline
+  scenario: chapter_complete_summary
+  expect:
+    - check: equals
+      path: interrupt_count
+      value: 0
+    - check: is_true
+      path: chapter_complete
+    - check: is_none
+      path: final_kp_id
+    - check: equals
+      path: summary_message_count
+      value: 1
+    - check: is_true
+      path: summary_meta_chapter_complete
+    - check: is_true
+      path: summary_content_has_covered
+    - check: equals
+      path: chapter_progress_status
+      value: 2
+    - check: equals
+      path: session_status
+      value: 3
+    - check: equals
+      path: session_ended_reason
+      value: 0
+    - check: equals
+      path: lesson_completed_events
+      value: 1
+    - check: equals
+      path: lesson_timeout_events
+      value: 0
+    - check: equals
+      path: lesson_summary_count
+      value: 1
+    - check: is_true
+      path: lesson_summary_key_present
+    - check: equals
+      path: api_open_status
+      value: 409
+    - check: equals
+      path: api_open_error_code
+      value: chapter_complete

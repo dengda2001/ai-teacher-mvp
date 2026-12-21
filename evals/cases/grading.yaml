@@ -1,0 +1,127 @@
+# 判分边界：numeric 多字段（规则）与 short_text（LLM judge）。
+
+- id: grader_numeric_multifield
+  name: numeric 多字段规则判分四分支
+  category: grading
+  tags: [offline, grading, numeric]
+  description: >-
+    LLMGrader 对 item 9（R/P/W 三字段，带容差）做多字段规则判分：
+    容差内全对 verdict=correct；部分对 partial 且 detail 标出字段；全错 incorrect；
+    空答案 incorrect score=0；全程不调用 LLM。
+  mode: offline
+  scenario: grader_numeric_multifield
+  expect:
+    - check: equals
+      path: correct.verdict
+      value: 1
+    - check: equals
+      path: correct.score
+      value: 1.0
+    - check: equals
+      path: correct.detail
+      value: "全部正确"
+    - check: equals
+      path: partial.verdict
+      value: 3
+    - check: gte
+      path: partial.score
+      value: 0.66
+    - check: lte
+      path: partial.score
+      value: 0.67
+    - check: contains
+      path: partial.detail
+      value: "P"
+    - check: equals
+      path: incorrect.verdict
+      value: 0
+    - check: equals
+      path: incorrect.score
+      value: 0.0
+    - check: equals
+      path: empty.verdict
+      value: 0
+    - check: equals
+      path: empty.score
+      value: 0.0
+    - check: equals
+      path: empty.detail
+      value: "空答案"
+    - check: equals
+      path: provider_complete_calls
+      value: 0
+    - check: equals
+      path: llm_calls
+      value: 0
+
+- id: grader_short_text_judge
+  name: short_text LLM judge correct/incorrect/needs_judge/empty
+  category: grading
+  tags: [offline, grading, short_text, judge]
+  description: >-
+    LLMGrader 对 item 10 走 judge prompt（purpose=judge、response_format=json，
+    payload 含 stem/reference_answer/student_answer）：fake provider 返回
+    correct/incorrect/非法 JSON 分别得 correct/incorrect/needs_judge；空答案不调 LLM。
+  mode: offline
+  scenario: grader_short_text_judge
+  expect:
+    - check: equals
+      path: correct.verdict
+      value: 1
+    - check: equals
+      path: correct.score
+      value: 1.0
+    - check: equals
+      path: correct.detail
+      value: "要点齐全"
+    - check: equals
+      path: incorrect.verdict
+      value: 0
+    - check: equals
+      path: incorrect.score
+      value: 0.0
+    - check: equals
+      path: malformed.verdict
+      value: 2
+    - check: is_none
+      path: malformed.score
+    - check: contains
+      path: malformed.detail
+      value: "judge 失败"
+    - check: equals
+      path: empty.verdict
+      value: 0
+    - check: equals
+      path: empty.score
+      value: 0.0
+    - check: equals
+      path: judge_purpose
+      value: judge
+    - check: equals
+      path: judge_response_format
+      value: json
+    - check: contains
+      path: judge_payload_keys
+      value: stem
+    - check: is_true
+      path: judge_payload_has_reference
+    - check: is_true
+      path: judge_payload_has_student
+    - check: gte
+      path: judge_system_prompt_len
+      value: 1
+    - check: equals
+      path: correct_provider_calls
+      value: 1
+    - check: equals
+      path: incorrect_provider_calls
+      value: 1
+    - check: equals
+      path: malformed_provider_calls
+      value: 1
+    - check: equals
+      path: empty_provider_calls
+      value: 0
+    - check: equals
+      path: llm_calls
+      value: 3

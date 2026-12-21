@@ -1,0 +1,210 @@
+# 5 个追问入口：回答后回到原阶段/闸门，不换题、不改 verdict/mastery/DB。
+
+- id: followup_review_returns_to_review
+  name: review 作答前追问回到同一复习题
+  category: followup
+  tags: [offline, graph, followup, review]
+  description: >-
+    review_question 阶段提问 → followup_agent 回答 → 回到 review 重新 interrupt
+    同一题（payload 相同），review_index 不推进，不写 answer/kp_progress。
+  mode: offline
+  scenario: followup_entry
+  params:
+    entry: review
+    weak_kp_ids: [1, 2]
+    question_text: "为什么要除以 2？"
+  expect:
+    - check: equals
+      path: before_payload.type
+      value: review_question
+    - check: is_true
+      path: payload_same
+    - check: equals
+      path: last_node_after
+      value: review
+    - check: is_true
+      path: core_state_unchanged
+    - check: is_true
+      path: db_unchanged
+    - check: is_true
+      path: verdict_unchanged
+    - check: equals
+      path: followup_message_count
+      value: 1
+    - check: equals
+      path: followup_text
+      value: "追问回答内容。"
+    - check: equals
+      path: followup_meta.kind
+      value: followup
+    - check: equals
+      path: answer_call_count
+      value: 1
+    - check: equals
+      path: answer_call_last_node
+      value: review
+    - check: is_true
+      path: answer_call_before_answer
+    - check: equals
+      path: answers_count
+      value: 0
+
+- id: followup_explain_returns_to_student_turn
+  name: explain_kp 讲解后追问回到 student_turn 闸门
+  category: followup
+  tags: [offline, graph, followup, explain]
+  description: >-
+    explain_kp 的 student_turn 闸门提问 → followup_agent 回答 → 回到同一
+    student_turn 闸门（payload 相同），explain_index 不变，不写 DB。
+  mode: offline
+  scenario: followup_entry
+  params:
+    entry: explain_kp
+    question_text: "这里的定义是什么？"
+  expect:
+    - check: equals
+      path: before_payload.type
+      value: student_turn
+    - check: equals
+      path: before_payload.last_node
+      value: explain_kp
+    - check: is_true
+      path: payload_same
+    - check: equals
+      path: last_node_after
+      value: explain_kp
+    - check: is_true
+      path: core_state_unchanged
+    - check: is_true
+      path: db_unchanged
+    - check: equals
+      path: followup_meta.kind
+      value: followup
+    - check: equals
+      path: answer_call_last_node
+      value: explain_kp
+    - check: is_true
+      path: answer_call_before_answer
+    - check: equals
+      path: answers_count
+      value: 0
+
+- id: followup_worked_example_returns_to_example
+  name: worked_example 追问回到同一例题
+  category: followup
+  tags: [offline, graph, followup, example]
+  description: >-
+    example_question 阶段提问 → 回答后回到同一例题（q_id/payload 相同），
+    不提前展示解答，不写 answer/kp_progress。
+  mode: offline
+  scenario: followup_entry
+  params:
+    entry: worked_example
+    question_text: "这一步怎么来的？"
+  expect:
+    - check: equals
+      path: before_payload.type
+      value: example_question
+    - check: is_true
+      path: payload_same
+    - check: equals
+      path: last_node_after
+      value: worked_example
+    - check: is_true
+      path: core_state_unchanged
+    - check: is_true
+      path: db_unchanged
+    - check: equals
+      path: answer_call_last_node
+      value: worked_example
+    - check: is_true
+      path: answer_call_before_answer
+    - check: equals
+      path: answers_count
+      value: 0
+
+- id: followup_practice_returns_to_same_item_hint_preserved
+  name: practice 追问回到同题并保留 hint
+  category: followup
+  tags: [offline, graph, followup, practice, hint]
+  description: >-
+    practice 先取 level 1 提示再提问；回答后回到同一 practice_question，
+    q_id、hint_level=1 与 hint 文本保留，不重复调 Teacher.hint，不写 answer。
+  mode: offline
+  scenario: followup_entry
+  params:
+    entry: practice
+    hint_before_question: true
+    question_text: "为什么先算电阻？"
+  expect:
+    - check: equals
+      path: before_payload.type
+      value: practice_question
+    - check: equals
+      path: before_payload.hint_level
+      value: 1
+    - check: is_true
+      path: payload_same
+    - check: equals
+      path: last_node_after
+      value: practice
+    - check: is_true
+      path: hint_preserved
+    - check: equals
+      path: hint_level_after
+      value: 1
+    - check: is_true
+      path: core_state_unchanged
+    - check: is_true
+      path: db_unchanged
+    - check: equals
+      path: answer_call_last_node
+      value: practice
+    - check: is_true
+      path: answer_call_before_answer
+    - check: equals
+      path: answers_count
+      value: 0
+
+- id: followup_grade_returns_to_grade_gate
+  name: grade 反馈后追问回到 feedback 闸门且 verdict 不变
+  category: followup
+  tags: [offline, graph, followup, grade]
+  description: >-
+    practice 判分后停在 student_turn(last_node=grade)；追问走 after_feedback
+    （before_answer=false），回答后回到同一闸门，保留 last_verdict 与 answer 记录。
+  mode: offline
+  scenario: followup_entry
+  params:
+    entry: grade
+    question_text: "为什么这道题算错了？"
+  expect:
+    - check: equals
+      path: before_payload.type
+      value: student_turn
+    - check: equals
+      path: before_payload.last_node
+      value: grade
+    - check: contains
+      path: before_payload.options
+      value: retry
+    - check: is_true
+      path: payload_same
+    - check: equals
+      path: last_node_after
+      value: grade
+    - check: is_true
+      path: core_state_unchanged
+    - check: is_true
+      path: db_unchanged
+    - check: is_true
+      path: verdict_unchanged
+    - check: equals
+      path: answer_call_last_node
+      value: grade
+    - check: is_false
+      path: answer_call_before_answer
+      label: feedback 后可讲错因
+    - check: equals
+      path: answers_count
+      value: 1

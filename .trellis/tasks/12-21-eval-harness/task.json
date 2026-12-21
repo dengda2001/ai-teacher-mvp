@@ -1,0 +1,31 @@
+{
+  "id": "eval-harness",
+  "name": "eval-harness",
+  "title": "T7 Eval：案例集与一条命令评测",
+  "description": "实现 evals/cases/*.yaml 20–30 条与 app/eval.py：图行为/失败分类/追问/复习/续学/超时等案例；一条命令输出 pass rate、成本、延迟、失败分类；含离线确定性运行与可选真实 LLM 运行、测试与文档。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P1",
+  "creator": "dd",
+  "assignee": "claude",
+  "createdAt": "2026-12-21",
+  "completedAt": "2026-12-21",
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "app/eval.py",
+    "evals/cases",
+    "docs/eval.md",
+    "tests/test_eval_runner.py"
+  ],
+  "notes": "实现 T7 Eval harness（2026-12-21，RMB 计费）：app/eval.py（YAML 加载校验、声明式 expect DSL、scenario 注册表 22 个 offline + 3 个 live、fake 组件、隔离 /tmp SQLite、固定时钟、指标汇总、CLI）；evals/cases/*.yaml 共 27 offline + 3 live = 30 条（graph_flow 7、followup 5、hint_retry 4、timebox_resume 3、llm_boundary 6、grading 2、live 3）；docs/eval.md；tests/test_eval_runner.py 13 tests。离线基线（.venv/bin/python -m app.eval）：27/27 PASS，pass_rate 100%，assertions 329，cost_rmb total=0.0022 avg_per_case=0.000096 known_cases=23 unknown_cases=4 calls=16 unknown_calls=5 tokens=64/36/100（unknown 来自失败 trace/自定义 stream 无 usage，不伪造 0），latency total=1730.6ms avg=64.1ms max=203.4ms p95=119.9ms，duration=1911.5ms，failure_classes={}，failure_class_coverage: retry 1/1, timeout_fallback 1/1, cost_cap 1/1。Live 基线（.venv/bin/python -m app.eval --live --tag live，deepseek-flash）：3/3 PASS，4 次 LLM 调用，cost_rmb total=0.009111 avg=0.003037（known_cases=3 unknown=0），tokens=4687/1639/6326，latency total=10493.6ms avg=3497.9ms max/p95=6799.0ms（live_explain_start 6799ms 2 calls 0.007661 RMB；live_hint_guard 890ms 1 call 0.000939 RMB；live_short_text_judge 2805ms 1 call 0.000511 RMB）。测试：tests.test_eval_runner 13 OK；全量 .venv/bin/python -m unittest discover -s tests 317 tests OK（全量测试后已 git checkout 恢复 data/ch23_legacy.sqlite，未提交）。残余：tool_denied/lookup_formula/execute_tool tool 切片当前仓库未实现，未伪造 case，docs/eval.md §9 已记录；无 LangSmith 同步；graph eval 只验状态机行为不评讲解质量；cost cap 为调用前检查当前调用可能略超上限；全量 offline 运行中 4 个案例因失败 trace/自定义 stream 无 usage 记为 partial/unknown cost。",
+  "meta": {}
+}

@@ -1,0 +1,83 @@
+# 可选 live 子集（仅 --live；真实 .env provider；有界 3 个案例，预计 ~4 次 LLM 调用）。
+# 不访问网络除非显式 --live；临时 DB/trace；不打印 API key。
+
+- id: live_explain_start
+  name: 真实 LLM 开课并流式讲解
+  category: live
+  tags: [live, llm, api]
+  description: >-
+    用 .env 配置的真实 LLM 组件经 API 开课并 start：planner 分段 + explain 流式
+    返回非空文本；受控调用次数（<=5），临时 DB/trace，不泄漏 API key。
+  mode: live
+  scenario: live_explain_start
+  expect:
+    - check: equals
+      path: http_status
+      value: 200
+    - check: equals
+      path: prompt_stage
+      value: explain
+    - check: gte
+      path: stream_delta_count
+      value: 1
+    - check: gte
+      path: timeline_text_len
+      value: 1
+    - check: gte
+      path: llm_calls
+      value: 1
+    - check: lte
+      path: llm_calls
+      value: 5
+    - check: is_false
+      path: secret_leaked
+
+- id: live_hint_guard
+  name: 真实 LLM hint 经泄漏守卫
+  category: live
+  tags: [live, llm, hint]
+  description: >-
+    用真实 LLM Teacher.hint 生成 numeric 题 level 1 提示，经 generate_hint
+    泄漏校验；非空、不泄漏答案数值（<=3 次调用），不泄漏 API key。
+  mode: live
+  scenario: live_hint_guard
+  expect:
+    - check: is_true
+      path: hint_nonempty
+    - check: is_false
+      path: leak_detected
+    - check: gte
+      path: llm_calls
+      value: 1
+    - check: lte
+      path: llm_calls
+      value: 3
+    - check: is_true
+      path: hint_purpose_seen
+    - check: is_false
+      path: secret_leaked
+
+- id: live_short_text_judge
+  name: 真实 LLM short_text judge
+  category: live
+  tags: [live, llm, grading]
+  description: >-
+    用真实 LLMGrader 对 seed short_text 题运行 judge（purpose=judge），
+    返回合法 verdict（<=3 次调用），不泄漏 API key。
+  mode: live
+  scenario: live_short_text_judge
+  expect:
+    - check: is_true
+      path: verdict_valid
+    - check: is_true
+      path: graded
+    - check: gte
+      path: llm_calls
+      value: 1
+    - check: lte
+      path: llm_calls
+      value: 3
+    - check: is_true
+      path: judge_purpose_seen
+    - check: is_false
+      path: secret_leaked

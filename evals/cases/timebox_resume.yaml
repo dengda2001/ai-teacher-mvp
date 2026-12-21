@@ -1,0 +1,142 @@
+# per-lesson resume、新 lesson 新 thread、overdue 时间盒结算。
+
+- id: checkpoint_resume_sqlite_same_thread
+  name: SqliteSaver 跨进程恢复同一 lesson thread
+  category: resume_timebox
+  tags: [offline, graph, resume, checkpoint]
+  description: >-
+    使用落盘 SqliteSaver 在 practice interrupt 后关闭连接，重新打开 checkpoint
+    并新建 graph 实例，以同一 thread_id resume submit：不重跑讲解、不重复判分，
+    同一题写入 1 条 answer，继续进入 grade 反馈闸门。
+  mode: offline
+  scenario: checkpoint_resume_sqlite
+  expect:
+    - check: equals
+      path: resumed_payload_type
+      value: student_turn
+    - check: equals
+      path: resumed_last_node
+      value: grade
+    - check: equals
+      path: resumed_grader_calls
+      value: 1
+    - check: is_true
+      path: resumed_grader_item_same
+    - check: is_true
+      path: resumed_state_item_same
+    - check: gte
+      path: first_teacher_explain_calls
+      value: 1
+    - check: equals
+      path: second_teacher_explain_calls
+      value: 0
+      label: 恢复后不重跑 explain
+    - check: gte
+      path: messages_count_after_resume
+      value: 1
+    - check: equals
+      path: answers_count
+      value: 1
+    - check: equals
+      path: answer_verdicts
+      value: [1]
+    - check: is_true
+      path: answer_item_same
+    - check: equals
+      path: answer_attempts
+      value: [1]
+
+- id: new_lesson_new_thread_and_checkpoint_continuity
+  name: 课时超时结束后新开 lesson 使用新 thread 且保留进度
+  category: resume_timebox
+  tags: [offline, api, resume, thread]
+  description: >-
+    API 开课→start 进入讲解→时钟超过 lesson 结束时间后 continue 结算 summary；
+    再次 POST /api/lessons 创建新 lesson（新 session/thread、空 timeline），
+    kp_progress 的 current KP 跨课保留，turn_log 按 lesson_session 隔离。
+  mode: offline
+  scenario: new_lesson_new_thread_api
+  expect:
+    - check: is_true
+      path: new_lesson_id_differs
+    - check: equals
+      path: lesson1_prompt_stage
+      value: explain
+    - check: equals
+      path: lesson1_ended_status
+      value: ended
+    - check: equals
+      path: lesson1_ended_prompt_kind
+      value: summary
+    - check: is_true
+      path: lesson2_created
+    - check: is_true
+      path: lesson2_open_prompt_is_none
+    - check: equals
+      path: lesson2_open_version
+      value: 1
+    - check: equals
+      path: lesson2_open_timeline_len
+      value: 0
+      label: 新 lesson 不继承旧 timeline/interrupt
+    - check: equals
+      path: lesson2_after_start_timeline_len
+      value: 1
+    - check: equals
+      path: lesson2_after_start_prompt_stage
+      value: explain
+    - check: equals
+      path: lesson2_kp1_status_after_open
+      value: current
+      label: 跨课保留 kp_progress
+    - check: equals
+      path: session_count
+      value: 2
+    - check: equals
+      path: session_statuses
+      value: [3, 1]
+    - check: is_true
+      path: thread_ids_distinct
+    - check: is_true
+      path: turn_log_sessions_match
+    - check: is_true
+      path: lesson2_events_have_prompt
+
+- id: overdue_active_lesson_settles_timeout_via_continue
+  name: 超过截止时间与 grace 的 active lesson 经 continue 结算 timeout
+  category: resume_timebox
+  tags: [offline, graph, timeout, lesson_session]
+  description: >-
+    active 课次在超过 40 分钟/预算 + 61s grace 后不静默过期；resume continue
+    走 timebox 守卫进入 summary，以 ended_reason=TIMEOUT 结算、写
+    lesson_summary、发 lesson_timeout 事件且不写 answer。
+  mode: offline
+  scenario: overdue_timeout_continue
+  expect:
+    - check: equals
+      path: pre_payload_type
+      value: student_turn
+    - check: equals
+      path: pre_last_node
+      value: explain_kp
+    - check: is_true
+      path: no_interrupt_after_continue
+    - check: equals
+      path: session_status
+      value: 3
+    - check: equals
+      path: session_ended_reason
+      value: 1
+    - check: equals
+      path: lesson_timeout_events
+      value: 1
+    - check: equals
+      path: lesson_completed_events
+      value: 0
+    - check: is_true
+      path: lesson_summary_exists
+    - check: equals
+      path: answers_count
+      value: 0
+    - check: is_false
+      path: active_after

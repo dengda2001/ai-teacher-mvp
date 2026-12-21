@@ -1,0 +1,224 @@
+# LLM 边界与可靠性失败类（确定性 fake provider；不访问网络）。
+
+- id: planner_fallback_malformed_json
+  name: Planner 返回非法 JSON 时回落确定性分段
+  category: llm_boundary
+  tags: [offline, llm, planner, fallback]
+  description: >-
+    LLMPlanner 通过真实 LLMGateway 调用 fake provider 返回非法 JSON；
+    gateway.complete_json 抛 LLMError，explain_plan 捕获后使用确定性分组，
+    分段覆盖当前 KP 全部 blocks（<=4 段），图继续到 explain_kp。
+  mode: offline
+  failure_class: none
+  scenario: planner_fallback_malformed
+  expect:
+    - check: gte
+      path: segment_count
+      value: 1
+    - check: lte
+      path: segment_count
+      value: 4
+    - check: is_true
+      path: covered_all_blocks
+    - check: is_true
+      path: segments_valid_shape
+    - check: gte
+      path: trace_error_count
+      value: 1
+      label: trace 记录 JSON 解析错误
+    - check: equals
+      path: parse_error_trace_count
+      value: 1
+    - check: is_true
+      path: planner_purpose_seen
+    - check: equals
+      path: interrupt_type
+      value: student_turn
+    - check: equals
+      path: interrupt_last_node
+      value: explain_kp
+    - check: gte
+      path: teacher_explain_calls
+      value: 1
+
+- id: explain_fallback_on_llm_error
+  name: Teacher explain 抛 LLMError 时回落确定性讲解
+  category: llm_boundary
+  tags: [offline, llm, explain, fallback]
+  description: >-
+    LLMTeacher.explain_stream 经 gateway 调 fake provider 抛 LLMError；
+    explain_kp 捕获异常并使用确定性 fallback 文本，图不崩且继续到 student_turn。
+  mode: offline
+  scenario: explain_fallback_llm_error
+  expect:
+    - check: equals
+      path: interrupt_type
+      value: student_turn
+    - check: equals
+      path: interrupt_last_node
+      value: explain_kp
+    - check: gte
+      path: explain_message_count
+      value: 1
+    - check: is_true
+      path: explain_text_nonempty
+    - check: is_true
+      path: explain_contains_fallback
+    - check: gte
+      path: trace_error_count
+      value: 1
+    - check: is_true
+      path: explain_purpose_seen
+    - check: gte
+      path: provider_stream_calls
+      value: 1
+
+- id: followup_fallback_on_llm_error
+  name: Teacher followup 抛 LLMError 时回落提示并回到原题
+  category: llm_boundary
+  tags: [offline, llm, followup, fallback]
+  description: >-
+    LLMTeacher.answer_stream 经 gateway 抛 LLMError；followup_agent 捕获后
+    输出确定性兜底文本，仍写 followup AIMessage 并回到同一 practice_question，
+    不改 DB。
+  mode: offline
+  scenario: followup_fallback_llm_error
+  expect:
+    - check: equals
+      path: after_payload_type
+      value: practice_question
+    - check: is_true
+      path: returned_same_qid
+    - check: is_true
+      path: db_unchanged
+    - check: equals
+      path: answers_count
+      value: 0
+    - check: equals
+      path: followup_message_count
+      value: 1
+    - check: is_true
+      path: followup_contains_fallback
+    - check: gte
+      path: trace_error_count
+      value: 1
+    - check: is_true
+      path: followup_purpose_error_seen
+
+- id: gateway_retry_succeeds
+  name: Gateway retry：可重试错误重试一次后成功
+  category: llm_boundary
+  tags: [offline, llm, gateway, retry]
+  description: >-
+    provider 首次抛 retryable LLMError，LLMGateway max_retries=1 重试一次成功；
+    trace 记录 1 条 error + 1 条成功（含 token 与 RMB 成本），最终响应文本 ok。
+  mode: offline
+  failure_class: retry
+  scenario: gateway_retry
+  expect:
+    - check: equals
+      path: text
+      value: ok
+    - check: equals
+      path: provider_calls
+      value: 2
+    - check: equals
+      path: llm_calls
+      value: 2
+    - check: equals
+      path: error_trace_count
+      value: 1
+    - check: equals
+      path: success_trace_count
+      value: 1
+    - check: is_false
+      path: last_fallback
+    - check: is_true
+      path: success_cost_known
+    - check: gte
+      path: success_cost_rmb
+      value: 0.0001
+    - check: lte
+      path: success_cost_rmb
+      value: 0.001
+    - check: gte
+      path: response_cost_rmb
+      value: 0.0001
+    - check: equals
+      path: completion_tokens
+      value: 2
+
+- id: gateway_timeout_fallback_provider
+  name: Gateway timeout_fallback：主 provider 失败后切 fallback
+  category: llm_boundary
+  tags: [offline, llm, gateway, fallback]
+  description: >-
+    primary provider 连续可重试错误耗尽重试（max_retries=1 → 2 次调用）后，
+    gateway 切到 fallback_provider 成功；trace 最后一条 fallback=true，
+    2 条错误 + 1 条成功，带 fallback 成本。
+  mode: offline
+  failure_class: timeout_fallback
+  scenario: gateway_fallback
+  expect:
+    - check: equals
+      path: text
+      value: fallback-ok
+    - check: equals
+      path: primary_calls
+      value: 2
+    - check: equals
+      path: fallback_calls
+      value: 1
+    - check: equals
+      path: llm_calls
+      value: 3
+    - check: equals
+      path: error_trace_count
+      value: 2
+    - check: equals
+      path: fallback_trace_count
+      value: 1
+    - check: is_true
+      path: last_fallback
+    - check: gte
+      path: success_cost_rmb
+      value: 0.0001
+    - check: lte
+      path: success_cost_rmb
+      value: 0.001
+
+- id: gateway_cost_cap
+  name: Gateway cost_cap：累计成本超过上限后停止调用
+  category: llm_boundary
+  tags: [offline, llm, gateway, cost_cap]
+  description: >-
+    配置 RMB 成本上限后连续调用 gateway；累计成本达到/超过上限后不再调用
+    provider 并抛出 LLMError（或停止），trace 中调用次数与成本受上限约束。
+  mode: offline
+  failure_class: cost_cap
+  scenario: gateway_cost_cap
+  params:
+    cap_rmb: 0.001
+    call_cost_rmb: 0.0006
+  expect:
+    - check: is_true
+      path: stopped
+    - check: lte
+      path: provider_calls
+      value: 2
+    - check: equals
+      path: completed_calls
+      value: 2
+      label: 调用前检查：第 3 次调用被拦截
+    - check: lte
+      path: cost_rmb_total
+      value: 0.0012
+    - check: equals
+      path: cost_cap_trace_count
+      value: 1
+    - check: gte
+      path: spent_cost_rmb
+      value: 0.001
+    - check: equals
+      path: remaining_cost_rmb
+      value: 0.0
