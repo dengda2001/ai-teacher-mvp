@@ -1,0 +1,31 @@
+{
+  "id": "portfolio-real-run",
+  "name": "portfolio-real-run",
+  "title": "T9 作品集收口与真实全章/浏览器联调",
+  "description": "用真实 LLM 跑通完整 ch23 九个 KP 到 chapter_complete summary，真实前后端浏览器 E2E 冒烟；更新 README 架构/启动/数字，产出 docs/report.md 一页报告与 docs/demo-script.md 3 分钟录屏脚本。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P1",
+  "creator": "dd",
+  "assignee": "dd",
+  "createdAt": "2026-12-21",
+  "completedAt": "2026-12-21",
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "README.md",
+    "docs/report.md",
+    "docs/demo-script.md",
+    "docs/portfolio-assets/"
+  ],
+  "notes": "完成 T9：真实 LLM 全章运行 + 真实浏览器 E2E + 作品集文档。全章（2026-12-21，deepseek-flash，临时 DB/trace，LLM_MAX_COST_RMB=1.5，off-peak）：完整成功，chapter_complete=true、status=ended、ended_reason=completed(0)、9/9 可教学 KP passed（coverage 1.0、avg_level 0.75）、14/14 练习 correct（9 numeric + 5 short_text）、8 例题跳过；63 turns、wall 236.35s、讲解 26 段/23,541 字符/12,145 SSE 事件、0 流错误；54 次 LLM 调用（explain_plan 9/explain 26/feedback 14/judge 5，28 complete+26 stream），finish_reason 54/54 stop，0 error/fallback/parse_error/cost_cap/tool 事件；tokens 58,170/44,020/102,190，cache hit 25,216/miss 32,954；延迟 avg 4,288.0ms p50 3,106 p95 10,934 max 15,167；cost_rmb 合计 ¥0.20953832（avg ¥0.00388/call，54/54 已知，off-peak 核对一致；同用量 peak 价 ¥0.41907664）；课时 10→9，memory lesson_summary 1 + strategy_effect 9。浏览器 E2E（临时 API + 临时 Vite 代理 + Playwright，22.99s）：通过；开发登录→开始学习→3 段真实流式讲解（首段 7.13s）→3 次 continue→例题 skip→numeric R=4.0/P=36/W=8640→hint 0.84s/120 字符无泄漏且输入保留→问老师 1.32s/143 字符流式回答回原题且输入保留→提交 0.83s→反馈「答对了」掌握度 0.67/0.75；0 pageerror/console error（仅初始 /api/me 401 两条预期日志）；trace 7 calls/0 errors/¥0.02356052（工作树含并行 tool 切片改动）。截图 5 张在 docs/portfolio-assets/（real-llm-open-lesson/explain/practice/feedback/lesson.png）。文档：重写 README（M1a 架构/启动/数字/API/19 表+1 视图/局限/文档索引），新建 docs/report.md、docs/demo-script.md（注明未生成实际录屏文件）。复跑离线 eval 27/27 PASS、断言 329、1868.8ms、¥0.0022；live eval 3/3 ¥0.009111 与可靠性 3 数字引用 2026-12-21 已完成任务记录。并行任务 12-21-explain-tool-slice 仍 in_progress；收尾时工作树已出现 tools/readonly.py、llm/explain_agent.py、evals/cases/tool_slice.yaml（6 离线 + 1 live 共 7 条），尚未验收，未计入基线，文档已如实标注。临时 DB/trace/Vite 配置/服务全部清理；未触碰 8100/5173 旧进程；未修改 tracked data/trace；未改兄弟任务文件；未 commit/push；未发现需修复的代码 bug。",
+  "meta": {}
+}
