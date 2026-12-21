@@ -3369,6 +3369,7 @@ def scenario_live_explain_tool_slice(case: EvalCase, ctx: EvalContext) -> dict[s
             "model_grounded": bool(summary.get("grounded"))
             and not bool(summary.get("ungrounded_detected")),
             "grounded": summary.get("grounded"),
+            "grounding_checked": bool(summary.get("grounding_checked")),
             "formula_used": bool(summary.get("formula_used")),
             "ungrounded_detected": bool(summary.get("ungrounded_detected")),
             "fallback": summary.get("fallback"),

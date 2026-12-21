@@ -175,12 +175,17 @@ graph = build_graph(
   或 `build_llm_components(explain_tools=False)` 关闭。`build_llm_components` 新增
   可选 `explain_tools`、`tool_context` 参数（与 `trace_sink` 一样传入即可）。
 - **流程（max_steps=2 / 最多 1 次工具调用）**：
-  1. 非流式 planning 调用：messages 加 `prompts/explain/tools.md` 策略，请求带
-     `tools=[lookup_formula]` 与 `tool_choice="auto"`（purpose=`explain_tool_plan`）。
-  2. 无 `tool_calls`：响应正文即最终讲解，模型步数 1；有 `tool_calls`：只取第一个，
-     经 `tools.execute_tool`（Trace → Allowlist → Schema → Timeout → Tool）执行，
-     把 assistant `tool_calls` + `role:"tool"` 结果追加为消息，不带 `tools` 发起最终
-     `stream`（purpose=`explain`）；模型步数 2。最终 chunks 经 `on_chunk` 转发。
+  1. **真流式（OpenAI 兼容 provider，`supports_stream_tools=True`）**：messages 加
+     `prompts/explain/tools.md` 策略，第 1 步直接带
+     `tools=[lookup_formula]` 与 `tool_choice="auto"` 发起 `stream`（purpose=`explain_tool_plan`）；
+     provider 在流中边产出 `content` chunk 边累积 `delta.tool_calls`。
+     - 无 `tool_calls`：chunk 已实时通过 `on_chunk` 转发给前端（模型步数 1，不额外等待）；
+     - 有 `tool_calls`（正文通常为空）：只取第一个经
+       `tools.execute_tool`（Trace → Allowlist → Schema → Timeout → Tool）执行，把
+       assistant `tool_calls` + `role:"tool"` 追加为消息，不带 `tools` 发起第 2 步
+       `stream`（purpose=`explain`），chunk 实时转发；模型步数 2。
+  2. **兼容路径**：provider 未声明 `supports_stream_tools`（测试/旧 fake）时退回
+     「非流式 planning + 流式 final」；planning 失败降级为无工具流式讲解。
 - **工具**：`lookup_formula(topic)` 只读 SQLite `equation` + `knowledge_point`
   （formula-sheet KP 优先），不读题库答案/学生数据；DB 来源按
   `tool_context`/`state.db_path`/`LLM_TOOL_DB_PATH`/`AIT_DB_PATH`/`data/ch23.sqlite`
@@ -190,9 +195,11 @@ graph = build_graph(
   错误作为 tool 结果交回模型继续（`fallback` 记录错误码）；planning 调用失败时降级
   为无工具流式讲解；最终 LLM 失败仍由 `explain_kp` 的确定性模板兜底。
 - **Grounding**：允许公式来自材料 `equations`/公式 blocks + 工具成功结果；
-  `llm/explain_agent.py` 做归一化匹配（空白/×/上下标/下标），模型输出若含材料/工具
-  之外的 `=` 公式则判 ungrounded，替换为基于允许公式的确定性 fallback
-  （`fallback="ungrounded"`；`ungrounded_detected=true`，最终 `grounded=true`）。
+  `llm/explain_agent.py` 做归一化匹配（空白/×/上下标/下标）。
+  - 流式路径：token 已实时发给前端，无法撤回；若完整文本含允许集之外的 `=` 公式，
+    保留已流出的原文，在 summary/trace 记 `grounded=false`、`ungrounded_detected=true`
+    （空输出才替换为确定性 fallback）；非流式/缓冲兼容路径仍在发送前替换为
+    确定性 fallback（`fallback="ungrounded"`，`ungrounded_detected=true`，最终 `grounded=true`）。
 - **测试**：`tests/test_tool_slice.py`；eval 见 `evals/cases/tool_slice.yaml` 与
   `docs/eval.md`。
 

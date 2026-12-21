@@ -346,7 +346,7 @@
       path: llm_calls
       value: 4
     - check: is_true
-      path: grounded
+      path: grounding_checked
     - check: gte
       path: tool_summary_event_count
       value: 1

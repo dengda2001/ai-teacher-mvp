@@ -431,6 +431,19 @@ class OpenAICompatToolCallTest(ToolSliceTestBase):
             body = json.loads(request.content)
             captured.append(body)
             if body.get("stream"):
+                if body.get("tools"):
+                    # 第 1 步也是流式：tool_calls 以 delta 分片返回（arguments 跨片拼接）。
+                    assert body["tool_choice"] == "auto"
+                    return httpx.Response(
+                        200,
+                        content=(
+                            'data: {"model":"deepseek-flash","choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"lookup_formula","arguments":"{\\"topic\\":"}}]}}]}\n\n'
+                            'data: {"model":"deepseek-flash","choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\\"electrical power\\"}"}}]}}]}\n\n'
+                            'data: {"choices":[{"delta":{},"finish_reason":"tool_calls"}]}\n\n'
+                            "data: [DONE]\n\n"
+                        ),
+                        headers={"content-type": "text/event-stream"},
+                    )
                 # 最终流式请求必须带 assistant tool_calls + role=tool，且不再带 tools。
                 assert "tools" not in body
                 roles = [m.get("role") for m in body["messages"]]
@@ -450,32 +463,7 @@ class OpenAICompatToolCallTest(ToolSliceTestBase):
                     ),
                     headers={"content-type": "text/event-stream"},
                 )
-            return httpx.Response(
-                200,
-                json={
-                    "model": "deepseek-flash",
-                    "choices": [
-                        {
-                            "message": {
-                                "role": "assistant",
-                                "content": "",
-                                "tool_calls": [
-                                    {
-                                        "id": "call_1",
-                                        "type": "function",
-                                        "function": {
-                                            "name": "lookup_formula",
-                                            "arguments": '{"topic":"electrical power"}',
-                                        },
-                                    }
-                                ],
-                            },
-                            "finish_reason": "tool_calls",
-                        }
-                    ],
-                    "usage": {"prompt_tokens": 12, "completion_tokens": 3, "total_tokens": 15},
-                },
-            )
+            raise AssertionError("tool loop should stream both steps")
 
         provider = OpenAICompatibleProvider(
             api_key="k",
@@ -497,8 +485,10 @@ class OpenAICompatToolCallTest(ToolSliceTestBase):
         self.assertEqual("".join(chunks), "由公式 P = VI = I²R 可知功率。")
         self.assertEqual(explanation.text, "由公式 P = VI = I²R 可知功率。")
         self.assertEqual(len(captured), 2)
+        self.assertIs(captured[0].get("stream"), True)
         self.assertEqual(captured[0]["tool_choice"], "auto")
         self.assertEqual(captured[0]["tools"][0]["function"]["name"], "lookup_formula")
+        self.assertIs(captured[1].get("stream"), True)
         summary = teacher.last_tool_summary or {}
         self.assertEqual(summary.get("steps"), 2)
         self.assertTrue(summary.get("grounded"))
@@ -512,6 +502,53 @@ class OpenAICompatToolCallTest(ToolSliceTestBase):
         self.assertEqual(
             len([e for e in traces if e.get("type") == "llm_call"]), 2
         )
+
+
+    def test_stream_without_tool_calls_emits_chunks_live(self) -> None:
+        db = self._copy_db()
+        captured: list[dict[str, Any]] = []
+        live_chunks: list[str] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            body = json.loads(request.content)
+            captured.append(body)
+            assert body.get("stream") is True
+            assert body.get("tools")
+            return httpx.Response(
+                200,
+                content=(
+                    'data: {"model":"deepseek-flash","choices":[{"delta":{"content":"概念 "}}]}\n\n'
+                    'data: {"model":"deepseek-flash","choices":[{"delta":{"content":"讲解"}}]}\n\n'
+                    'data: {"model":"deepseek-flash","choices":[{"delta":{"content":"完成。"}}]}\n\n'
+                    'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n'
+                    "data: [DONE]\n\n"
+                ),
+                headers={"content-type": "text/event-stream"},
+            )
+
+        provider = OpenAICompatibleProvider(
+            api_key="k",
+            base_url="https://api.deepseek.com",
+            model="deepseek-flash",
+            transport=httpx.MockTransport(handler),
+        )
+        gateway = LLMGateway(provider, retry_delay_s=0)
+        teacher = LLMTeacher(gateway)
+        explanation = teacher.explain_stream(
+            {"id": 8, "title": "Kilowatt-hours and electricity cost"},
+            self._material(),
+            {"trace_id": "tr-live-no-tool", "db_path": str(db)},
+            0,
+            live_chunks.append,
+        )
+        self.assertEqual(len(captured), 1)  # 无工具：1 步流式，不再非流式 complete
+        self.assertEqual(live_chunks, ["概念 ", "讲解", "完成。"])
+        self.assertEqual(explanation.text, "概念 讲解完成。")
+        summary = teacher.last_tool_summary or {}
+        self.assertEqual(summary.get("steps"), 1)
+        self.assertTrue(summary.get("streamed"))
+        self.assertFalse(summary.get("tool_called"))
+        self.assertTrue(summary.get("grounded"))
 
 
 class TeacherToolLoopTest(ToolSliceTestBase):

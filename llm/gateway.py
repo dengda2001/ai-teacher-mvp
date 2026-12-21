@@ -277,31 +277,38 @@ class LLMGateway:
                     usage = None
                 self._record_cost(usage)
                 self._last_provider_name = _provider_name(provider)
-                self._trace(
-                    {
-                        "type": "llm_call",
-                        "mode": "stream",
-                        "provider": _provider_name(provider),
-                        "model": request.model or getattr(provider, "model", ""),
-                        "trace_id": request.metadata.get("trace_id"),
-                        "purpose": request.metadata.get("purpose"),
-                        "prompt_hash": request.metadata.get("prompt_hash"),
-                        "latency_ms": int((time.perf_counter() - started) * 1000),
-                        "finish_reason": finish_reason,
-                        "prompt_tokens": usage.prompt_tokens if usage else 0,
-                        "completion_tokens": usage.completion_tokens if usage else 0,
-                        "total_tokens": usage.total_tokens if usage else 0,
-                        "cache_hit_tokens": usage.cache_hit_tokens if usage else 0,
-                        "cache_miss_tokens": usage.cache_miss_tokens if usage else 0,
-                        "cost_rmb": usage.cost_rmb if usage else None,
-                        "fallback": is_fallback,
-                    }
+                stream_tool_calls = list(
+                    getattr(provider, "last_stream_tool_calls", None) or []
                 )
+                stream_event = {
+                    "type": "llm_call",
+                    "mode": "stream",
+                    "provider": _provider_name(provider),
+                    "model": request.model or getattr(provider, "model", ""),
+                    "trace_id": request.metadata.get("trace_id"),
+                    "purpose": request.metadata.get("purpose"),
+                    "prompt_hash": request.metadata.get("prompt_hash"),
+                    "latency_ms": int((time.perf_counter() - started) * 1000),
+                    "finish_reason": finish_reason,
+                    "prompt_tokens": usage.prompt_tokens if usage else 0,
+                    "completion_tokens": usage.completion_tokens if usage else 0,
+                    "total_tokens": usage.total_tokens if usage else 0,
+                    "cache_hit_tokens": usage.cache_hit_tokens if usage else 0,
+                    "cache_miss_tokens": usage.cache_miss_tokens if usage else 0,
+                    "cost_rmb": usage.cost_rmb if usage else None,
+                    "fallback": is_fallback,
+                }
+                if stream_tool_calls:
+                    stream_event["tool_calls"] = [
+                        getattr(call, "name", str(call)) for call in stream_tool_calls
+                    ]
+                self._trace(stream_event)
                 return LLMResponse(
                     text=text,
                     model=request.model or getattr(provider, "model", ""),
                     usage=usage or LLMUsage(),
                     finish_reason=finish_reason,
+                    tool_calls=stream_tool_calls,
                 )
         raise last_error or LLMError("LLM 流式调用失败", retryable=False)
 

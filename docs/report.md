@@ -35,8 +35,8 @@ React（Vite/TS）── JSON + POST SSE ──▶ FastAPI BFF（auth/视图/幂
 | 验证 | 结果 |
 |---|---|
 | 离线 eval | **33/33 PASS**；断言 418/418；2030.4 ms；¥0.0033（27 次 simulated 调用，4 案例含 unknown cost） |
-| Tool 切片 eval | 离线 6/6 PASS：selection 100% / 最终 groundedness 100% / model_groundedness 83.33% / fallback rate 66.67% / steps max 2/2；live 1/1 PASS（调用 `lookup_formula`，模型输出被守卫判未 grounded → grounded fallback） |
-| Live eval（deepseek-flash） | **4/4 PASS**（含 tool 切片 live case）；6 次调用；**¥0.012766**；tokens 9,882 / 1,944 / 11,826；avg 2,628.9 ms，max 5,595.0 ms |
+| Tool 切片 eval | 离线 6/6 PASS：selection 100% / 最终 groundedness 100% / model_groundedness 83.33% / fallback rate 66.67% / steps max 2/2；live 1/1 PASS（流式调用 `lookup_formula` 1 次、steps 2/2、grounding_checked=true；模型输出被保守守卫判 ungrounded，流式路径保留已流出文本不回撤，仅 trace 标记） |
+| Live eval（deepseek-flash） | **4/4 PASS**（含 tool 切片 live case）；6 次调用；**¥0.012973**；tokens 9,749 / 2,029 / 11,778；avg 2,589.3 ms，max 4,584.7 ms |
 | 可靠性演练 | kill→resume **1/1**（恢复续跑 3153 ms）；timeout→fallback **4/4**（709.9 ms，0 unhandled）；cost cap **¥0.01 → 3 次放行 / ¥0.0120 / 第 4 次拦截**，fallback OK |
 | 真实 LLM 全章 | **完整成功**：9/9 KP passed、`chapter_complete=true`、`status=ended`、`ended_reason=completed`；14/14 练习 correct；63 turns；236.35 s；解释文本 23,541 字符 |
 | 真实 LLM 调用/成本 | **54 次**（explain_plan 9 / explain 26 / feedback 14 / judge 5）；54/54 `finish_reason=stop`；0 error / fallback / parse_error；tokens 58,170 prompt + 44,020 completion = 102,190；cache hit 25,216 / miss 32,954；**¥0.20953832**（off-peak）；延迟 avg 4,288 ms / p95 10,934 ms / max 15,167 ms |
@@ -50,7 +50,7 @@ DeepSeek V4.1 Flash 人民币价格（每 1M tokens，off-peak / peak）：cache
 
 ## 局限
 
-- Explain tool 切片已实现并验收（离线 6/6 + live 1/1；最终 groundedness 100%，但真实模型输出被保守 grounding 守卫判为未 grounded 并走 fallback）；工具只在 `explain_stream` 生效，未覆盖 followup/hint/feedback，未做 plain-vs-tool A/B。
+- Explain tool 切片已实现并验收（离线 6/6 + live 1/1；OpenAI 兼容 provider 第 1 步即真流式，无工具时边生成边出 token；流式路径遇到 ungrounded 只记录不撤回，非流式/空输出仍走确定性 fallback）；真实模型输出被保守 grounding 守卫判 ungrounded（换写公式容易触发），工具只在 `explain_stream` 生效，未覆盖 followup/hint/feedback，未做 plain-vs-tool A/B。
 - M1a 无试听（恒扣 1 课时）；无 admin/cash UI 与课时管理 CLI；无多 worker 跨进程锁。
 - 仅 ch23、单租户、dev 登录；无真实 auth/DPIA；仅 numeric/short_text；无内容生成/审核流水线；无整章重学、前置 DAG、analytics。
 - LLM 讲解质量无 rubric eval（graph eval 只验状态机/契约行为）；未接 LangSmith；`hint` 仅练习可用；峰谷未建模节假日。

@@ -35,6 +35,8 @@ class OpenAICompatibleProvider:
     provider_name = "openai-compatible"
     # 该 provider 支持 OpenAI function/tool calling（M1a explain 有界 tool 切片）。
     supports_tools = True
+    # 支持在流式响应里累积 tool_calls（delta.tool_calls）。
+    supports_stream_tools = True
 
     def __init__(
         self,
@@ -62,6 +64,7 @@ class OpenAICompatibleProvider:
         # 最近一次流式调用的元信息；gateway 用它们写 trace/response。
         self.last_stream_finish_reason: str | None = None
         self.last_stream_usage: LLMUsage | None = None
+        self.last_stream_tool_calls: list[ToolCall] = []
         self._client = client or httpx.Client(
             timeout=httpx.Timeout(timeout_s, connect=10.0),
             transport=transport,
@@ -256,8 +259,10 @@ class OpenAICompatibleProvider:
         finish_reason: str | None = None
         usage_payload: dict[str, Any] | None = None
         stream_model: str | None = None
+        tool_call_slots: dict[int, dict[str, str]] = {}
         self.last_stream_finish_reason = None
         self.last_stream_usage = None
+        self.last_stream_tool_calls = []
         try:
             with self._client.stream(
                 "POST",
@@ -293,6 +298,30 @@ class OpenAICompatibleProvider:
                         finish_reason = choice.get("finish_reason") or finish_reason
                         delta = choice.get("delta") or {}
                         text = delta.get("content") or ""
+                        raw_tool_calls = delta.get("tool_calls")
+                        if isinstance(raw_tool_calls, list):
+                            for raw_call in raw_tool_calls:
+                                if not isinstance(raw_call, dict):
+                                    continue
+                                try:
+                                    slot_index = int(raw_call.get("index") or 0)
+                                except (TypeError, ValueError):
+                                    slot_index = 0
+                                slot = tool_call_slots.setdefault(
+                                    slot_index,
+                                    {"id": "", "name": "", "arguments": ""},
+                                )
+                                raw_id = raw_call.get("id")
+                                if isinstance(raw_id, str) and raw_id:
+                                    slot["id"] = raw_id
+                                function = raw_call.get("function")
+                                if isinstance(function, dict):
+                                    raw_name = function.get("name")
+                                    if isinstance(raw_name, str) and raw_name:
+                                        slot["name"] += raw_name
+                                    raw_arguments = function.get("arguments")
+                                    if isinstance(raw_arguments, str):
+                                        slot["arguments"] += raw_arguments
                     except (KeyError, IndexError, TypeError):
                         continue
                     if text:
@@ -312,7 +341,16 @@ class OpenAICompatibleProvider:
             )
         self.last_stream_finish_reason = finish_reason
         self.last_stream_usage = usage
-        if not saw_done and finish_reason not in ("stop", "length"):
+        self.last_stream_tool_calls = [
+            ToolCall(
+                id=slot["id"] or f"call_{idx}",
+                name=slot["name"].strip(),
+                arguments=slot["arguments"] or "{}",
+            )
+            for idx, slot in sorted(tool_call_slots.items())
+            if slot["name"].strip()
+        ]
+        if not saw_done and finish_reason not in ("stop", "length", "tool_calls"):
             raise LLMError(
                 "LLM 流式响应提前结束",
                 retryable=True,

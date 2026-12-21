@@ -151,8 +151,8 @@ cd frontend && npm run build
 | 项目 | 结果 |
 |---|---|
 | 离线 eval | **33/33 PASS**，pass_rate 100%，断言 418/418，耗时 2030.4 ms，成本 ¥0.0033（27 次 simulated 调用；4 条案例含无 usage 调用记为 unknown） |
-| Live eval（`--live --tag live`，deepseek-flash） | **4/4 PASS**（含 `live_explain_tool_slice`），6 次 LLM 调用，成本 **¥0.012766**，tokens 9,882 / 1,944 / 11,826，耗时 total 10,515.7 ms / avg 2,628.9 ms / max 5,595.0 ms |
-| Explain tool 切片（离线 6 + live 1） | 离线 6/6 PASS：selection_accuracy 100%、最终 groundedness 100%、model_groundedness 83.33%、fallback_rate 66.67%、steps_max 2/2、tool_calls 5、denied 1、errors 2；live：调用 `lookup_formula` 1 次、steps 2/2，模型输出被 grounding 守卫判为未 grounded → 确定性 grounded fallback |
+| Live eval（`--live --tag live`，deepseek-flash） | **4/4 PASS**（含 `live_explain_tool_slice`），6 次 LLM 调用，成本 **¥0.012973**，tokens 9,749 / 2,029 / 11,778，耗时 total 10,357.0 ms / avg 2,589.3 ms / max 4,584.7 ms |
+| Explain tool 切片（离线 6 + live 1） | 离线 6/6 PASS：selection_accuracy 100%、最终 groundedness 100%、model_groundedness 83.33%、fallback_rate 66.67%、steps_max 2/2、tool_calls 5、denied 1、errors 2；live：调用 `lookup_formula` 1 次、steps 2/2、grounding_checked=true（模型输出被判 ungrounded；流式路径保留已流出文本，不做撤回替换） |
 | 可靠性演练 | kill→resume **1/1**（恢复续跑 3153 ms）；timeout→fallback **4/4**（709.9 ms，0 unhandled）；cost cap **¥0.01 → 3 次放行 / ¥0.0120 / 第 4 次拦截** |
 | 真实 LLM 全章（ch23，9/9 KP） | **完整成功**：`chapter_complete=true`、`status=ended`、`ended_reason=completed`；63 turns、236.35 s、54 次 LLM 调用、102,190 tokens、**¥0.20953832**、0 错误/降级 |
 | 真实浏览器 E2E（真实 LLM API） | **通过**：登录→开课→流式讲解 3 段→例题跳过→numeric 练习 R=4.0/P=36/W=8640→提示→问老师→提交→「答对了」反馈；0 pageerror / 0 console error（仅初始 `/api/me` 401） |
@@ -174,13 +174,13 @@ Tool slice: cases=6 selection_accuracy=100.00% groundedness=100.00% model_ground
 
 | 案例 | 结果 | 调用 | 成本 (RMB) | 延迟 |
 |---|---|---:|---:|---:|
-| `live_explain_start` | PASS | 2 | ¥0.006020 | 5595 ms |
-| `live_hint_guard` | PASS | 1 | ¥0.001023 | 951 ms |
-| `live_short_text_judge` | PASS | 1 | ¥0.000389 | 438 ms |
-| `live_explain_tool_slice` | PASS | 2 | ¥0.005333 | 3532 ms |
-| 合计 | 4/4 PASS | 6 | ¥0.012766 | total 10515.7 ms / avg 2628.9 ms |
+| `live_explain_start` | PASS | 2 | ¥0.005350 | 4585 ms |
+| `live_hint_guard` | PASS | 1 | ¥0.001143 | 1231 ms |
+| `live_short_text_judge` | PASS | 1 | ¥0.000449 | 472 ms |
+| `live_explain_tool_slice` | PASS | 2 | ¥0.006030 | 4069 ms |
+| 合计 | 4/4 PASS | 6 | ¥0.012973 | total 10357.0 ms / avg 2589.3 ms |
 
-- `live_explain_tool_slice`：真实模型调用 `lookup_formula` 1 次、steps 2/2；但模型输出被保守 grounding 守卫判为未 grounded，最终走确定性 grounded fallback（最终 groundedness 100%）。
+- `live_explain_tool_slice`：真实模型调用 `lookup_formula` 1 次、steps 2/2、`grounding_checked=true`；模型输出仍被保守 grounding 守卫判为 ungrounded，但**流式路径不撤回已发送 token**（仅记录 `grounded=false` / `ungrounded_detected=true`），因此 `model_groundedness=0%`、`fallback_rate=0%`；离线缓冲路径仍验证 ungrounded→确定性 fallback。
 
 ### 真实 LLM 全章运行（2026-12-21，deepseek-flash，off-peak）
 
@@ -366,7 +366,7 @@ START → begin（读取 active 课次，注入时间盒；章节已完成则去
 
 ## M1a 已知局限与未做项
 
-- **Explain tool 切片（已完成）**：`lookup_formula` 只读工具（Trace → Allowlist → Schema → Timeout → Tool）+ `max_steps=2`（最多 1 次工具调用）+ grounding 守卫 + 确定性 fallback，仅在 `explain_stream` 生效，`LLM_EXPLAIN_TOOLS=0` 可关闭。离线 6 条 + live 1 条 eval 通过；工具选择准确率 100%、最终 groundedness 100%，但模型原始输出被保守 grounding 守卫判为未 grounded（83.33%）并走 fallback——真实模型换写公式容易触发 fallback。未做：followup/hint/feedback 工具、plain-vs-tool A/B、M2 多步工具。
+- **Explain tool 切片（已完成）**：`lookup_formula` 只读工具（Trace → Allowlist → Schema → Timeout → Tool）+ `max_steps=2`（最多 1 次工具调用）+ grounding 守卫，仅在 `explain_stream` 生效，`LLM_EXPLAIN_TOOLS=0` 可关闭；OpenAI 兼容 provider 第 1 步即真流式（流中累积 `delta.tool_calls`），无工具时边生成边出 token。离线 6 条 + live 1 条 eval 通过（离线工具选择 100%、最终 groundedness 100%；live 模型输出被保守守卫判 ungrounded，流式路径保留已流出文本并在 trace 标记，不回撤替换；空输出/非流式缓冲路径仍替换确定性 fallback）。未做：followup/hint/feedback 工具、plain-vs-tool A/B、M2 多步工具。
 - **无试听**：M1a 开课恒用 `single_40min` 扣 1 课时，`trial_40min` 延后到 M1b（PRD M1a「试听」验收偏差）。
 - **无 admin/cash UI 与课时管理 CLI**：管理员带班/审题、现金录课时 UI、`app.credits` CLI 均未实现；开发期通过 `api.server --dev-credits 10` 发放初始课时；`lesson_product`/`credit_txn`/`app_user` 表与种子数据已就绪。
 - **无多 worker 跨进程锁**：API 的 per-lesson 单飞锁是进程内锁；多 worker 部署需跨进程锁（M1b+）。单请求 SSE/断连不取消 turn 已实现。
@@ -376,7 +376,7 @@ START → begin（读取 active 课次，注入时间盒；章节已完成则去
 - **判分与质量**：short_text 走 LLM judge（可能 `needs_judge`）；graph eval 验证状态机行为，不含 LLM 讲解质量 rubric；未接入 LangSmith 同步（case source of truth 为 `evals/cases/*.yaml`，结果 JSON 可导出）。
 - **范围**：仅 Physics ch23、单租户、单演示学生 dev 登录；无真实 auth/IdP、无 RBAC、无真实学生数据合规（consent/DPIA gate 未做）；无 `mc`/`multi_part`/`symbolic`/带图题；无内容生成流水线与管理员审核工作台；无整章重学（单次章节学习）；无知识点前置 DAG（线性大纲）；无 analytics/留存看板。
 - **40 分钟时间盒**：真实人类节奏下 40 分钟现实覆盖约 3–5 个 KP；到点结算 timeout 后下一节续学（同章节进度保留，新 thread）。
-- **测试说明**：全量 unittest 数量随并行任务演进（tool 切片完成后 342 tests OK）；`full` 测试/演练均使用临时目录，不改 `data/` 与根 `trace.jsonl`。
+- **测试说明**：全量 unittest 数量随并行任务演进（tool 切片 + 流式修复后 343 tests OK）；`full` 测试/演练均使用临时目录，不改 `data/` 与根 `trace.jsonl`。
 
 ## 来源
 
