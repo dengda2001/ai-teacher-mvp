@@ -1,0 +1,30 @@
+{
+  "id": "reliability-drills",
+  "name": "reliability-drills",
+  "title": "T8 可靠性演练：kill→resume、timeout fallback、cost cap",
+  "description": "实现并运行三类可靠性演练：mid-lesson kill→resume、LLM timeout→fallback、cost cap；记录 3 个数字与脚本/测试/文档。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P1",
+  "creator": "dd",
+  "assignee": "dd",
+  "createdAt": "2026-12-21",
+  "completedAt": "2026-12-21",
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "scripts/reliability_drills.py",
+    "tests/test_reliability_drills.py",
+    "docs/reliability.md"
+  ],
+  "notes": "3 drills implemented and passing: kill resume 1/1 (version=2, timeline=1 preserved, recovery ~3153 ms, continue v2->v3 OK); timeout fallback 4/4 (planner+explain+grader+hint, 0 unhandled errors, retries=1 each, ~710 ms); cost cap RMB 0.0100 allowed 3 calls, spent RMB 0.0120, blocked at call 4, fallback OK (~517 ms). tests.test_reliability_drills 5 tests OK; full suite 322 tests OK; data/ch23_legacy.sqlite restored clean.",
+  "meta": {}
+}
