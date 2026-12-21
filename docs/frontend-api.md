@@ -30,7 +30,7 @@
 | D14 | 幂等与并发 | **action_id 幂等键（持久化，优先于 expected_version 校验）+ expected_version 乐观锁 + 断连不中断 turn + 回放流** | 覆盖双击提交、弱网重试、多标签页冲突、刷新恢复；重复已完成 action_id 返回仅含 `turn_completed{replayed:true}` 的回放流；失败记录可重执行或按进度回放 |
 | D15 | 开课与下课 | **幂等 `POST /api/lessons`（纯 JSON）**；M1a 恒用 `single_40min` 扣 1 课时、无试听逻辑；无课时 402、章节完成 409、章节不可开 409；过期 active 直接复用不扣费；summary 后由学生主动点「开始下一节」 | 不会自动扣课时；重复开课复用 active 课次（含过期未结算课次） |
 | D16 | 错误模型 | **分层错误对象 `{code, message, retryable}`**：HTTP JSON 信封 + 流内 `error` 事件；图内降级不算错误，判分结论用 `verdict` 字符串枚举 | 前端可针对无课时/版本冲突/可重试错误/401/403 给出正确引导 |
-| D17 | 讲解呈现 | **流式文本 + 段元信息（标题/目标/序号）+ 图示/公式** | 保留 PPT 式分段和教材图示；文本按纯文本段落渲染 |
+| D17 | 讲解呈现 | **流式文本 + 段元信息（标题/目标/序号）+ 图示/公式** | 保留 PPT 式分段和教材图示；流式文本按安全 Markdown 子集渲染（标题/粗斜体/行内代码/代码块/列表/引用/表格/链接，无 `dangerouslySetInnerHTML`） |
 | D18 | 交付物 | 设计文档 + TS 契约类型 + JSONL 事件样例 + HTML 交互原型与截图 | 前端可直接按契约实现与写 mock |
 | D19 | 复习反馈门（P1） | **复习提交后停在 `student_turn(last_node="review_feedback")` 输出 `FeedbackPrompt(stage:"review")`** | 展示 verdict/detail/feedback + 继续/问老师；反馈后可追问并返回同一门；continue 进入下一复习题或最后一道 → `review_end` → 同 turn 讲解流；review 无 mastery/retry/hint |
 | D20 | 判分失败可重试（P2） | **图不变，`student_turn` 在 attempt<MAX_ATTEMPTS 时无论 verdict 都可给 retry；前端原样渲染 `actions`** | needs_judge/error 若 `actions` 含 retry 则显示；重试重新判分，不计 evidence（两者本就不是 evidence） |

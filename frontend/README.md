@@ -123,3 +123,8 @@ src/
 - 说明：`ApiError` 线上形状不含 HTTP 状态码与 `snapshot`；`409 version_conflict /
   chapter_complete` 的 `snapshot` 位于顶层错误信封 `{ error, snapshot }`，前端在
   `http.ts` 中解析并附加到 `ApiError` 实例上供 reducer 使用。
+
+
+## Markdown 渲染
+
+讲解/追问/反馈/提示等 LLM 文本由 `src/markdown.tsx` 渲染为安全的 React 节点（标题、粗斜体、行内代码、代码块、列表、引用、表格、链接；不使用 `dangerouslySetInnerHTML`；流式期间自动补齐未闭合标记）。

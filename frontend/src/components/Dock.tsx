@@ -6,6 +6,7 @@ import type {
   Snapshot,
 } from '../api/contract'
 import { kpTitleOf, stageName, verdictMeta } from '../format'
+import { Markdown } from '../markdown'
 import type { Timing } from '../state/timing'
 import { formatCountdown } from '../state/timing'
 import type { LessonController } from '../state/useLessonController'
@@ -293,7 +294,9 @@ function HintBox({ prompt }: { prompt: QuestionPrompt }) {
   return (
     <div className="hint-box">
       <span className="tag">Hint · Lv.{hint.level}</span>
-      <span>{hint.text}</span>
+      <span className="hint-text">
+        <Markdown text={hint.text} />
+      </span>
     </div>
   )
 }
@@ -313,7 +316,9 @@ function FeedbackBody({ prompt }: { prompt: FeedbackPrompt }) {
         <div>
           <div className="fb-title">{vm.label}</div>
           {prompt.detail ? <div className="ask-hint">{prompt.detail}</div> : null}
-          <div className="fb-text">{prompt.feedback}</div>
+          <div className="fb-text">
+            <Markdown text={prompt.feedback} />
+          </div>
           {retryNote ? <div className="ask-hint">{retryNote}</div> : null}
           {prompt.mastery ? (
             <div className="mastery-line">
@@ -544,7 +549,9 @@ function SummaryDock({
         kpLabel={kpLabel}
         progressOverride={prompt.chapter_complete ? '本章已完成' : '本节已结束'}
       />
-      <h2 className="dock-stem">{prompt.text}</h2>
+      <div className="dock-stem">
+        <Markdown text={prompt.text} />
+      </div>
       <div className="summary-grid">
         <div className="summary-cell">
           <div className="k">本节覆盖</div>

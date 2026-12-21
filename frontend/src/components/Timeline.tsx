@@ -12,6 +12,7 @@ import type {
   TimelineEntry,
 } from '../api/contract'
 import { followupStageLabel, kpTitleOf, verdictMeta } from '../format'
+import { Markdown } from '../markdown'
 import type { LessonState } from '../state/lessonReducer'
 
 interface TimelineProps {
@@ -81,10 +82,7 @@ function ExplainBlock({ entry, streaming }: { entry: ExplainEntry; streaming: bo
         <span>{entry.kp_title || entry.kp_id}</span>
       </div>
       <h3 className="entry-title">{entry.title || '讲解'}</h3>
-      <p className="prose">
-        {entry.text}
-        {streaming ? <span className="cursor" aria-hidden="true" /> : null}
-      </p>
+      <Markdown text={entry.text} streaming={streaming} className="prose" />
       {(entry.equations ?? []).map((eq, idx) => (
         <div className="equation-row" key={`${entry.id}-eq-${idx}`}>
           <span className="k">公式</span>
@@ -142,10 +140,7 @@ function FollowupBlock({ entry, streaming }: { entry: FollowupEntry; streaming: 
       </div>
       <div className="qa-answer">
         <span className="who">老师回答</span>
-        <p className="prose">
-          {entry.answer}
-          {streaming ? <span className="cursor" aria-hidden="true" /> : null}
-        </p>
+        <Markdown text={entry.answer} streaming={streaming} className="prose" />
       </div>
     </article>
   )
@@ -190,7 +185,7 @@ function ExampleBlock({ entry }: { entry: ExampleEntry }) {
         ) : null}
         <div className="solution-box">
           <b>解答：</b>
-          {entry.solution?.text ?? ''}
+          <Markdown text={entry.solution?.text ?? ''} />
         </div>
         <ol className="steps">
           {(entry.solution?.steps ?? []).map((step, idx) => (
@@ -236,7 +231,9 @@ function GradedBlock({ entry }: { entry: PracticeEntry | ReviewEntry }) {
             {entry.detail}
           </div>
         ) : null}
-        <div className="hist-sub">{entry.feedback}</div>
+        <div className="hist-sub">
+          <Markdown text={entry.feedback} />
+        </div>
         {hints && hints.length > 0 ? (
           <div className="hist-sub" style={{ marginTop: 6, color: 'var(--muted)' }}>
             提示记录：{hints.map((h) => `Lv.${h.level} ${h.text}`).join(' · ')}
@@ -254,7 +251,9 @@ function SummaryBlock({ entry }: { entry: SummaryEntry }) {
         <span>总结</span>
       </div>
       <div className="hist">
-        <div className="hist-sub">{entry.text}</div>
+        <div className="hist-sub">
+          <Markdown text={entry.text} />
+        </div>
       </div>
     </article>
   )
