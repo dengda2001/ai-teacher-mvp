@@ -1,13 +1,13 @@
 # ai-teacher-mvp
 
-面向**爱尔兰 Leaving Cert（高中毕业考试）物理 ch23《Heating Effect of an Electric Current》**的 **M1a 单章教学工作流运行时**（teaching workflow runtime）。
+面向爱尔兰 Leaving Cert 的多章节教学系统。默认教材为物理第 23 章。数学第 7 章 Financial Maths 已在隔离库完成演练，尚未发布。参见[通用导入和复现说明](docs/question-bank.md#chapter-import-and-isolated-rehearsal)。
 
 当前实现（2026-12-21，分支 `feat/m1a-data-llm`）包括：
 
 - **固定 LangGraph 教学图 + 确定性控制面**：知识点顺序、判分、掌握度、重讲、时间盒、追问落点全部由代码决定；LLM（大语言模型）只负责讲解、例题/练习题反馈、提示、追问与 short_text 判定。
 - **真实 LLM 接入**：OpenAI 兼容 `chat/completions` 网关（Gateway），当前配置使用 DeepSeek V4.1 Flash；带人民币（RMB/CNY）计费、缓存命中/未命中 token 分价、峰谷时价、调用前累计成本上限（cost cap）与 JSONL trace（链路追踪）。
 - **FastAPI BFF（Backend for Frontend，面向前端的后端）**：同源 HttpOnly Cookie 认证、开课纯 JSON、turn 单请求 SSE（Server-Sent Events，服务器推送事件）流式输出、`action_id` 幂等、乐观锁版本、append-only turn 日志与持久化 checkpoint（检查点）。
-- **React 学生端**：时间线（timeline）+ 固定交互区（dock），9 节点大纲与掌握度、流式讲解、例题、多字段 numeric 与 short_text 输入、分级提示、问老师、复习反馈门、倒计时/过期结算、总结/章节完成态；内置 mock（模拟）模式。
+- **React 学生端**：时间线（timeline）+ 固定交互区（dock），选章、按章续课、大纲与掌握度、流式讲解、例题、数值、短答和多小问输入、分级提示、问老师、复习反馈门、倒计时/过期结算、总结/章节完成态；内置 mock（模拟）模式。
 - **SQLite 数据层**：19 张表 + 1 个视图（`PRAGMA user_version = 2`），schema/seed 自动初始化与旧库升级。
 - **验证与可靠性**：YAML eval（评测）harness（评测执行框架，27 条离线 + 3 条 live）、三类可靠性演练（kill→resume、timeout→fallback、cost cap）、真实 LLM 全章跑通与真实浏览器 E2E（端到端）冒烟。
 
@@ -23,7 +23,7 @@
 | 标题 | Heating Effect of an Electric Current |
 | 学科 | 物理（爱尔兰 Leaving Cert） |
 | 知识点 | 10（9 个可教学大纲节点 `is_teachable=1`，1 个公式表工具 `formula_sheet`） |
-| 练习题 | 14（numeric 9 + short_text 5，答案与 `answer_spec` 齐备） |
+| 练习题 | 原题 14，当前可选 13（numeric 9 + short_text 4）。Q05 绘图题已停用，保留历史版本。 |
 | 例题 | 8（讲解自检用，与练习题分离，不计 mastery） |
 | 讲义块 | 59 `lesson_block` / 7 条公式 / 4 个图示（svg/html） |
 | 种子用户 | 2（demo 学生 + admin）；默认演示学生 `student_id=2` |
@@ -182,7 +182,7 @@ Tool slice: cases=6 selection_accuracy=100.00% groundedness=100.00% model_ground
 
 - `live_explain_tool_slice`：真实模型调用 `lookup_formula` 1 次、steps 2/2、`grounding_checked=true`；模型输出仍被保守 grounding 守卫判为 ungrounded，但**流式路径不撤回已发送 token**（仅记录 `grounded=false` / `ungrounded_detected=true`），因此 `model_groundedness=0%`、`fallback_rate=0%`；离线缓冲路径仍验证 ungrounded→确定性 fallback。
 
-### 真实 LLM 全章运行（2026-12-21，deepseek-flash，off-peak）
+### 真实 LLM 全章运行（停用 Q05 前，2026-12-21，deepseek-flash，off-peak）
 
 环境：临时 SQLite + 临时 trace + 空闲端口，`--components llm --dev-credits 10`，`LLM_MAX_COST_RMB=1.5` 兜底；Python HTTP/SSE 客户端自动驱动（例题跳过；numeric 用 seed 标准值；short_text 提交参考文本；反馈后继续；不重试）。
 
@@ -346,6 +346,10 @@ START → begin（读取 active 课次，注入时间盒；章节已完成则去
 
 | 文档 | 内容 |
 |---|---|
+| [教学诊断](docs/teaching-diagnosis.md) | M1a 技术和师生体验诊断，含误判与续课证据 |
+| [离线审题库](docs/question-bank.md) | 1,276 条待审练习、452 条例题、数值与分问复核、知识点覆盖 |
+| [教材适配](docs/material-audit.md) | 三学科教材盘点、可用范围与缺口 |
+| [教学改进任务](docs/teaching-backlog.md) | T01–T29 依赖、改动位置与验收场景 |
 | `docs/prd.md` | 产品需求：目标、用户故事、M1a/M1b 切片与验收 |
 | `docs/architecture.md` | 目标架构、数据模型、运行时与中间件设计 |
 | `docs/contracts.md` | 数据模型契约、枚举、掌握度/记忆/恢复/幂等与 turn 日志 |

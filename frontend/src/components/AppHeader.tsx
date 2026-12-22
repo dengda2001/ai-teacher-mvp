@@ -12,7 +12,7 @@ export function AppHeader({ controller }: { controller: LessonController }) {
   const snapshot = state.snapshot
   if (!snapshot) return null
 
-  const subject = snapshot.chapter.subject || 'Physics'
+  const subject = snapshot.chapter.subject || '课堂'
   const title = snapshot.chapter.title
   const summaryEnded =
     snapshot.status === 'ended' && snapshot.prompt?.kind === 'summary'
@@ -50,6 +50,10 @@ export function AppHeader({ controller }: { controller: LessonController }) {
         <div className="title">{title}</div>
       </div>
       <div className="header-spacer" />
+      <button type="button" className="btn ghost" onClick={controller.returnToOpenScreen}
+        disabled={state.busy !== 'idle' || state.recovering} title="返回目录，课堂计时继续">
+        选章
+      </button>
       <div className={`timer ${warn ? 'warn' : ''}`} role="timer" aria-live="polite">
         <span className="dot" />
         {timerText}

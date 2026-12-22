@@ -1,0 +1,33 @@
+{
+  "id": "teach-t21",
+  "name": "teach-t21",
+  "title": "T21 单生学情报告",
+  "description": "repos、api/app.py、view、教师报告组件。聚合独立与受助结果、错因依据和建议。",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "dd",
+  "assignee": "dd",
+  "createdAt": "2026-12-21",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "feat/m1a-data-llm",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": "12-21-teaching-quality",
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "execution_order": 23,
+    "depends_on": [
+      "teach-t06",
+      "teach-t12",
+      "teach-t14"
+    ]
+  }
+}

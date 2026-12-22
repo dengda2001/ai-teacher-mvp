@@ -226,6 +226,9 @@ def _grade_with_retry(
     trace_id: str | None = None,
 ) -> GradeResult:
     """grader 最多调用 2 次：异常或 needs_judge 时重试一次，仍失败按 needs_judge 返回。"""
+    # A resumed checkpoint may still point to an item retired after it was served.
+    if item.get("item_status") == 1:
+        return GradeResult(verdict=Verdict.NEEDS_JUDGE, score=None, detail="题目已停用，不计分。")
     last: GradeResult | None = None
     for _ in range(2):
         try:
@@ -615,7 +618,7 @@ def review_prev(
         return skip()
 
     # 1. 取最近的 lesson_summary（kind=3）。
-    entries = repos.memory.load_pack(student_id, None, limit=20)
+    entries = repos.memory.load_pack(student_id, None, limit=20, chapter_id=chapter_id)
     summaries = [
         entry
         for entry in entries
@@ -1720,6 +1723,7 @@ def practice(
                 "answer_attempt": attempt_no,
                 "hint_level": hint_level,
                 "last_node": "practice",
+                "asked_item_id": version_id,
                 "pending_question": text,
                 "last_feedback": None,
                 "last_submission": None,
@@ -1806,6 +1810,16 @@ def grade(
         "trace_id": ctx.trace_id,
         "created_at": now_ms,
     }
+    # Never infer independence from answer length, formula syntax or an omitted unit.
+    hint_level = int(state.get("hint_level") or 0)
+    if attempt_no > 1 or cycle > 0:
+        support = "repeat"
+    elif hint_level > 0:
+        support = "hint"
+    elif state.get("asked_item_id") == item_version_id:
+        support = "question"
+    else:
+        support = "independent"
     event_payload = {
         "tenant_id": tenant_id,
         "student_id": student_id,
@@ -1818,6 +1832,8 @@ def grade(
                 "kp_id": kp_id,
                 "verdict": verdict,
                 "score": score,
+                "support": support,
+                "hint_level": hint_level,
                 "source": int(AnswerSource.PRACTICE),
             },
             ensure_ascii=False,
@@ -1927,13 +1943,19 @@ def grade(
         else:
             feedback = "这次还没完全正确，我们看一下关键步骤。"
 
+    diagnosis = getattr(feedback, "diagnosis", None)
+    if verdict not in (Verdict.INCORRECT, Verdict.PARTIAL):
+        diagnosis = None
     return {
         "last_verdict": {
             "verdict": verdict,
             "level": level,
             "evidence_n": evidence_n,
+            "support": support,
+            "diagnosis": diagnosis,
         },
-        "last_feedback": feedback,
+        "asked_item_id": None,
+        "last_feedback": str(feedback),
         "last_submission": submission,
         "last_node": "grade",
         "submission": None,
@@ -2184,13 +2206,19 @@ def followup_agent(
             }
         },
     )
-    return Command(
-        goto=return_node,
-        update={
-            "messages": [message],
-            "pending_question": None,
-        },
-    )
+    update = {"messages": [message], "pending_question": None}
+    previous = state.get("last_verdict") or {}
+    candidate = previous.get("diagnosis") or {}
+    if last_node == "grade" and candidate.get("status") in ("candidate", "discussed", "revised"):
+        revision = getattr(text, "diagnosis", None)
+        if not revision and candidate.get("status") != "candidate":
+            return Command(goto=return_node, update=update)
+        # A follow-up may challenge the hypothesis. It is never evidence of a new answer.
+        update["last_verdict"] = {
+            **previous,
+            "diagnosis": revision or {**candidate, "status": "discussed"},
+        }
+    return Command(goto=return_node, update=update)
 
 
 def _remaining_practice_versions(

@@ -88,7 +88,7 @@ export default function App() {
           openError={state.openError}
           openCompleteSnapshot={state.openCompleteSnapshot}
           onOpen={controller.openLesson}
-          onRetry={controller.retryOpen}
+          getChapters={controller.getChapters}
           onLogout={controller.logout}
         />
       )

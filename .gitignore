@@ -14,3 +14,6 @@ trace.jsonl
 *.local
 .env
 .env.*
+
+# Local teacher review snapshots include private source text and answer keys
+/data/bank-review*/

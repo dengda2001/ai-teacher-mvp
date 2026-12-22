@@ -1,0 +1,29 @@
+{
+  "id": "teach-t06",
+  "name": "teach-t06",
+  "title": "T06 拆分本节和累计进度",
+  "description": "nodes、repos、view、Dock。按 lesson_session_id 聚合事件，区分未测与薄弱，保留空数组。",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P1",
+  "creator": "dd",
+  "assignee": "dd",
+  "createdAt": "2026-12-21",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "feat/m1a-data-llm",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": "12-21-teaching-quality",
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "execution_order": 12,
+    "depends_on": []
+  }
+}

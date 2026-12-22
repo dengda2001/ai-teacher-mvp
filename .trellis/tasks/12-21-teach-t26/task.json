@@ -1,0 +1,32 @@
+{
+  "id": "teach-t26",
+  "name": "teach-t26",
+  "title": "T26 多人并发与恢复压测",
+  "description": "api/service.py、repos、scripts、docs/reliability.md。模拟并发开课、SSE 断线、服务重启和预算耗尽。",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P3",
+  "creator": "dd",
+  "assignee": "dd",
+  "createdAt": "2026-12-21",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "feat/m1a-data-llm",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": "12-21-teaching-quality",
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "execution_order": 28,
+    "depends_on": [
+      "teach-t05",
+      "teach-t08"
+    ]
+  }
+}

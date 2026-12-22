@@ -13,6 +13,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from infra.item_rules import supplement_legacy_item
 from domain.enums import KPStatus, LessonStatus, Verdict
 from domain.repositories import Repos, Row
 
@@ -281,6 +282,7 @@ class SqliteItemRepo:
         data = _dict(row)
         if data is None:
             return None
+        supplement_legacy_item(data)
         provenance = data.get("provenance")
         if isinstance(provenance, str) and provenance.strip():
             try:
@@ -508,7 +510,10 @@ class SqliteMemoryRepo:
     def __init__(self, conn: sqlite3.Connection) -> None:
         self.conn = conn
 
-    def load_pack(self, student_id: int, kp_id: int | None, limit: int = 10) -> list[Row]:
+    def load_pack(
+        self, student_id: int, kp_id: int | None, limit: int = 10,
+        *, chapter_id: int | None = None,
+    ) -> list[Row]:
         """按类别取记忆包：当前 KP 条目 + 最近 1–2 条 summary + confirmed 偏好。
 
         分类查询后再合并，避免大量 lesson_summary 把当前 KP 记忆/偏好挤出 limit。
@@ -527,14 +532,22 @@ class SqliteMemoryRepo:
                 rows.append(item)
 
         # 最近 summary：教学记忆需要 2 条；纯 review_prev 调用时保留最近 5 条。
+        scope = ""
+        params = [student_id]
+        if kp_id is not None:
+            scope = "AND chapter_id=(SELECT chapter_id FROM knowledge_point WHERE id=?) "
+            params.append(kp_id)
+        elif chapter_id is not None:
+            scope = "AND chapter_id=? "
+            params.append(chapter_id)
         summary_limit = min(limit, 2 if kp_id is not None else 5)
         add(
             _dicts(
                 self.conn.execute(
                     "SELECT * FROM student_memory WHERE student_id=? "
                     "AND kind=3 AND status NOT IN (2, 3) "
-                    "ORDER BY last_seen_at DESC, id DESC LIMIT ?",
-                    (student_id, summary_limit),
+                    f"{scope}ORDER BY last_seen_at DESC, id DESC LIMIT ?",
+                    (*params, summary_limit),
                 ).fetchall()
             )
         )
@@ -882,15 +895,32 @@ class SqliteBffRepo:
 
     def get_chapter(self, chapter_id: int) -> Row | None:
         row = self.conn.execute(
-            "SELECT * FROM chapter WHERE id=?", (chapter_id,)
+            "SELECT c.*, s.code AS subject_code FROM chapter c "
+            "JOIN subject s ON s.id=c.subject_id WHERE c.id=?", (chapter_id,)
         ).fetchone()
         return _dict(row)
 
     def get_chapter_by_code(self, code: str) -> Row | None:
         row = self.conn.execute(
-            "SELECT * FROM chapter WHERE code=?", (code,)
+            "SELECT c.*, s.code AS subject_code FROM chapter c "
+            "JOIN subject s ON s.id=c.subject_id WHERE c.code=?", (code,)
         ).fetchone()
         return _dict(row)
+
+    def teachable_chapters(self, student_id: int) -> list[Row]:
+        rows = self.conn.execute(
+            """SELECT c.id, c.code, c.title, s.name AS subject,
+                      p.status AS progress_status, l.id AS active_session
+               FROM chapter c JOIN subject s ON s.id=c.subject_id
+               LEFT JOIN v_chapter_progress p ON p.chapter_id=c.id AND p.student_id=?
+               LEFT JOIN lesson_session l ON l.chapter_id=c.id AND l.student_id=? AND l.status=1
+               WHERE c.status=1 AND s.status=0 AND EXISTS (
+                   SELECT 1 FROM knowledge_point kp WHERE kp.chapter_id=c.id AND kp.is_teachable=1
+               )
+               ORDER BY s.id, c.ordinal, c.id""",
+            (student_id, student_id),
+        ).fetchall()
+        return _dicts(rows)
 
     def list_chapters(self) -> list[Row]:
         rows = self.conn.execute("SELECT * FROM chapter ORDER BY ordinal, id").fetchall()
@@ -916,6 +946,32 @@ class SqliteBffRepo:
             (student_id,),
         ).fetchone()
         return int(row["balance"] if row is not None else 0)
+
+    def correct_evidence(self, student_id: int, chapter_id: int) -> dict[int, dict[str, int]]:
+        """Count correct practices by assistance. Never infer support for legacy answers."""
+        rows = self.conn.execute(
+            """SELECT i.knowledge_point_id, a.attempt_no, a.cycle, e.props
+               FROM answer a JOIN item_version v ON a.item_version_id=v.id
+               JOIN item i ON v.item_id=i.id JOIN knowledge_point kp ON kp.id=i.knowledge_point_id
+               LEFT JOIN event e ON e.client_event_id=a.submission_id AND e.student_id=a.student_id
+               WHERE a.student_id=? AND kp.chapter_id=? AND a.source=0 AND a.verdict=1
+                 AND i.status=0 AND i.purpose=1""",
+            (student_id, chapter_id),
+        )
+        totals: dict[int, dict[str, int]] = {}
+        for kp, attempt, cycle, props in rows:
+            try:
+                data = json.loads(props or "{}")
+            except ValueError:
+                data = {}
+            kind = data.get("support") if isinstance(data, dict) else None
+            if attempt > 1 or cycle > 0:
+                kind = "repeat"
+            elif kind not in ("independent", "hint", "question"):
+                kind = "unknown"
+            counts = totals.setdefault(kp, {})
+            counts[kind] = counts.get(kind, 0) + 1
+        return totals
 
     def list_kp_progress(self, student_id: int, chapter_id: int) -> list[Row]:
         rows = self.conn.execute(

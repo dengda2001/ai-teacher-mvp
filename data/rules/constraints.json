@@ -1,0 +1,30 @@
+{
+  "ch23-heating-effect-of-an-electric-current:heat:1": {
+    "role": "pilot_practice"
+  },
+  "ch23-heating-effect-of-an-electric-current:filament:5": {
+    "restriction": "retired_drawing"
+  },
+  "ch23-heating-effect-of-an-electric-current:filament:6": {
+    "restriction": "requires_written_scoring"
+  },
+  "ch23-heating-effect-of-an-electric-current:home:11": {
+    "role": "pilot_practice"
+  },
+  "ch23-heating-effect-of-an-electric-current:earth:13": {
+    "restriction": "requires_written_scoring"
+  },
+  "ch23-heating-effect-of-an-electric-current:energy:19": {
+    "exposure_family": "kwh-4.3"
+  },
+  "ch23-heating-effect-of-an-electric-current:energy:20": {
+    "role": "pilot_practice"
+  },
+  "ch23-heating-effect-of-an-electric-current:water:21": {
+    "restriction": "requires_written_scoring",
+    "exposure_family": "kwh-4.3"
+  },
+  "ch21-potential-difference-and-electromotive-force:power:4B": {
+    "exposure_family": "kwh-4.3"
+  }
+}

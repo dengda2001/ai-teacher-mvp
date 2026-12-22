@@ -203,6 +203,11 @@ def create_app(
         student_id = _auth_student(request, service)
         return JSONResponse(content=service.me(student_id))
 
+    @app.get("/api/chapters")
+    async def chapters(request: Request):
+        student_id = _auth_student(request, service)
+        return JSONResponse(content=service.chapters(student_id))
+
     @app.post("/api/lessons")
     async def open_lesson(request: Request):
         student_id = _auth_student(request, service)

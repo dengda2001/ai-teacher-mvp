@@ -19,9 +19,11 @@ from typing import Any, Callable, Iterator
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.types import Command
 
-from app.seed import CHAPTER_CODE, SCHEMA_VERSION, seed_ch23
+from app.seed import CHAPTER_CODE, SCHEMA_VERSION, retire_legacy_drawing, seed_ch23
 from domain.repositories import Repos
 from infra.sqlite import open_store
+from llm.numeric_input import parse_quantity
+from api.multipart import validate_parts
 from runtime.teaching.contracts import RunContext
 from runtime.teaching.graph import GraphDeps, build_graph
 
@@ -513,6 +515,9 @@ class _TurnExecution:
                 if message is None and messages:
                     message = messages[-1]
                 self._finalize_followup_message(message)
+                diagnosis = (merged.get("last_verdict") or {}).get("diagnosis")
+                if diagnosis and self.pending_entries and self.pending_entries[-1]["kind"] == "followup":
+                    self.pending_entries[-1]["_meta"]["diagnosis"] = diagnosis
             elif node == "example_grade" and isinstance(merged, dict):
                 result = merged.get("example_result")
                 if isinstance(result, dict):
@@ -742,6 +747,10 @@ class _TurnExecution:
                 "_meta": {"item_version_id": qid},
             }
         )
+        if lv.get("diagnosis"):
+            entry["_meta"]["diagnosis"] = lv["diagnosis"]
+        if lv.get("support"):
+            entry["support"] = lv["support"]
         self.pending_entries.append(entry)
 
     def _create_review_entry(self, update: dict[str, Any]) -> None:
@@ -850,6 +859,8 @@ class _TurnExecution:
                 continue
             payload = sanitize_entry_payload(entry)
             meta = entry.get("_meta") if isinstance(entry.get("_meta"), dict) else {}
+            if meta.get("diagnosis"):
+                payload["_diagnosis"] = meta["diagnosis"]
             if kind_name in ("practice", "review"):
                 qid_int = iv_internal(entry.get("question_id"))
                 if meta.get("item_version_id") is not None:
@@ -998,6 +1009,8 @@ class BffService:
         self.auto_seed = auto_seed
         if auto_seed and _db_needs_seed(self.db_path):
             seed_ch23(self.db_path)
+        elif auto_seed:
+            retire_legacy_drawing(self.db_path)
         self.now_fn = now_fn or _now_ms
         self.teacher = teacher
         self.grader = grader
@@ -1309,10 +1322,24 @@ class BffService:
         return session
 
     # ------------------------------------------------------------ open lesson
+    def chapters(self, student_id: int) -> dict[str, Any]:
+        with self._store() as store:
+            rows = store.bff.teachable_chapters(student_id)
+        chapters = []
+        for row in rows:
+            status = {2: "completed", 3: "review"}.get(
+                row["progress_status"], "active" if row["active_session"] else "available"
+            )
+            chapters.append({
+                "chapter_id": row["code"], "title": row["title"],
+                "subject": row["subject"], "status": status,
+            })
+        return {"chapters": chapters}
+
     @staticmethod
-    def _normalize_chapter(value: Any) -> str:
+    def _normalize_chapter(value: Any) -> str | None:
         if value is None or value == "":
-            return CHAPTER_CODE
+            return None
         if not isinstance(value, str):
             raise errs.invalid_input("chapter_id 必须是字符串。", field="chapter_id")
         text = value.strip()
@@ -1325,22 +1352,18 @@ class BffService:
                 student = store.bff.get_student(student_id)
                 if student is None or int(student.get("status", 0) or 0) != 0:
                     raise errs.unauthorized()
-                chapter = store.bff.get_chapter_by_code(chapter_code)
+                chapters = store.bff.teachable_chapters(student_id)
+                chapter = next(
+                    (row for row in chapters if chapter_code is None or row["code"] == chapter_code),
+                    None,
+                )
                 if chapter is None:
-                    raise errs.chapter_not_available("未找到指定章节。")
-                if int(chapter.get("status", 1) or 0) != 1:
-                    raise errs.chapter_not_available()
+                    raise errs.chapter_not_available("未找到可教学的章节。")
                 chapter_id = int(chapter["id"])
-                progress = store.repos.progress.chapter_progress(student_id, chapter_id)
-                if progress is not None:
-                    status = int(progress.get("status", 0) or 0)
-                    if status == 2:
-                        raise errs.chapter_complete()
-                    if status == 3:
-                        raise errs.chapter_not_available("章节有待复习的知识点，暂不可开课。")
-                kps = store.bff.list_teachable_kps(chapter_id)
-                if not kps:
-                    raise errs.chapter_not_available()
+                if chapter["progress_status"] == 2:
+                    raise errs.chapter_complete()
+                if chapter["progress_status"] == 3:
+                    raise errs.chapter_not_available("章节有待复习的知识点，暂不可开课。")
                 active = store.repos.sessions.get_active(student_id, chapter_id)
                 now = int(self.now_fn())
                 if active is not None:
@@ -1382,6 +1405,10 @@ class BffService:
 
     def get_state(self, student_id: int, lesson_id_raw: str) -> dict[str, Any]:
         with self._store() as store:
+            # Read lesson version, running turn and timeline from one SQLite snapshot.
+            # Otherwise a turn may finish between reading the version and the turn.
+            if not store.conn.in_transaction:
+                store.conn.execute("BEGIN")
             session = self._session_for_student(store, student_id, lesson_id_raw)
             return self._build_snapshot_for_session(store, session)
 
@@ -1456,28 +1483,44 @@ class BffService:
             kind = input_obj.get("kind")
             if kind != prompt_kind:
                 raise errs.invalid_input("输入类型不匹配。", field="kind")
+            if prompt_kind == "multi_part":
+                parts = validate_parts(input_spec, input_obj.get("parts"))
+                resume = {"type": "submit", "answer": json.dumps(parts, ensure_ascii=False)}
+                if isinstance(action.get("think_s"), (int, float)):
+                    resume["think_s"] = action["think_s"]
+                return resume
             if prompt_kind == "numeric":
                 values = input_obj.get("values")
                 if not isinstance(values, dict):
                     raise errs.invalid_input("numeric 输入缺少 values。", field="values")
-                expected_keys: list[str] = []
+                units: dict[str, str] = {}
                 for field in input_spec.get("fields") or []:
                     if isinstance(field, dict) and field.get("key") is not None:
-                        expected_keys.append(str(field["key"]))
-                missing = [key for key in expected_keys if key not in values]
+                        units[str(field["key"])] = str(field.get("unit") or "")
+                missing = [key for key in units if key not in values]
                 if missing:
                     raise errs.invalid_input(
                         f"缺少字段：{missing[0]}。", field=missing[0]
                     )
-                extra = [key for key in values.keys() if key not in expected_keys]
+                written = {part["key"] for part in input_spec.get("written", [])}
+                for key in written.intersection(values):
+                    if not isinstance(values[key], str) or len(values[key]) > 1000:
+                        raise errs.invalid_input(f"{key} 需填写不超过 1000 字的文字。", field=key)
+                extra = [key for key in values if key not in units and key not in written]
                 if extra:
                     raise errs.invalid_input(
                         f"未知字段：{extra[0]}。", field=str(extra[0])
                     )
-                for key in expected_keys:
+                for key, unit in units.items():
                     if not isinstance(values.get(key), str):
                         raise errs.invalid_input(
                             f"字段 {key} 必须是字符串。", field=key
+                        )
+                    if parse_quantity(values[key], unit) is None:
+                        suffix = f"（{unit}）" if unit else ""
+                        raise errs.invalid_input(
+                            f"请检查 {key}{suffix}，可以填写数值或完整算式，例如 2*3*2。",
+                            field=key,
                         )
                 answer = json.dumps(values, ensure_ascii=False)
                 resume: dict[str, Any] = {"type": "submit", "answer": answer}

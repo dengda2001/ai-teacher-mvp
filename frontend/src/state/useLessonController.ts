@@ -1,11 +1,12 @@
+import { buildStudentInput } from './studentInput'
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import type {
   ApiError,
+  ChaptersResponse,
   MeResponse,
   Prompt,
   Snapshot,
   StudentAction,
-  StudentInput,
 } from '../api/contract'
 import { createLiveTransport } from '../api/client'
 import {
@@ -145,25 +146,7 @@ function promptEqual(a: Prompt | null | undefined, b: Prompt | null | undefined)
   }
 }
 
-function buildStudentInput(prompt: Prompt, values: Record<string, string>): StudentInput | null {
-  if (prompt.kind !== 'question') return null
-  const spec = prompt.input
-  if (spec.kind === 'numeric') {
-    const fields = spec.fields ?? []
-    if (fields.length === 0) return null
-    const allEmpty = fields.every((f) => !String(values[f.key] ?? '').trim())
-    if (allEmpty) return null
-    const out: Record<string, string> = {}
-    for (const f of fields) out[f.key] = String(values[f.key] ?? '')
-    return { kind: 'numeric', values: out }
-  }
-  if (spec.kind === 'short_text') {
-    const text = String(values.text ?? '')
-    if (!text.trim()) return null
-    return { kind: 'short_text', text }
-  }
-  return null
-}
+
 
 export interface LessonController {
   state: LessonState
@@ -172,8 +155,8 @@ export interface LessonController {
   loginDev: () => void
   logout: () => void
   retryBoot: () => void
-  openLesson: () => void
-  retryOpen: () => void
+  getChapters: () => Promise<ChaptersResponse>
+  openLesson: (id: string) => void
   nextLesson: () => void
   performAction: (actionId: string) => void
   settleExpired: () => void
@@ -568,7 +551,7 @@ export function useLessonController(): LessonController {
     dispatch({ type: 'AUTH_REQUIRED' })
   }
 
-  async function openLessonInternal(isNext: boolean): Promise<void> {
+  async function openLessonInternal(isNext: boolean, chapterId?: string): Promise<void> {
     if (busyRef.current) return
     const s = stateRef.current
     if (isNext && s.openingNext) return
@@ -578,7 +561,7 @@ export function useLessonController(): LessonController {
     let lessonId = ''
     let snapshot: Snapshot | null = null
     try {
-      const res = await transport.openLesson({})
+      const res = await transport.openLesson({ chapter_id: isNext ? s.snapshot?.chapter.id : chapterId })
       if (unmountedRef.current) return
       lessonId = res.lesson_id
       snapshot = res.snapshot
@@ -784,8 +767,8 @@ export function useLessonController(): LessonController {
     loginDev: () => void loginDev(),
     logout: () => void logout(),
     retryBoot: () => void boot(),
-    openLesson: () => void openLessonInternal(false),
-    retryOpen: () => void openLessonInternal(false),
+    getChapters: transport.getChapters,
+    openLesson: id => void openLessonInternal(false, id),
     nextLesson: () => void openLessonInternal(true),
     performAction,
     settleExpired,

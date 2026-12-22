@@ -1,4 +1,5 @@
 import type {
+  ChaptersResponse,
   MeResponse,
   OpenLessonRequest,
   OpenLessonResponse,
@@ -17,6 +18,7 @@ export interface TurnHandlers {
 export interface LessonTransport {
   readonly mode: 'live' | 'mock'
   getMe(): Promise<MeResponse>
+  getChapters(): Promise<ChaptersResponse>
   devLogin(): Promise<MeResponse>
   logout(): Promise<void>
   openLesson(request: OpenLessonRequest): Promise<OpenLessonResponse>

@@ -18,8 +18,11 @@ import json
 import sqlite3
 import sys
 import time
+from contextlib import closing
 from pathlib import Path
 from typing import Any
+
+from infra.item_rules import rules
 
 from app.ch23_source import (
     CHAPTER_CODE,
@@ -54,124 +57,22 @@ KIND_MAP = {
 }
 
 
-def _numeric_spec(fields: list[dict[str, Any]]) -> str:
-    """生成 LLMGrader 可解析的多字段 numeric answer_spec。"""
-    return json.dumps({"type": "numeric", "fields": fields}, ensure_ascii=False)
-
-
-def _field(
-    key: str,
-    label: str,
-    value: float,
-    unit: str,
-    tolerance: float,
-) -> dict[str, Any]:
-    return {
-        "key": key,          # 提交 JSON 的字段 key
-        "label": label,      # 学生界面显示名
-        "value": value,      # 标准答案数值
-        "unit": unit,        # 单位
-        "tolerance": tolerance,  # 绝对容差
-    }
-
-
 SHORT_TEXT_SPEC = json.dumps({"type": "short_text"}, ensure_ascii=False)
 
-# (anchor, 源题号) -> (answer_type, gradeable, answer_spec)
-# answer_type: 0=numeric, 3=short_text（M1a 只支持这两种）。
-PRACTICE_SPECS: dict[tuple[str, int], tuple[int, int, str]] = {
-    ("heat", 1): (
-        0,
-        1,
-        _numeric_spec(
-            [
-                _field("R", "Resistance", 4.0, "Ω", 0.05),
-                _field("P", "Power", 36.0, "W", 0.5),
-                _field("W", "Energy", 8640.0, "J", 50.0),
-            ]
-        ),
-    ),
-    ("heat", 2): (3, 1, SHORT_TEXT_SPEC),
-    ("filament", 5): (3, 1, SHORT_TEXT_SPEC),
-    ("filament", 6): (
-        0,
-        1,
-        _numeric_spec(
-            [
-                _field("R1", "Resistance at 1.5 V", 50.0, "Ω", 0.5),
-                _field("R2", "Resistance at 3.0 V", 66.7, "Ω", 0.5),
-            ]
-        ),
-    ),
-    ("home", 11): (
-        0,
-        1,
-        _numeric_spec(
-            [
-                _field("I_each", "Current in each lamp", 0.20, "A", 0.01),
-                _field("I_total", "Initial total current", 1.20, "A", 0.05),
-                _field("I_after", "Current after one lamp fails", 1.00, "A", 0.05),
-            ]
-        ),
-    ),
-    ("home", 12): (3, 1, SHORT_TEXT_SPEC),
-    ("earth", 13): (
-        0,
-        1,
-        _numeric_spec([_field("I_fault", "Fault current", 50.0, "A", 0.5)]),
-    ),
-    ("earth", 14): (3, 1, SHORT_TEXT_SPEC),
-    ("fuse", 15): (
-        0,
-        1,
-        _numeric_spec(
-            [
-                _field("I", "Normal current", 2.0, "A", 0.05),
-                _field("fuse_rating", "Smallest suitable fuse rating", 3.0, "A", 0.01),
-            ]
-        ),
-    ),
-    ("fuse", 16): (3, 1, SHORT_TEXT_SPEC),
-    ("energy", 19): (
-        0,
-        1,
-        _numeric_spec([_field("W", "Energy", 15480000.0, "J", 500000.0)]),
-    ),
-    ("energy", 20): (
-        0,
-        1,
-        _numeric_spec(
-            [
-                _field("time_h", "Total time", 0.9333, "h", 0.01),
-                _field("W_kWh", "Energy use", 8.40, "kWh", 0.05),
-                _field("cost_eur", "Cost", 2.69, "EUR", 0.02),
-            ]
-        ),
-    ),
-    ("water", 21): (
-        0,
-        1,
-        _numeric_spec(
-            [
-                _field("W", "Electrical energy", 15480000.0, "J", 500000.0),
-                _field("delta_T", "Temperature rise", 55.0, "K", 0.5),
-                _field("m", "Maximum mass of water", 67.3, "kg", 0.5),
-            ]
-        ),
-    ),
-    ("water", 22): (
-        0,
-        1,
-        _numeric_spec(
-            [
-                _field("W_input", "Electrical input energy", 180000.0, "J", 500.0),
-                _field("delta_T", "Temperature rise", 70.0, "K", 0.5),
-                _field("E_water", "Useful heat", 146300.0, "J", 500.0),
-                _field("efficiency", "Efficiency", 81.3, "%", 0.5),
-            ]
-        ),
-    ),
-}
+
+def _chapter_specs(chapter_code: str) -> dict:
+    specs = {}
+    for key, rule in rules("practice").items():
+        chapter, anchor, number = key.rsplit(":", 2)
+        if chapter == chapter_code:
+            specs[anchor, int(number)] = (
+                rule["answer_type"], rule["gradeable"],
+                json.dumps(rule["answer_spec"], ensure_ascii=False),
+            )
+    return specs
+
+
+PRACTICE_SPECS = _chapter_specs(CHAPTER_CODE)
 
 
 def _now_ms() -> int:
@@ -278,6 +179,29 @@ def _build_block_rows(blocks: list[dict[str, Any]]) -> list[dict[str, Any]]:
             }
         )
     return block_rows
+
+
+def retire_legacy_drawing(db_path: str | Path) -> None:
+    """Remove the original Q5 from new selections without rewriting any answer/version."""
+    with closing(sqlite3.connect(str(db_path))) as conn, conn:
+        row = conn.execute(
+            """UPDATE item SET status=1, updated_at=?
+               WHERE code=? AND status=0 AND EXISTS (
+                 SELECT 1 FROM item_version v WHERE v.item_id=item.id
+                 AND v.version=1 AND v.is_current=1 AND v.answer_type=3
+                 AND v.review_note='seeded from ch23 source'
+               ) RETURNING knowledge_point_id""",
+            (_now_ms(), f"{CHAPTER_CODE}:q:filament:5"),
+        ).fetchone()
+        if row:
+            conn.execute(
+                """UPDATE knowledge_point SET min_evidence=1, threshold=?
+                   WHERE id=? AND anchor='filament' AND min_evidence=2
+                   AND (SELECT count(*) FROM item i JOIN item_version v ON v.item_id=i.id
+                        WHERE i.knowledge_point_id=? AND i.purpose=1 AND i.status=0
+                        AND v.is_current=1 AND v.status=4)=1""",
+                (2 / 3, row[0], row[0]),
+            )
 
 
 def seed_ch23(db_path: str | Path | None = None) -> dict[str, int]:
@@ -440,7 +364,7 @@ def seed_ch23(db_path: str | Path | None = None) -> dict[str, int]:
                     "difficulty": None,
                     "skill_tags": "[]",
                     "misconception": None,
-                    "status": 0,
+                    "status": int(item["gradeable"] == 0),
                     "created_at": now,
                     "updated_at": now,
                 })

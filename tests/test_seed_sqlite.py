@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from app.seed import seed_ch23
+from app.seed import retire_legacy_drawing, seed_ch23
 from domain.enums import ChapterStatus, EventName, ItemPurpose, KPStatus, Verdict
 from infra.sqlite import open_store
 from runtime.teaching.contracts import RunContext
@@ -41,14 +41,30 @@ class SeedAndSqliteTest(unittest.TestCase):
             "FROM knowledge_point ORDER BY ordinal"
         ).fetchall()
         modes = {row["anchor"]: (row["assessment_mode"], row["min_evidence"], row["threshold"]) for row in rows}
-        for anchor in ("heat", "filament", "home", "earth", "fuse", "energy", "water"):
+        for anchor in ("heat", "home", "earth", "fuse", "energy", "water"):
             self.assertEqual(modes[anchor][0], 0, anchor)
             self.assertEqual(modes[anchor][1], 2, anchor)
             self.assertAlmostEqual(modes[anchor][2], 0.75, msg=anchor)
+        self.assertEqual(modes["filament"], (0, 1, 2 / 3))
         self.assertEqual(modes["grid"][0], 1)
         self.assertEqual(modes["rcd"][0], 1)
         self.assertEqual(modes["rcd"][1], 0)
         self.assertEqual(modes["formula-sheet"][0], 1)
+
+    def test_drawing_retired_for_new_and_existing_databases(self) -> None:
+        conn = self.store.conn
+        q5 = conn.execute("SELECT id FROM item WHERE code LIKE '%:q:filament:5'").fetchone()[0]
+        self.assertEqual(len(self.repos.items.approved_for_kp(2, purpose=1)), 1)
+        with conn:
+            conn.execute("UPDATE item SET status=0 WHERE id=?", (q5,))
+            conn.execute("UPDATE item_version SET gradeable=1 WHERE item_id=?", (q5,))
+            conn.execute("UPDATE knowledge_point SET min_evidence=2, threshold=.75 WHERE id=2")
+        before = self.repos.items.by_version_id(q5)
+        retire_legacy_drawing(self.db)
+        retire_legacy_drawing(self.db)
+        self.assertEqual(len(self.repos.items.approved_for_kp(2, purpose=1)), 1)
+        self.assertEqual(before["stem"], self.repos.items.by_version_id(q5)["stem"])
+        self.assertEqual(self.repos.content.kp(2)["min_evidence"], 1)
 
     def test_answer_specs_are_grader_compatible(self) -> None:
         rows = self.store.conn.execute(
@@ -70,6 +86,33 @@ class SeedAndSqliteTest(unittest.TestCase):
                     self.assertTrue(field.get("key"))
                     self.assertIsInstance(field.get("value"), (int, float))
                     self.assertGreaterEqual(float(field.get("tolerance", 0)), 0)
+
+    def test_original_mixed_versions_keep_source_and_legacy_storage(self):
+        from api.view import input_spec_from_item
+        from llm.numeric_grade import grade_numeric
+
+        conn = self.store.conn
+        for code, keys in (("filament:6", ["explanation"]), ("earth:13", ["explanation"]),
+                           ("water:21", ["reason1", "reason2"])):
+            row = conn.execute(
+                "SELECT v.* FROM item_version v JOIN item i ON v.item_id=i.id WHERE i.code LIKE ?",
+                ("%:q:" + code,),
+            ).fetchone()
+            spec = json.loads(row["answer_spec"])
+            self.assertEqual([part["key"] for part in spec.pop("written")], keys)
+            original = json.dumps(spec)
+            with conn:
+                conn.execute("UPDATE item_version SET answer_spec=? WHERE id=?", (original, row["id"]))
+            item = self.repos.items.by_version_id(row["id"])
+            public = input_spec_from_item(item)
+            self.assertEqual([part["key"] for part in public["written"]], keys)
+            self.assertNotIn("rubric", json.dumps(public))
+            numbers = {f["key"]: str(f["value"]) for f in spec["fields"]}
+            self.assertEqual(grade_numeric(item, json.dumps(numbers)).verdict, Verdict.PARTIAL)
+            stored = conn.execute("SELECT * FROM item_version WHERE id=?", (row["id"],)).fetchone()
+            self.assertEqual(stored["answer_spec"], original)
+            for key in ("version", "source_refs", "stem", "answer"):
+                self.assertEqual(stored[key], row[key])
 
     def test_content_blocks_equations_visuals(self) -> None:
         blocks = self.repos.content.blocks(1)

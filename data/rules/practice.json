@@ -1,0 +1,328 @@
+{
+  "ch23-heating-effect-of-an-electric-current:heat:1": {
+    "answer_type": 0,
+    "gradeable": 1,
+    "answer_spec": {
+      "type": "numeric",
+      "fields": [
+        {
+          "key": "R",
+          "label": "Resistance",
+          "value": 4.0,
+          "unit": "Ω",
+          "tolerance": 0.05
+        },
+        {
+          "key": "P",
+          "label": "Power",
+          "value": 36.0,
+          "unit": "W",
+          "tolerance": 0.5
+        },
+        {
+          "key": "W",
+          "label": "Energy",
+          "value": 8640.0,
+          "unit": "J",
+          "tolerance": 50.0
+        }
+      ]
+    },
+    "version": 1,
+    "review_note": "seeded from ch23 source"
+  },
+  "ch23-heating-effect-of-an-electric-current:heat:2": {
+    "answer_type": 3,
+    "gradeable": 1,
+    "answer_spec": {
+      "type": "short_text"
+    },
+    "version": 1,
+    "review_note": "seeded from ch23 source"
+  },
+  "ch23-heating-effect-of-an-electric-current:filament:5": {
+    "answer_type": 3,
+    "gradeable": 0,
+    "answer_spec": {
+      "type": "short_text"
+    },
+    "version": 1,
+    "review_note": "seeded from ch23 source"
+  },
+  "ch23-heating-effect-of-an-electric-current:filament:6": {
+    "answer_type": 0,
+    "gradeable": 1,
+    "answer_spec": {
+      "type": "numeric",
+      "fields": [
+        {
+          "key": "R1",
+          "label": "Resistance at 1.5 V",
+          "value": 50.0,
+          "unit": "Ω",
+          "tolerance": 0.5
+        },
+        {
+          "key": "R2",
+          "label": "Resistance at 3.0 V",
+          "value": 66.7,
+          "unit": "Ω",
+          "tolerance": 0.5
+        }
+      ],
+      "written": [
+        {
+          "key": "explanation",
+          "label": "解释灯丝的 I–V 曲线形状",
+          "rubric": "灯丝升温使电阻增大，电流随电压增长变慢，曲线斜率减小。接受等价表述。"
+        }
+      ]
+    },
+    "version": 1,
+    "review_note": "seeded from ch23 source"
+  },
+  "ch23-heating-effect-of-an-electric-current:home:11": {
+    "answer_type": 0,
+    "gradeable": 1,
+    "answer_spec": {
+      "type": "numeric",
+      "fields": [
+        {
+          "key": "I_each",
+          "label": "Current in each lamp",
+          "value": 0.2,
+          "unit": "A",
+          "tolerance": 0.01
+        },
+        {
+          "key": "I_total",
+          "label": "Initial total current",
+          "value": 1.2,
+          "unit": "A",
+          "tolerance": 0.05
+        },
+        {
+          "key": "I_after",
+          "label": "Current after one lamp fails",
+          "value": 1.0,
+          "unit": "A",
+          "tolerance": 0.05
+        }
+      ]
+    },
+    "version": 1,
+    "review_note": "seeded from ch23 source"
+  },
+  "ch23-heating-effect-of-an-electric-current:home:12": {
+    "answer_type": 3,
+    "gradeable": 1,
+    "answer_spec": {
+      "type": "short_text"
+    },
+    "version": 1,
+    "review_note": "seeded from ch23 source"
+  },
+  "ch23-heating-effect-of-an-electric-current:earth:13": {
+    "answer_type": 0,
+    "gradeable": 1,
+    "answer_spec": {
+      "type": "numeric",
+      "fields": [
+        {
+          "key": "I_fault",
+          "label": "Fault current",
+          "value": 50.0,
+          "unit": "A",
+          "tolerance": 0.5
+        }
+      ],
+      "written": [
+        {
+          "key": "explanation",
+          "label": "说明 earth bonding（接地等电位连接）的作用",
+          "rubric": "把相关金属设施连接到保护接地系统，减小可接触金属部件间的危险电势差。仅说保险丝熔断不足。"
+        }
+      ]
+    },
+    "version": 1,
+    "review_note": "seeded from ch23 source"
+  },
+  "ch23-heating-effect-of-an-electric-current:earth:14": {
+    "answer_type": 3,
+    "gradeable": 1,
+    "answer_spec": {
+      "type": "short_text"
+    },
+    "version": 1,
+    "review_note": "seeded from ch23 source"
+  },
+  "ch23-heating-effect-of-an-electric-current:fuse:15": {
+    "answer_type": 0,
+    "gradeable": 1,
+    "answer_spec": {
+      "type": "numeric",
+      "fields": [
+        {
+          "key": "I",
+          "label": "Normal current",
+          "value": 2.0,
+          "unit": "A",
+          "tolerance": 0.05
+        },
+        {
+          "key": "fuse_rating",
+          "label": "Smallest suitable fuse rating",
+          "value": 3.0,
+          "unit": "A",
+          "tolerance": 0.01
+        }
+      ]
+    },
+    "version": 1,
+    "review_note": "seeded from ch23 source"
+  },
+  "ch23-heating-effect-of-an-electric-current:fuse:16": {
+    "answer_type": 3,
+    "gradeable": 1,
+    "answer_spec": {
+      "type": "short_text"
+    },
+    "version": 1,
+    "review_note": "seeded from ch23 source"
+  },
+  "ch23-heating-effect-of-an-electric-current:energy:19": {
+    "answer_type": 0,
+    "gradeable": 1,
+    "answer_spec": {
+      "type": "numeric",
+      "fields": [
+        {
+          "key": "W",
+          "label": "Energy",
+          "value": 15480000.0,
+          "unit": "J",
+          "tolerance": 500000.0
+        }
+      ]
+    },
+    "version": 1,
+    "review_note": "seeded from ch23 source"
+  },
+  "ch23-heating-effect-of-an-electric-current:energy:20": {
+    "answer_type": 0,
+    "gradeable": 1,
+    "answer_spec": {
+      "type": "numeric",
+      "fields": [
+        {
+          "key": "time_h",
+          "label": "Total time",
+          "value": 0.9333,
+          "unit": "h",
+          "tolerance": 0.01
+        },
+        {
+          "key": "W_kWh",
+          "label": "Energy use",
+          "value": 8.4,
+          "unit": "kWh",
+          "tolerance": 0.05
+        },
+        {
+          "key": "cost_eur",
+          "label": "Cost",
+          "value": 2.69,
+          "unit": "EUR",
+          "tolerance": 0.02
+        }
+      ]
+    },
+    "version": 1,
+    "review_note": "seeded from ch23 source"
+  },
+  "ch23-heating-effect-of-an-electric-current:water:21": {
+    "answer_type": 0,
+    "gradeable": 1,
+    "answer_spec": {
+      "type": "numeric",
+      "fields": [
+        {
+          "key": "W",
+          "label": "Electrical energy",
+          "value": 15480000.0,
+          "unit": "J",
+          "tolerance": 500000.0
+        },
+        {
+          "key": "delta_T",
+          "label": "Temperature rise",
+          "value": 55.0,
+          "unit": "K",
+          "tolerance": 0.5
+        },
+        {
+          "key": "m",
+          "label": "Maximum mass of water",
+          "value": 67.3,
+          "unit": "kg",
+          "tolerance": 0.5
+        }
+      ],
+      "written": [
+        {
+          "key": "reason1",
+          "label": "实际加热的水量更少的原因 1",
+          "rubric": "给出一个合理的能量去向，如加热水箱或加热器、向环境散热。两问需不同原因，重复表述只计一次。",
+          "distinct_group": "energy_losses"
+        },
+        {
+          "key": "reason2",
+          "label": "实际加热的水量更少的原因 2",
+          "rubric": "给出一个合理的能量去向，如加热水箱或加热器、向环境散热。两问需不同原因，重复表述只计一次。",
+          "distinct_group": "energy_losses"
+        }
+      ]
+    },
+    "version": 1,
+    "review_note": "seeded from ch23 source"
+  },
+  "ch23-heating-effect-of-an-electric-current:water:22": {
+    "answer_type": 0,
+    "gradeable": 1,
+    "answer_spec": {
+      "type": "numeric",
+      "fields": [
+        {
+          "key": "W_input",
+          "label": "Electrical input energy",
+          "value": 180000.0,
+          "unit": "J",
+          "tolerance": 500.0
+        },
+        {
+          "key": "delta_T",
+          "label": "Temperature rise",
+          "value": 70.0,
+          "unit": "K",
+          "tolerance": 0.5
+        },
+        {
+          "key": "E_water",
+          "label": "Useful heat",
+          "value": 146300.0,
+          "unit": "J",
+          "tolerance": 500.0
+        },
+        {
+          "key": "efficiency",
+          "label": "Efficiency",
+          "value": 81.3,
+          "unit": "%",
+          "tolerance": 0.5
+        }
+      ]
+    },
+    "version": 1,
+    "review_note": "seeded from ch23 source"
+  }
+}

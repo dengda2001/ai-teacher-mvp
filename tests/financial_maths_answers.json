@@ -1,0 +1,116 @@
+{
+  "exam-2025-a": {
+    "price": {
+      "kind": "numeric",
+      "values": {
+        "price": "870*0.85*0.9"
+      }
+    }
+  },
+  "practice-tax": {
+    "gross": {
+      "kind": "numeric",
+      "values": {
+        "gross": "35000*0.2+13000*0.4"
+      }
+    },
+    "tax": {
+      "kind": "numeric",
+      "values": {
+        "tax": "12200-3600"
+      }
+    },
+    "net": {
+      "kind": "numeric",
+      "values": {
+        "net": "48000-8600"
+      }
+    },
+    "vat": {
+      "kind": "numeric",
+      "values": {
+        "vat": "738-738/1.23"
+      }
+    }
+  },
+  "wb-b3i": {
+    "balance": {
+      "kind": "numeric",
+      "values": {
+        "balance": "4000*1.04^5"
+      }
+    }
+  },
+  "practice-depreciation": {
+    "price": {
+      "kind": "numeric",
+      "values": {
+        "price": "10240/0.8^3"
+      }
+    }
+  },
+  "practice-rates": {
+    "annual": {
+      "kind": "numeric",
+      "values": {
+        "annual": "100*(1.005^12-1)"
+      }
+    },
+    "monthly": {
+      "kind": "numeric",
+      "values": {
+        "monthly": "100*(1.04^(1/12)-1)"
+      }
+    }
+  },
+  "wb-a1": {
+    "pv": {
+      "kind": "numeric",
+      "values": {
+        "pv": "60000/1.1^6"
+      }
+    }
+  },
+  "wb-a4": {
+    "amount": {
+      "kind": "numeric",
+      "values": {
+        "amount": "4000*1.04*(1.04^5-1)/0.04"
+      }
+    }
+  },
+  "practice-monthly": {
+    "series": {
+      "kind": "short_text",
+      "text": "9000=D*(1.0025^23+1.0025^22+...+1)"
+    },
+    "payment": {
+      "kind": "numeric",
+      "values": {
+        "payment": "9000*0.0025/(1.0025^24-1)"
+      }
+    }
+  },
+  "practice-pension": {
+    "fund": {
+      "kind": "numeric",
+      "values": {
+        "fund": "10000*(1-1.04^(-5))/(1-1.04^(-1))"
+      }
+    },
+    "payment": {
+      "kind": "numeric",
+      "values": {
+        "payment": "46298.9522425*(1.04^(1/12)-1)/(1.04^(1/12)*(1.04^10-1))"
+      }
+    }
+  },
+  "wb-a5": {
+    "annual": {
+      "kind": "numeric",
+      "values": {
+        "annual": "80000*0.03*1.03^8/(1.03^8-1)"
+      }
+    }
+  }
+}

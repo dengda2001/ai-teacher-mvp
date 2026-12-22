@@ -17,7 +17,6 @@ export function MobileProgress({ snapshot, prompt, railOpen, onToggle }: MobileP
     kps[0] ??
     null
   const done = kps.filter((k) => k.status === 'passed').length
-  const mastery = cur ? Number(cur.mastery) || 0 : 0
   const label =
     snapshot.progress.chapter_complete && !snapshot.progress.current_kp_id && snapshot.progress.kps.every((k) => k.status === 'passed')
       ? '本章已完成'
@@ -39,7 +38,9 @@ export function MobileProgress({ snapshot, prompt, railOpen, onToggle }: MobileP
       <div className="mp-text">
         <b>{label}</b>
         <span>
-          已通过 {done}/{kps.length} · 掌握度 {mastery.toFixed(2)}
+          已完成 {done}/{kps.length}
+          {cur?.assessment_mode === 'explanation_only' ? ' · 讲解' :
+            cur?.correct_by_support?.independent ? ' · 独立答对 ' + cur.correct_by_support.independent + ' 次' : ''}
         </span>
       </div>
     </div>

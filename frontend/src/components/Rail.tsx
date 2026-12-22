@@ -17,11 +17,6 @@ export function Rail({ snapshot, prompt, onCloseRail, onLogout }: RailProps) {
     kps[0] ??
     null
 
-  const mastery = cur ? Number(cur.mastery) || 0 : 0
-  const threshold = cur && cur.threshold > 0 ? cur.threshold : 0.75
-  const barWidth = Math.max(2, Math.min(100, (mastery / threshold) * 100))
-  const marker = Math.min(96, (threshold / Math.max(threshold * 1.25, 1)) * 100)
-
   return (
     <>
       <button
@@ -48,7 +43,11 @@ export function Rail({ snapshot, prompt, onCloseRail, onLogout }: RailProps) {
               {kp.status === 'current'
                 ? '学习中'
                 : kp.status === 'passed'
-                  ? '已通过'
+                  ? kp.assessment_mode === 'explanation_only'
+                    ? '已讲解'
+                    : kp.correct_by_support?.independent
+                      ? '已通过'
+                      : '已练习'
                   : kp.status === 'abandoned'
                     ? '已放弃'
                     : ''}
@@ -57,35 +56,25 @@ export function Rail({ snapshot, prompt, onCloseRail, onLogout }: RailProps) {
         ))}
       </ul>
       <hr className="rail-rule" />
-      <h2 className="rail-label">当前知识点掌握度</h2>
-      {cur ? (
+      <h2 className="rail-label">当前学习情况</h2>
+      {cur?.assessment_mode === 'explanation_only' ? (
+        <div className="bar-caption">{cur.status === 'passed' ? '已讲解' : '本段为讲解内容'} · 暂无独立练习</div>
+      ) : cur ? (
         <>
-          <div className="mastery-head">
-            <span className="kp">{cur.title}</span>
-            <span className="val">
-              {mastery.toFixed(2)} / {threshold.toFixed(2)}
-            </span>
-          </div>
-          <div
-            className="bar"
-            role="progressbar"
-            aria-label="当前知识点掌握度"
-            aria-valuemin={0}
-            aria-valuemax={1}
-            aria-valuenow={mastery}
-          >
-            <i style={{ width: `${barWidth}%` }} />
-            <em style={{ left: `calc(${marker}% - 1px)` }} />
-          </div>
+          <div className="mastery-head"><span className="kp">{cur.title}</span></div>
           <div className="bar-caption">
-            {cur.evidence_n > 0
-              ? `已计入 ${cur.evidence_n} 次首次作答 · 竖线为通过阈值`
-              : '尚未有作答证据 · 竖线为通过阈值'}
+            {cur.correct_by_support && Object.keys(cur.correct_by_support).length
+              ? [
+                  ['独立答对', cur.correct_by_support.independent],
+                  ['提示后答对', cur.correct_by_support.hint],
+                  ['提问后答对', cur.correct_by_support.question],
+                  ['重做答对', cur.correct_by_support.repeat],
+                  ['帮助情况未知', cur.correct_by_support.unknown],
+                ].filter(([, count]) => count).map(([label, count]) => label + ' ' + count + ' 次').join(' · ')
+              : cur.evidence_n ? '已有作答，继续练习' : '还没有作答记录'}
           </div>
         </>
-      ) : (
-        <div className="bar-caption">尚未有作答证据</div>
-      )}
+      ) : null}
       <div className="formula-card">
         <h2 className="rail-label">本节公式卡</h2>
         <div className="formula">

@@ -1,0 +1,116 @@
+# Teacher review bank · 2026-12-21
+
+The offline bank is a private review snapshot. It contains answers. Keep it outside the student frontend, live databases, Git and retrieval indexes. The local build writes an index and one static page per chapter. Opening a reference answer only expands escaped text. Check original graphics, tables and formula layout in the source before approving any item.
+
+## Rebuild
+
+Run from the MVP root with a new output directory each time. The source root must directly contain the HTML files, Maths and Chem.
+
+```sh
+.venv/bin/python -m app.question_bank \
+  --books "$HOME/Downloads/new book/new book" \
+  --export ../ai-teacher-extract/out \
+  --output data/bank-review-next
+```
+
+The importer reads corpus.jsonl and opens corpus.sqlite read-only. It never executes source JavaScript. A matching relative path links a source to the export. Only the locally mirrored ch23 source was independently hash-checked against this repository. Other source checksums identify this snapshot and do not prove export freshness. Refresh the export if a source revision changes.
+
+- `index.html` opens the teacher directory. Numbered pages are snapshot-local.
+- `manifest.json` maps relative paths, SHA-256, duplicate aliases, unnumbered and combined Physics files, missing files and review counts. Physics numbers 9–14 lack explicit filenames. Heat and optics files use names without numbers. Verify coverage against a syllabus before calling these chapters absent.
+- `review.sqlite` keeps chapter content and per-question candidates. Join on chapter_id, never printed numbers alone. Content includes KP, examples, lesson blocks, equations and visual references. Asset paths refer to the extract output. Keep the source folder and export available.
+- Each original item retains its export ID, raw payload and extracted scoring data. Supplementary cards have a chapter-scoped source locator. Physics element positions are one-based DOM order within the hashed revision. No automatic publication or approval occurs. Records missing an export are listed for reconciliation.
+
+## Reconciliation
+
+| Subject | Existing after dedup | Supplementary | Pending |
+|---|---:|---:|---:|
+| Physics | 352 | 226 | 578 |
+| Maths | 298 | 251 | 549 |
+| Chemistry | 134 | 15 | 149 |
+| Total | 784 | 492 | 1,276 |
+
+The 802 original questions include a duplicate 18-question real numbers chapter. All 19 zero-question exports produced supplementary candidates. Each record has text for the stem and answer. Cards can represent several subquestions or share context. Unique record IDs do not imply distinct skills or independent assessments. The supplement handles only zero-question exports. Partially extracted chapters can still have missing cards.
+
+16 chapters triggered the worked-example count check. 106 records triggered written-part checks, 85 matched drawing verbs and 113 had linked visual records. Flags overlap and use heuristics. For example, ch23 Q11 asks to state a numerical current. A flag needs human interpretation. Eight ch23 numerical specs differ from the existing seed by value, unit, precision or field list. The extracted Q13 value is 230 with unit slash, while the seed expects 50 A. Keep the raw spec as evidence only.
+
+## Release boundary
+
+For ch23 the live seed retains original item IDs and retires the drawing Q05. An automatic seed-enabled service startup applies a targeted correction to the original seeded version in existing databases. The original answer history is unchanged. New selections offer 13 practices. The filament threshold now uses one valid first attempt, 2/3. It measures the remaining task only. Old checkpoints can still display a retired question, but new submissions to it receive no credit. This does not retrospectively change past grades. Q06, Q13 and Q21 include written fields. For existing original v1 imports the repository supplements the rubric when reading the item, preserving stored versions and answer history. Calculation is one unit, with each written response worth one further unit. Q21 requires two distinct reasons. Blank responses receive zero. An unavailable text judge leaves submitted explanations pending review. This change does not publish any pending bank proposals.
+
+See [pilot rubrics and import notes](bank-pilot.md) for three draft transfer checks and adjacent chapters. ch22 and ch24 have only been imported into staging. No additional live chapter, lesson or progress data was created. Content relationships to verify include ch22 resistance before ch23 heating, and current/voltage/resistance before ch24 circuit analysis. Teacher review and independent pretests and delayed tests remain open.
+
+## V2 review snapshot · 2026-12-22
+
+Open the local file `data/bank-review-v2-final/index.html` for chapter coverage or `issues.html` to inspect flags across subjects. The same build command now produces V2 in a fresh directory. The old snapshot does not change. The builder publishes its directory only after the database, manifest and pages have been generated.
+
+| Subject | Practice candidates | Original examples | Recovered examples | Total examples |
+|---|---:|---:|---:|---:|
+| Physics | 578 | 150 | 90 | 240 |
+| Maths | 549 | 42 | 103 | 145 |
+| Chemistry | 149 | 46 | 21 | 67 |
+| Total | 1,276 | 238 | 214 | 452 |
+
+All 16 previously flagged chapters yielded worked examples. Registration of graphics and tables records their location, including which side of a worked example contains a visual. Supplementary element indices use one-based traversal in `find_all(root)`, including text nodes. Images and tables still require inspection against the source.
+
+### Data contract and selection
+
+- `skill` contains 605 canonical export sections plus 38 nested formula-practice anchors. These 643 records include headings and tools. They do not count verified teaching objectives.
+- `candidate.section_id` and `worked_example.section_id` capture location. The nearest enclosing source section provides the fallback for missing export links. `skill_id` is a suggested teaching link. 1,032 exercises have one. The 244 exercises tied to general collections require a teacher to identify the target. A worksheet title alone supplies no skill evidence.
+- `skill_coverage` counts example and exercise candidates separately. 367 section suggestions have both. A teacher can follow numbered links from the coverage table. Examples are excluded from the practice table. The three ch23 practice anchors, drawing exclusion, written scoring requirements and shared 4.3 kWh exposure family are recorded in `candidate.teaching`. These are review constraints only. No live selector reads this snapshot.
+- `proposed_part` has 1,517 pending rows. 148 exercises have multiple proposals. Other exercises retain a single review row, which can represent an unresolved compound question. For ch23 Q06, Q13 and Q21, review the separate calculations and explanations. Q21 requires two distinct reasons. Matching a numbered subpart does not certify the reference answer.
+- `candidate.numeric_audit` preserves extracted values, reproducible simple calculations, warnings and applicable ch23 seed values. The analyzer checked 249 expressions across 168 exercises. It does not validate other expressions, convert units or generate scores. 229 exercises have at least one numeric review flag, including 6 with a suspected operand used as the answer. For Q13 the exported 230 and the seed's 50 A illustrate why these fields remain separate.
+
+The review bank is read-only in the generated pages. There is no teacher approval or write-back action. A missing flag never certifies correctness. New content, scoring proposals and knowledge links require review before deployment.
+
+## V3 review snapshot · 2026-12-22
+
+Open `data/bank-review-v3/index.html` for the local teacher view or `data/bank-review-v3/issues.html` to filter by review flag. Each suggestion has a source. These additions do not write skill assignments, scores or approval states. All 1,276 exercises and 452 examples remain under review.
+
+- 244 exercises lacked a specific skill. Chapter-specific stem cues suggested one or two skills for 141 exercises. For the remainder, subagents reviewed prompts against the chapter's skill list and proposed 84 more links. 19 remain unclassified. A rule's rank orders candidates, and does not measure probability. No human accuracy measurement is available.
+- `skill_suggestion` separates rule and agent proposals. The importer rejects an agent annotation with a changed stem digest, conflicting proposal, cross-chapter target or collection anchor. The skill coverage view intentionally ignores suggestions.
+- `rubric_suggestion` contains 284 evidence excerpts for 157 candidates. Each points to an existing proposed part. Sources include 79 solution steps, 204 part references and one result matched to an explicit numeric rule. These support teacher review only. A matching quote cannot guarantee a correct marking scheme.
+- Local annotations are excluded from Git. Passing no annotation files builds a rule-only snapshot. To reproduce the assisted version, keep both local files and use a fresh output path.
+
+```sh
+.venv/bin/python -m app.question_bank \
+  --books "$HOME/Downloads/new book/new book" \
+  --export ../ai-teacher-extract/out \
+  --annotations data/bank-review-annotations/maths.json data/bank-review-annotations/science.json \
+  --output data/bank-review-next
+```
+
+### Live numeric input
+
+The API validates every numeric field before entering the graph. It accepts a bounded arithmetic expression, optional recognised trailing unit and certain simple prefixes or consistent equalities. A missing unit uses the field's unit. An unsupported expression or incompatible unit returns an editable field error. A valid expression with an incorrect result counts as a submitted attempt. The original strings reach teacher feedback. The parser does not evaluate free-form derivations with arbitrary prose or units on every operand. The frontend mock implements only basic arithmetic and units for its R, P and W fixture. The live API and development teacher share the full Python scorer.
+
+## Cross-subject grading and pending drafts
+
+Use the [multipart contract](contracts.md) for new item versions. Legacy imported calculations and written supplements remain in `data/rules/practice.json`. Source references and review flags live in `parts.json` and `constraints.json` in the same directory.
+
+To request one draft from the configured model, use a candidate ID from the review database. The command sends the subject, question and reference answer to the provider and may incur charges.
+
+```sh
+.venv/bin/python -m app.bank_draft data/bank-review-v3/review.sqlite "$CANDIDATE_ID"
+```
+
+The database is opened read-only. The command prints a pending proposal with the candidate ID, source location, chapter hash and exact quotes for each part. Missing evidence or unsupported material yields an issue for review. Check coverage, marks, units, acceptable equivalents and student-facing labels before approval. Matching quotations alone cannot establish correctness. No generated proposal is published automatically. The legacy bootstrap still seeds the physics pilot. Additional chapters can be staged from the review database.
+
+## Chapter import and isolated rehearsal
+
+The importer reads a V3 review snapshot and a chapter plan. The plan binds a chapter ID and source SHA-256 to a subject, chapter order, teachable anchors, prerequisites and multipart scoring specifications keyed by source locator. The original textbook order determines the teaching sequence. Prerequisites are documented for review and do not enforce a student gate.
+
+To stage a draft, pass an existing **disposable copy** of an initialized course database as the final argument.
+
+```sh
+.venv/bin/python -m app.course_import data/bank-review-v3/review.sqlite data/pilots/financial-maths.json /tmp/course-copy.sqlite
+```
+
+The write is a single transaction. Existing chapter codes are rejected. The new chapter remains draft and its item versions stay pending. No student progress or credits are written. Review the unplaced list and pending visuals. The importer currently maps text blocks and plain equations and does not install visual assets or publish lessons.
+
+To repeat the isolated rehearsal, run the following command with the local V3 snapshot available. The integration case skips when this ignored local file is absent.
+
+```sh
+.venv/bin/python -m unittest tests.test_course_import -v
+```
+
+Financial Maths has 14 sections, 10 teaching points, 10 worked examples, 21 practice candidates and 63 equations. The test enables 10 worked examples and 10 exercises in a temporary database only. It skips the examples after checking their delivery and submits 15 numerical expressions plus one written series. The numerical grader runs normally. The written judgment is stubbed and the teacher uses local development components. The remaining 11 exercises include one exam question without a skill mapping. The payment timeline graphic awaits asset integration. Published student content is unchanged.

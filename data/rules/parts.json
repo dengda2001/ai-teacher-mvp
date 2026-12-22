@@ -1,0 +1,142 @@
+{
+  "ch23-heating-effect-of-an-electric-current:filament:6": {
+    "markers": [
+      "0.030 A at 1.5 V",
+      "0.045 A at 3.0 V",
+      "Explain the graph shape"
+    ],
+    "checks": [
+      "50 Ω",
+      "66.7 Ω",
+      "collisions",
+      "less steep"
+    ],
+    "parts": [
+      {
+        "prompt": "Resistance at 1.5 V",
+        "kind": "numeric",
+        "rubric": "按 R = V/I 核对 1.5 V 对应的电阻和单位。",
+        "steps": [
+          0
+        ]
+      },
+      {
+        "prompt": "Resistance at 3.0 V",
+        "kind": "numeric",
+        "rubric": "按 R = V/I 核对 3.0 V 对应的电阻和单位，允许合理舍入。",
+        "steps": [
+          1
+        ]
+      },
+      {
+        "prompt": "Explain the graph shape.",
+        "kind": "short_text",
+        "rubric": "温度升高使晶格振动增强、碰撞增多，电阻增大。说明电流增速减慢，I–V 曲线斜率减小。",
+        "steps": [
+          2,
+          3
+        ]
+      }
+    ]
+  },
+  "ch23-heating-effect-of-an-electric-current:earth:13": {
+    "markers": [
+      "230 V",
+      "4.6 Ω",
+      "earth bonding"
+    ],
+    "checks": [
+      "50 A",
+      "voltage differences",
+      "disconnect"
+    ],
+    "parts": [
+      {
+        "prompt": "Calculate the fault current.",
+        "kind": "numeric",
+        "rubric": "按 I = V/R 核对故障电流和单位。",
+        "steps": [
+          0
+        ]
+      },
+      {
+        "prompt": "State the function of earth bonding.",
+        "kind": "short_text",
+        "rubric": "说明金属设施接入保护接地系统可降低可触金属部件间的危险电位差。仅说切断电路不足。",
+        "steps": [
+          1
+        ]
+      }
+    ]
+  },
+  "ch23-heating-effect-of-an-electric-current:water:21": {
+    "markers": [
+      "4.3 kWh",
+      "10 °C to 65 °C",
+      "4180",
+      "Give two reasons"
+    ],
+    "checks": [
+      "15 480 000 J",
+      "55 K",
+      "67.3 kg",
+      "assumes",
+      "surroundings"
+    ],
+    "parts": [
+      {
+        "prompt": "Calculate the maximum water mass.",
+        "kind": "numeric",
+        "rubric": "核对能量换算、温差、m = W/(cΔT) 与质量单位。",
+        "steps": [
+          0,
+          1,
+          2,
+          3
+        ]
+      },
+      {
+        "prompt": "Give two reasons for a lower actual mass.",
+        "kind": "short_text",
+        "rubric": "需要两个不同的能量去向，如容器或加热器吸热、向环境散热。只给一个或同义重复只能算部分正确。",
+        "steps": [
+          4
+        ]
+      }
+    ]
+  },
+  "didnt-check-chem-more-families-of-organic-compounds:structures:1": {
+    "markers": [
+      "CH3CH2CHO",
+      "family",
+      "molecular formula",
+      "–CHO"
+    ],
+    "checks": [
+      "aldehyde",
+      "C3H6O",
+      "double-bonded",
+      "hydrogen"
+    ],
+    "parts": [
+      {
+        "prompt": "Identify the family.",
+        "kind": "short_text",
+        "rubric": "识别末端醛基所属的化合物类别。",
+        "reference": "aldehyde"
+      },
+      {
+        "prompt": "Give the molecular formula.",
+        "kind": "short_text",
+        "rubric": "核对各元素的原子数，保留化学下标语义。",
+        "reference": "C3H6O"
+      },
+      {
+        "prompt": "State what the final –CHO group contains.",
+        "kind": "short_text",
+        "rubric": "说明碳氧双键和碳氢单键。",
+        "sentence_marker": "double-bonded"
+      }
+    ]
+  }
+}

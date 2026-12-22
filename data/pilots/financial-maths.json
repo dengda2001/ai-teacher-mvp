@@ -1,0 +1,340 @@
+{
+  "chapter_id": "didnt-check-maths-7-financial-maths",
+  "sha256": "e7cc08aa70dc6df1788725ea4814110908c2aecab6cc805aa8c0102f37f59d6a",
+  "subject_code": "maths",
+  "subject_name": "Mathematics",
+  "ordinal": 7,
+  "prerequisites": [
+    "百分数与小数互换",
+    "指数运算",
+    "等比数列求和"
+  ],
+  "skills": [
+    "percentages",
+    "tax-vat",
+    "compound",
+    "depreciation",
+    "rates",
+    "present-value",
+    "series-saving",
+    "monthly-target",
+    "pensions",
+    "loans"
+  ],
+  "practice": {
+    "exam-2025-a": {
+      "type": "multi_part",
+      "parts": [
+        {
+          "id": "price",
+          "label": "最终价格",
+          "marks": 1,
+          "input": {
+            "kind": "numeric",
+            "fields": [
+              {
+                "key": "price",
+                "label": "最终价格",
+                "unit": "EUR",
+                "value": 665.55,
+                "tolerance": 0.005
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "practice-tax": {
+      "type": "multi_part",
+      "parts": [
+        {
+          "id": "gross",
+          "label": "税额合计",
+          "marks": 1,
+          "input": {
+            "kind": "numeric",
+            "fields": [
+              {
+                "key": "gross",
+                "label": "税额合计",
+                "unit": "EUR",
+                "value": 12200,
+                "tolerance": 0.005
+              }
+            ]
+          }
+        },
+        {
+          "id": "tax",
+          "label": "应缴税额",
+          "marks": 1,
+          "input": {
+            "kind": "numeric",
+            "fields": [
+              {
+                "key": "tax",
+                "label": "应缴税额",
+                "unit": "EUR",
+                "value": 8600,
+                "tolerance": 0.005
+              }
+            ]
+          }
+        },
+        {
+          "id": "net",
+          "label": "税后收入",
+          "marks": 1,
+          "input": {
+            "kind": "numeric",
+            "fields": [
+              {
+                "key": "net",
+                "label": "税后收入",
+                "unit": "EUR",
+                "value": 39400,
+                "tolerance": 0.005
+              }
+            ]
+          }
+        },
+        {
+          "id": "vat",
+          "label": "增值税",
+          "marks": 1,
+          "input": {
+            "kind": "numeric",
+            "fields": [
+              {
+                "key": "vat",
+                "label": "增值税",
+                "unit": "EUR",
+                "value": 138,
+                "tolerance": 0.005
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "wb-b3i": {
+      "type": "multi_part",
+      "parts": [
+        {
+          "id": "balance",
+          "label": "账户余额",
+          "marks": 1,
+          "input": {
+            "kind": "numeric",
+            "fields": [
+              {
+                "key": "balance",
+                "label": "账户余额",
+                "unit": "EUR",
+                "value": 4866.61,
+                "tolerance": 0.005
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "practice-depreciation": {
+      "type": "multi_part",
+      "parts": [
+        {
+          "id": "price",
+          "label": "原价",
+          "marks": 1,
+          "input": {
+            "kind": "numeric",
+            "fields": [
+              {
+                "key": "price",
+                "label": "原价",
+                "unit": "EUR",
+                "value": 20000,
+                "tolerance": 0.005
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "practice-rates": {
+      "type": "multi_part",
+      "parts": [
+        {
+          "id": "annual",
+          "label": "实际年利率",
+          "marks": 1,
+          "input": {
+            "kind": "numeric",
+            "fields": [
+              {
+                "key": "annual",
+                "label": "实际年利率",
+                "unit": "%",
+                "value": 6.17,
+                "tolerance": 0.005
+              }
+            ]
+          }
+        },
+        {
+          "id": "monthly",
+          "label": "月利率",
+          "marks": 1,
+          "input": {
+            "kind": "numeric",
+            "fields": [
+              {
+                "key": "monthly",
+                "label": "月利率",
+                "unit": "%",
+                "value": 0.327,
+                "tolerance": 0.0005
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "wb-a1": {
+      "type": "multi_part",
+      "parts": [
+        {
+          "id": "pv",
+          "label": "现值",
+          "marks": 1,
+          "input": {
+            "kind": "numeric",
+            "fields": [
+              {
+                "key": "pv",
+                "label": "现值",
+                "unit": "EUR",
+                "value": 33868.44,
+                "tolerance": 0.005
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "wb-a4": {
+      "type": "multi_part",
+      "parts": [
+        {
+          "id": "amount",
+          "label": "账户总额",
+          "marks": 1,
+          "input": {
+            "kind": "numeric",
+            "fields": [
+              {
+                "key": "amount",
+                "label": "账户总额",
+                "unit": "EUR",
+                "value": 22531.9,
+                "tolerance": 0.005
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "practice-monthly": {
+      "type": "multi_part",
+      "parts": [
+        {
+          "id": "series",
+          "label": "列出等比数列",
+          "marks": 1,
+          "input": {
+            "kind": "short_text",
+            "rubric": "24 项，首笔计息 23 个月，末笔不计息，终值 9000。"
+          }
+        },
+        {
+          "id": "payment",
+          "label": "每月存款",
+          "marks": 1,
+          "input": {
+            "kind": "numeric",
+            "fields": [
+              {
+                "key": "payment",
+                "label": "每月存款",
+                "unit": "EUR",
+                "value": 364.33,
+                "tolerance": 0.005
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "practice-pension": {
+      "type": "multi_part",
+      "parts": [
+        {
+          "id": "fund",
+          "label": "退休时的基金",
+          "marks": 1,
+          "input": {
+            "kind": "numeric",
+            "fields": [
+              {
+                "key": "fund",
+                "label": "退休时的基金",
+                "unit": "EUR",
+                "value": 46298.95,
+                "tolerance": 0.005
+              }
+            ]
+          }
+        },
+        {
+          "id": "payment",
+          "label": "每月存款",
+          "marks": 1,
+          "input": {
+            "kind": "numeric",
+            "fields": [
+              {
+                "key": "payment",
+                "label": "每月存款",
+                "unit": "EUR",
+                "value": 314.58,
+                "tolerance": 0.005
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "wb-a5": {
+      "type": "multi_part",
+      "parts": [
+        {
+          "id": "annual",
+          "label": "年还款额",
+          "marks": 1,
+          "input": {
+            "kind": "numeric",
+            "fields": [
+              {
+                "key": "annual",
+                "label": "年还款额",
+                "unit": "EUR",
+                "value": 11397,
+                "tolerance": 0.5
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

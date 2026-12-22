@@ -10,6 +10,7 @@ from typing import Any
 
 from domain.enums import AnswerSource, ItemPurpose  # noqa: F401
 
+from domain.multipart import public_spec
 from .errors import ApiError
 
 # ---------------------------------------------------------------------------
@@ -175,7 +176,7 @@ def fields_from_spec(raw: Any) -> list[dict[str, Any]]:
     return out
 
 
-def input_spec_from_fields(answer_type: Any, fields: Any) -> dict[str, Any]:
+def input_spec_from_fields(answer_type: Any, fields: Any, *, spec: Any = None) -> dict[str, Any]:
     try:
         answer_type_int = int(answer_type)
     except (TypeError, ValueError):
@@ -198,7 +199,13 @@ def input_spec_from_fields(answer_type: Any, fields: Any) -> dict[str, Any]:
                 item["input_mode"] = field["input_mode"]
             clean_fields.append(item)
     if answer_type_int == 0:
-        return {"kind": "numeric", "fields": clean_fields}
+        result = {"kind": "numeric", "fields": clean_fields}
+        written = parse_answer_spec(spec).get("written")
+        if written:
+            result["written"] = [
+                {"key": part["key"], "label": part["label"]} for part in written
+            ]
+        return result
     if answer_type_int == 1:
         return {"kind": "symbolic"}
     if answer_type_int == 2:
@@ -209,7 +216,7 @@ def input_spec_from_fields(answer_type: Any, fields: Any) -> dict[str, Any]:
             ],
         }
     if answer_type_int == 4:
-        return {"kind": "multi_part", "parts": []}
+        return public_spec(spec)
     return {"kind": "short_text"}
 
 
@@ -217,7 +224,8 @@ def input_spec_from_item(item: dict[str, Any] | None) -> dict[str, Any]:
     if not item:
         return {"kind": "short_text"}
     return input_spec_from_fields(
-        item.get("answer_type", 3), fields_from_spec(item.get("answer_spec"))
+        item.get("answer_type", 3), fields_from_spec(item.get("answer_spec")),
+        spec=item.get("answer_spec"),
     )
 
 
@@ -448,6 +456,7 @@ class SnapshotBuilder:
     # ------------------------------------------------------------ 进度 / 课次
     def build_progress(self) -> dict[str, Any]:
         rows = self.bff.list_kp_progress(self.student_id, self.chapter_id)
+        evidence = self.bff.correct_evidence(self.student_id, self.chapter_id)
         kps: list[dict[str, Any]] = []
         current_kp_id: str | None = None
         for index, row in enumerate(rows):
@@ -458,6 +467,7 @@ class SnapshotBuilder:
             kps.append(
                 {
                     "id": ext,
+                    "correct_by_support": evidence.get(row["kp_id"], {}),
                     "ordinal": index + 1,
                     "title": row.get("kp_title") or "",
                     "status": status,
@@ -690,7 +700,7 @@ class SnapshotBuilder:
         answer_type = payload.get("answer_type")
         if answer_type is None and item:
             answer_type = item.get("answer_type", 3)
-        input_spec = input_spec_from_fields(answer_type, fields)
+        input_spec = input_spec_from_fields(answer_type, fields, spec=(item or {}).get("answer_spec"))
         kp_ext_id, kp_title = self._kp_info(state, qid)
         question_id = iv_ext(qid)
         prompt: dict[str, Any] = {
@@ -880,17 +890,22 @@ class SnapshotBuilder:
                 if int(row["kind"]) != ENTRY_KIND_TO_LOG["practice"]:
                     continue
                 try:
-                    payload = json.loads(row["payload"])
+                    logged = json.loads(row["payload"])
                 except (TypeError, json.JSONDecodeError):
                     continue
-                if isinstance(payload, dict) and payload.get("question_id") == q_ext:
-                    candidate = payload.get("detail")
+                if isinstance(logged, dict) and logged.get("question_id") == q_ext:
+                    candidate = logged.get("detail")
                     if candidate and str(candidate).strip():
                         detail = str(candidate)
                         break
         if detail:
             prompt["detail"] = str(detail)
         prompt["feedback"] = str(state.get("last_feedback") or "")
+        if lv.get("support"):
+            prompt["support"] = lv["support"]
+        diagnosis = lv.get("diagnosis") or {}
+        if diagnosis.get("status") == "candidate" and diagnosis.get("question"):
+            prompt["clarification"] = diagnosis["question"]
         mastery = self._kp_mastery(state)
         if mastery is not None:
             prompt["mastery"] = mastery

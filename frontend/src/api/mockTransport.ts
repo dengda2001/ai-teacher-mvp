@@ -601,16 +601,39 @@ function invalidInput(message: string, field?: string): HttpApiError {
   })
 }
 
-function numericValue(value: string): number | null {
-  const trimmed = value.trim()
-  if (!trimmed) return null
-  const num = Number(trimmed)
-  return Number.isFinite(num) ? num : null
+function numericValue(value: string, field: string): number {
+  const input = value.trim().replace(/([0-9)])\s*[xXｘＸ]\s*(?=[0-9.(])/g, '$1*').replaceAll('×', '*').replaceAll('÷', '/').replaceAll('−', '-')
+  const unit = input.match(/(?:Ω|W|kJ|J)$/)?.[0]
+  const expected = field === 'R' ? 'Ω' : field === 'P' ? 'W' : 'J'
+  if (unit && unit !== expected && !(field === 'W' && unit === 'kJ')) {
+    throw invalidInput(`${field} 的单位不匹配。`, field)
+  }
+  const expr = unit ? input.slice(0, -unit.length).trimEnd() : input
+  const token = /\s*([+*/-]?)\s*((?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)/iy
+  let sum = 0
+  let term = 0
+  while (token.lastIndex < expr.length) {
+    const first = token.lastIndex === 0
+    const match = token.exec(expr)
+    if (!match || (first ? ['*', '/'].includes(match[1]) : !match[1])) {
+      throw invalidInput(`请检查 ${field} 的算式。`, field)
+    }
+    const [, op, raw] = match
+    const n = Number(raw)
+    if (op === '*') term *= n
+    else if (op === '/') term /= n
+    else {
+      sum += term
+      term = op === '-' ? -n : n
+    }
+    if (!Number.isFinite(n) || !Number.isFinite(term)) throw invalidInput('算式无效。', field)
+  }
+  const result = (sum + term) * (unit === 'kJ' ? 1000 : 1)
+  if (!expr || !Number.isFinite(result)) throw invalidInput(`请输入有效的 ${field} 数值。`, field)
+  return result
 }
 
-function approxEqual(actual: string, expected: number): boolean {
-  const n = numericValue(actual)
-  if (n === null) return false
+function approxEqual(n: number, expected: number): boolean {
   return Math.abs(n - expected) <= Math.max(0.01, Math.abs(expected) * 1e-3)
 }
 
@@ -895,8 +918,13 @@ function practiceFeedbackPlan(
     throw invalidInput('输入类型不匹配。')
   }
   const values = input.values
-  const allCorrect = approxEqual(values.R ?? '', 4) && approxEqual(values.P ?? '', 36) && approxEqual(values.W ?? '', 8640)
-  const anyCorrect = approxEqual(values.R ?? '', 4) || approxEqual(values.P ?? '', 36) || approxEqual(values.W ?? '', 8640)
+  const checks = [
+    approxEqual(numericValue(values.R ?? '', 'R'), 4),
+    approxEqual(numericValue(values.P ?? '', 'P'), 36),
+    approxEqual(numericValue(values.W ?? '', 'W'), 8640),
+  ]
+  const allCorrect = checks.every(Boolean)
+  const anyCorrect = checks.some(Boolean)
   let verdict: Verdict
   let detail: string | undefined
   let feedback: string
@@ -1275,10 +1303,16 @@ function validateAction(lesson: MockLesson, action: StudentAction): void {
 
   if (prompt.kind !== 'question') throw actionNotAllowed()
   const spec = prompt.input
+  if (spec.kind === 'multi_part') {
+    throw invalidInput('模拟模式无法判定多小问题，请使用真实课堂服务。', 'input')
+  }
   if (spec.kind === 'numeric') {
     if (action.input.kind !== 'numeric') throw invalidInput('输入类型不匹配。', 'input')
     const values = action.input.values
     if (!values || typeof values !== 'object') throw invalidInput('缺少输入值。', 'input')
+    if (spec.written?.length) {
+      throw invalidInput('模拟模式无法判定混合题，请使用真实课堂服务。', 'input')
+    }
     const expectedKeys = spec.fields.map((f) => f.key)
     const actualKeys = Object.keys(values)
     for (const key of expectedKeys) {
@@ -1507,6 +1541,15 @@ export function createMockTransport(): LessonTransport {
       mockData.loggedIn = true
       persist()
       return clone(MOCK_ME)
+    },
+
+    async getChapters() {
+      return { chapters: [{
+        chapter_id: BASE_CHAPTER.id,
+        title: BASE_CHAPTER.title,
+        subject: BASE_CHAPTER.subject ?? 'Physics',
+        status: 'available',
+      }] }
     },
 
     async logout(): Promise<void> {

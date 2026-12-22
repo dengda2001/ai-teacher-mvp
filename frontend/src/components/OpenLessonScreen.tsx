@@ -1,4 +1,5 @@
-import type { ApiError, MeResponse, Snapshot } from '../api/contract'
+import { useEffect, useState } from 'react'
+import type { ApiError, MeResponse, Snapshot, ChaptersResponse, ChapterSummary } from '../api/contract'
 import { kpTitleOf } from '../format'
 
 interface OpenLessonScreenProps {
@@ -6,8 +7,8 @@ interface OpenLessonScreenProps {
   busy: boolean
   openError: ApiError | null
   openCompleteSnapshot: Snapshot | null
-  onOpen: () => void
-  onRetry: () => void
+  onOpen: (id: string) => void
+  getChapters: () => Promise<ChaptersResponse>
   onLogout: () => void
 }
 
@@ -17,12 +18,20 @@ export function OpenLessonScreen({
   openError,
   openCompleteSnapshot,
   onOpen,
-  onRetry,
+  getChapters,
   onLogout,
 }: OpenLessonScreenProps) {
-  const isComplete = Boolean(
-    openCompleteSnapshot || openError?.code === 'chapter_complete',
-  )
+  const [chapters, setChapters] = useState<ChapterSummary[] | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [request, setRequest] = useState(0)
+  useEffect(() => {
+    let active = true
+    getChapters().then(result => {
+      if (active) setChapters(result.chapters)
+    }).catch(() => { if (active) setFailed(true) })
+    return () => { active = false }
+  }, [getChapters, request])
+  const isComplete = Boolean(chapters?.length === 1 && openCompleteSnapshot)
   const summaryPrompt =
     openCompleteSnapshot?.prompt?.kind === 'summary' ? openCompleteSnapshot.prompt : null
   const completeText = summaryPrompt?.text ?? openError?.message ?? '本章已全部掌握，无需再开新节。'
@@ -68,52 +77,27 @@ export function OpenLessonScreen({
         </div>
       ) : (
         <div className="screen-card">
-          <div className="eyebrow">Physics · Chapter 23</div>
-          <h1 className="screen-title">Heating Effect of an Electric Current</h1>
-          <p className="screen-lead">
-            40 分钟一对一课堂 · 9 个教学知识点。老师会按知识点讲解、出例题和练习，并根据你的作答给出反馈。
-          </p>
-          <div className="summary-grid screen-summary-grid">
-            <div className="summary-cell">
-              <div className="k">本节时长</div>
-              <div className="v">40 分钟（使用 1 课时）</div>
-            </div>
-            <div className="summary-cell">
-              <div className="k">学习内容</div>
-              <div className="v">电功率、焦耳热、家庭电路与用电安全</div>
-            </div>
-          </div>
-          {openError ? (
-            <div className="error-banner" role="alert">
-              <div className="error-text">
-                <b>
-                  {openError.code === 'insufficient_credit'
-                    ? '课时余额不足'
-                    : openError.code === 'chapter_not_available'
-                      ? '当前章节暂不可开课'
-                      : '开课失败'}
-                </b>
-                {openError.message}
-              </div>
-            </div>
-          ) : null}
-          <div className="screen-actions">
-            <button
-              type="button"
-              className="btn primary screen-primary"
-              onClick={openError ? onRetry : onOpen}
-              disabled={busy}
-            >
-              {busy ? '正在准备课程…' : openError ? '重新检查' : '开始学习'}
+          <div className="eyebrow">Leaving Cert</div>
+          <h1 className="screen-title">选择学习章节</h1>
+          {failed ? (
+            <button className="btn ghost" onClick={() => { setFailed(false); setRequest(request + 1) }}>
+              目录加载失败，点击重试
             </button>
-            {openError ? (
-              <button type="button" className="btn ghost" onClick={onLogout}>
-                退出登录
+          ) : chapters === null ? <p role="status">正在加载课程…</p> :
+            chapters.length === 0 ? <p>暂时没有可学习的章节。</p> : null}
+          {openError && <p role="alert">{openError.message}</p>}
+          {chapters?.map(chapter => (
+            <div className="chapter-row" key={chapter.chapter_id}>
+              <div><small>{chapter.subject}</small><h2>{chapter.title}</h2></div>
+              <button type="button" className="btn primary"
+                disabled={busy || chapter.status === 'completed' || chapter.status === 'review'}
+                onClick={() => onOpen(chapter.chapter_id)}>
+                {{ available: '开始学习', active: '继续学习', completed: '已完成', review: '待复习' }[chapter.status]}
               </button>
-            ) : null}
-          </div>
+            </div>
+          ))}
           <p className="screen-note">
-            点击「开始学习」将开始一节 40 分钟课程并扣除 1 课时；若已有进行中的课次会直接续课，不重复扣费。
+            新课 40 分钟，开始时扣 1 课时。继续已有课堂不重复扣费，切换章节时原课堂继续计时。
           </p>
         </div>
       )}

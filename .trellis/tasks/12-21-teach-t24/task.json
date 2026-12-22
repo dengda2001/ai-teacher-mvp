@@ -1,0 +1,32 @@
+{
+  "id": "teach-t24",
+  "name": "teach-t24",
+  "title": "T24 内容审核与班级薄弱点",
+  "description": "教师端、api/app.py、repos。按知识点查看覆盖、待审题和班级共性错误。",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P3",
+  "creator": "dd",
+  "assignee": "dd",
+  "createdAt": "2026-12-21",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "feat/m1a-data-llm",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": "12-21-teaching-quality",
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "execution_order": 27,
+    "depends_on": [
+      "teach-t10",
+      "teach-t21"
+    ]
+  }
+}

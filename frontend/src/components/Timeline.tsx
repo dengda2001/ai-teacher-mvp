@@ -22,6 +22,18 @@ interface TimelineProps {
 
 function SubmissionView({ input, submitted }: { input: InputSpec | null | undefined; submitted: StudentInput | null }) {
   if (!submitted) return null
+  if (submitted.kind === 'multi_part') {
+    const parts = input?.kind === 'multi_part' ? input.parts :
+      Object.keys(submitted.parts).map(id => ({ id, label: id, input: null }))
+    return parts.map(part => (
+      <div key={part.id} className="hist-sub">
+        <b>{part.label}</b>
+        {Object.hasOwn(submitted.parts, part.id)
+          ? <SubmissionView input={part.input} submitted={submitted.parts[part.id]} />
+          : '（未答）'}
+      </div>
+    ))
+  }
   if (submitted.kind === 'numeric') {
     const fields =
       input && input.kind === 'numeric' && input.fields
@@ -38,6 +50,11 @@ function SubmissionView({ input, submitted }: { input: InputSpec | null | undefi
             </span>
           )
         })}
+        {input?.kind === 'numeric' && input.written?.map(({ key, label }) => (
+          <div className="hist-written" key={key}>
+            {label}：{values[key]?.trim() || '未作答'}
+          </div>
+        ))}
       </div>
     )
   }
@@ -61,7 +78,8 @@ function SubmissionView({ input, submitted }: { input: InputSpec | null | undefi
     return (
       <div className="hist-sub">
         <b>作答：</b>
-        {(submitted.selected ?? []).join('、') || '（空）'}
+        {(submitted.selected ?? []).map(id => input?.kind === 'choice'
+          ? input.options.find(o => o.id === id)?.label ?? id : id).join('、') || '（空）'}
       </div>
     )
   }
@@ -225,7 +243,7 @@ function GradedBlock({ entry }: { entry: PracticeEntry | ReviewEntry }) {
         </div>
         <p className="hist-stem">{entry.stem}</p>
         <SubmissionView input={entry.input} submitted={entry.submitted} />
-        {entry.detail ? (
+        {entry.detail && entry.detail !== entry.feedback ? (
           <div className="ask-hint">
             <b>细节：</b>
             {entry.detail}

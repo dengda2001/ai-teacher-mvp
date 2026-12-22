@@ -154,15 +154,19 @@ class FullChapterSqliteTest(unittest.TestCase):
         rows = self.repos.progress.list_for_chapter(2, 1)
         self.assertEqual(len(rows), 9)
         self.assertTrue(all(row["status"] == KPStatus.PASSED for row in rows))
-        self.assertTrue(all(row["evidence_n"] >= 2 for row in rows if row["kp_id"] not in (3, 7)))
+        self.assertTrue(all(row["evidence_n"] >= 2 for row in rows if row["kp_id"] not in (2, 3, 7)))
 
-        # 每个 evidence KP 两道题；explanation_only 的 grid/rcd 无 practice。
-        self.assertEqual(len(grader.calls), 14)
+        # filament 仅一道可用练习；explanation_only 的 grid/rcd 无 practice。
+        self.assertEqual(next(r for r in rows if r["kp_id"] == 2)["evidence_n"], 1)
+        self.assertEqual(len(grader.calls), 13)
         answers = self.store.conn.execute("SELECT * FROM answer ORDER BY id").fetchall()
-        self.assertEqual(len(answers), 14)
+        self.assertEqual(len(answers), 13)
         self.assertTrue(all(row["source"] == int(AnswerSource.PRACTICE) for row in answers))
         self.assertTrue(all(row["attempt_no"] == 1 for row in answers))
         self.assertTrue(all(row["verdict"] == int(Verdict.CORRECT) for row in answers))
+
+        evidence = self.store.bff.correct_evidence(2, 1)
+        self.assertEqual(sum(k.get("independent", 0) for k in evidence.values()), 13)
 
         # 课次与总结/事件
         session = self.repos.sessions.get(session_id)
@@ -174,7 +178,7 @@ class FullChapterSqliteTest(unittest.TestCase):
             "SELECT name FROM event WHERE lesson_session_id=? ORDER BY id", (session_id,)
         ).fetchall()
         names = [row["name"] for row in events]
-        self.assertEqual(names.count(int(EventName.ANSWER_SUBMITTED)), 14)
+        self.assertEqual(names.count(int(EventName.ANSWER_SUBMITTED)), 13)
         self.assertEqual(names.count(int(EventName.LESSON_COMPLETED)), 1)
         self.assertEqual(names[-1], int(EventName.LESSON_COMPLETED))
 

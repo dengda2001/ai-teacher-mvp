@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import time
 from typing import Any, Callable, Mapping
 
@@ -853,6 +854,9 @@ class LLMTeacher:
     ) -> str:
         prompts = load_followup_prompts(_subject_code(material))
         system = "\n\n".join(prompts.values())
+        clarify = _is_clarification(state)
+        if clarify:
+            system += "\n\n" + read_prompt("followup/clarify.md")
         payload = {
             "question": question,
             "kp": kp,
@@ -878,9 +882,10 @@ class LLMTeacher:
             messages=self._messages(
                 system,
                 payload,
-                "请回答学生追问；回答完把话筒交还给学生。",
+                "只输出 feedback、diagnosis 两个字段的 JSON。证据从 question 逐字复制，保留原符号和空格。"
+                if clarify else "请回答学生追问；回答完把话筒交还给学生。",
             ),
-            max_tokens=400,
+            max_tokens=self.feedback_max_tokens if clarify else 400,
             metadata={
                 "purpose": "followup",
                 "trace_id": state.get("trace_id"),
@@ -888,7 +893,10 @@ class LLMTeacher:
                 "last_node": state.get("last_node"),
             },
         )
-        return self.gateway.complete(request).text
+        raw = self.gateway.complete(request).text
+        if clarify:
+            return _parse_feedback(raw, "clarification", question)
+        return raw
 
     def answer_stream(
         self,
@@ -898,6 +906,12 @@ class LLMTeacher:
         state: dict[str, Any],
         on_chunk: Callable[[str], None],
     ) -> str:
+        if _is_clarification(state):
+            # Buffer the structured response so internal evidence never enters the stream.
+            reply = self.answer(question, kp, material, state)
+            if reply:
+                on_chunk(str(reply))
+            return reply
         prompts = load_followup_prompts(_subject_code(material))
         system = "\n\n".join(prompts.values())
         payload = {
@@ -1031,4 +1045,84 @@ class LLMTeacher:
                 "prompt_hash": _prompt_hash(system),
             },
         )
-        return self.gateway.complete(request).text
+        return _parse_feedback(self.gateway.complete(request).text, verdict_name, submitted)
+
+
+class FeedbackText(str):
+    """Student-facing feedback with optional unconfirmed evidence."""
+
+    diagnosis: dict[str, str] | None = None
+
+
+def _is_clarification(state: dict[str, Any]) -> bool:
+    diagnosis = (state.get("last_verdict") or {}).get("diagnosis") or {}
+    return state.get("last_node") == "grade" and diagnosis.get("status") in (
+        "candidate", "discussed", "revised"
+    )
+
+
+def _parse_feedback(
+    raw: str, verdict: str, submitted: str
+) -> FeedbackText:
+    revision = verdict == "clarification"
+    body = raw.strip()
+    if body.startswith("```") and body.endswith("```"):
+        body = body[3:-3].removeprefix("json").strip()
+    if not body.startswith(("{", "[")):
+        return FeedbackText(raw)
+    try:
+        data = json.loads(body)
+    except (ValueError, RecursionError):
+        return FeedbackText("")
+    if not isinstance(data, dict) or not isinstance(data.get("feedback"), str):
+        return FeedbackText("")
+    feedback = FeedbackText(data["feedback"].strip())
+    candidate = data.get("diagnosis")
+    if verdict not in ("incorrect", "partial", "clarification") or not isinstance(candidate, dict):
+        return feedback
+    # API numeric submissions are JSON objects. Keys and JSON punctuation
+    # are not student evidence.
+    values = [submitted]
+    if not revision and submitted.lstrip().startswith("{"):
+        try:
+            decoded = json.loads(submitted)
+            if isinstance(decoded, dict):
+                values = []
+                for value in decoded.values():
+                    if isinstance(value, str):
+                        values.append(value)
+                    elif isinstance(value, dict):
+                        if value.get("kind") == "short_text" and isinstance(value.get("text"), str):
+                            values.append(value["text"])
+                        elif value.get("kind") == "numeric" and isinstance(value.get("values"), dict):
+                            values.extend(v for v in value["values"].values() if isinstance(v, str))
+        except (ValueError, RecursionError):
+            pass
+    category = candidate.get("category")
+    evidence = candidate.get("evidence")
+    question = candidate.get("question")
+    if (
+        category in ("concept", "formula", "calculation", "unit", "reading", "unknown")
+        and isinstance(evidence, str)
+        and 0 < len(evidence.strip()) <= 160
+        and any(evidence.strip() in value for value in values)
+        and (revision or (isinstance(question, str) and 0 < len(question.strip()) <= 160))
+    ):
+        # A final value alone cannot establish how the student obtained it.
+        if re.fullmatch(r"[+−-]?[\d.,]+(?:[eE][+-]?\d+)?(?:\s*[a-zA-Z%°μΩ]+)?", evidence.strip()):
+            category = "unknown"
+        elif category == "unit" and not re.search(r"[a-wy-zA-WY-Z%°μΩ\u4e00-\u9fff]", evidence):
+            category = "unknown"
+        if revision:
+            if category != "unknown" and feedback:
+                feedback.diagnosis = {
+                    "category": category, "evidence": evidence.strip(), "status": "revised",
+                }
+            return feedback
+        feedback.diagnosis = {
+            "category": category,
+            "evidence": evidence.strip(),
+            "question": question.strip(),
+            "status": "candidate",
+        }
+    return feedback

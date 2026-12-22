@@ -1,3 +1,4 @@
+import { buildStudentInput, partKey, partValues } from '../state/studentInput'
 import type { ReactNode } from 'react'
 import type {
   FeedbackPrompt,
@@ -33,19 +34,8 @@ function kpLabelFor(snapshot: Snapshot, prompt: Prompt | null): string {
   return '课堂'
 }
 
-function allAnswerFieldsEmpty(prompt: QuestionPrompt, values: Record<string, string>): boolean {
-  if (!prompt.input) return true
-  if (prompt.input.kind === 'short_text') return !String(values.text ?? '').trim()
-  if (prompt.input.kind === 'numeric') {
-    const fields = prompt.input.fields ?? []
-    if (fields.length === 0) return true
-    return fields.every((f) => !String(values[f.key] ?? '').trim())
-  }
-  return true
-}
-
 function isSupportedInput(prompt: QuestionPrompt): boolean {
-  return Boolean(prompt.input && (prompt.input.kind === 'numeric' || prompt.input.kind === 'short_text'))
+  return Boolean(prompt.input && (prompt.input.kind === 'numeric' || prompt.input.kind === 'short_text' || prompt.input.kind === 'multi_part'))
 }
 
 function isStreamingFollowup(state: LessonState): boolean {
@@ -233,6 +223,58 @@ function QuestionInput({
 }) {
   const spec = prompt.input
   if (!spec) return null
+  if (spec.kind === 'multi_part') {
+    return (
+      <div className="written-fields">
+        <div className="ask-hint">至少答一问，未答的小问得 0 分。数值小问需填完该问所有字段。</div>
+        {spec.parts.map((part, index) => {
+          const { id, input } = part
+          const draft = partValues(part, values)
+          const update = (key: string, value: string) => onChange(partKey(id, key), value)
+          return (
+            <fieldset key={id} className="answer-part" aria-invalid={invalidField === id || undefined}>
+              <legend>{part.label}（{part.marks} 分）</legend>
+              {input.kind === 'choice' ? (
+                <>
+                  <div className="ask-hint">{input.multiple ? '多选' : '单选'}</div>
+                  {input.options.map(option => (
+                    <label key={option.id}>
+                      <input
+                        type={input.multiple ? 'checkbox' : 'radio'}
+                        name={partKey(prompt.question_id, id)}
+                        checked={Boolean(draft[option.id])}
+                        disabled={disabled}
+                        onChange={event => {
+                          if (!input.multiple) {
+                            for (const other of input.options) {
+                              if (draft[other.id]) update(other.id, '')
+                            }
+                          }
+                          update(option.id, event.target.checked ? '1' : '')
+                        }}
+                      />
+                      {option.label}
+                    </label>
+                  ))}
+                  {!input.multiple && Object.values(draft).some(Boolean) && (
+                    <button type="button" className="btn ghost" disabled={disabled}
+                      onClick={() => input.options.forEach(o => update(o.id, ''))}>清除选择</button>
+                  )}
+                </>
+              ) : (
+                <QuestionInput
+                  prompt={{ ...prompt, question_id: prompt.question_id + '_' + index, input }}
+                  values={draft}
+                  onChange={update}
+                  disabled={disabled}
+                />
+              )}
+            </fieldset>
+          )
+        })}
+      </div>
+    )
+  }
   if (spec.kind === 'short_text') {
     const invalid = invalidField === 'text'
     return (
@@ -264,7 +306,7 @@ function QuestionInput({
                 <input
                   id={id}
                   data-value={field.key}
-                  inputMode={field.input_mode === 'integer' ? 'numeric' : 'decimal'}
+                  inputMode="text"
                   autoComplete="off"
                   value={value}
                   placeholder="—"
@@ -277,6 +319,25 @@ function QuestionInput({
             </div>
           )
         })}
+        {spec.written?.length ? (
+          <div className="written-fields">
+            <div className="ask-hint">数值必填。只提交计算结果最多得部分分，每段文字限 1000 字符。</div>
+            {spec.written.map(({ key, label }) => (
+              <label className="field" key={key}>
+                <span>{label}</span>
+                <textarea
+                  className={`textarea ${invalidField === key ? 'invalid' : ''}`}
+                  data-value={key}
+                  aria-invalid={invalidField === key || undefined}
+                  maxLength={1000}
+                  value={values[key] ?? ''}
+                  onChange={(event) => onChange(key, event.target.value)}
+                  disabled={disabled}
+                />
+              </label>
+            ))}
+          </div>
+        ) : null}
       </div>
     )
   }
@@ -315,15 +376,22 @@ function FeedbackBody({ prompt }: { prompt: FeedbackPrompt }) {
       <div className={`feedback-box ${vm.box}`}>
         <div>
           <div className="fb-title">{vm.label}</div>
-          {prompt.detail ? <div className="ask-hint">{prompt.detail}</div> : null}
+          {prompt.detail && prompt.detail !== prompt.feedback ? <div className="ask-hint">{prompt.detail}</div> : null}
           <div className="fb-text">
             <Markdown text={prompt.feedback} />
           </div>
           {retryNote ? <div className="ask-hint">{retryNote}</div> : null}
-          {prompt.mastery ? (
+          {prompt.clarification ? (
+            <p className="ask-hint">{prompt.clarification}</p>
+          ) : null}
+          {prompt.mastery && prompt.verdict === 'correct' && prompt.support ? (
             <div className="mastery-line">
-              掌握度 {prompt.mastery.level.toFixed(2)} / 阈值 {prompt.mastery.threshold.toFixed(2)} ·
-              已计入 {prompt.mastery.evidence_n} 次首次作答 · 继续后按当前策略进入下一题或重讲
+              {{
+                independent: '这道题你独立答对了。',
+                hint: '你用提示做对了。下次试试独立完成。',
+                question: '你在提问后答对了。可以再试一道新题。',
+                repeat: '这次做对了，换一道题再验证一下。',
+              }[prompt.support]}
             </div>
           ) : null}
         </div>
@@ -366,7 +434,9 @@ function ActionRow({
             aria-controls={isQuestion ? 'askPanel' : undefined}
             onClick={() => controller.performAction(action.id)}
           >
-            {action.label}
+            {isQuestion && prompt.kind === 'feedback' && prompt.clarification
+              ? '补充思路 / 问老师'
+              : action.label}
           </button>
         )
       })}
@@ -639,8 +709,9 @@ export function Dock({ controller }: { controller: LessonController }) {
   } else if (prompt.kind === 'question') {
     const question = prompt
     const supported = isSupportedInput(question)
-    const empty = allAnswerFieldsEmpty(question, state.form.values)
-    const submitDisabled = !supported || empty
+    const fields = question.input?.kind === 'numeric' ? question.input.fields ?? [] : []
+    const missing = fields.filter((field) => !state.form.values[field.key]?.trim())
+    const submitDisabled = !supported || !buildStudentInput(question, state.form.values)
     const followupStreaming = isStreamingFollowup(state)
     const inputsDisabled = recovering || snapshot.status !== 'active'
     const invalidField = state.inlineError?.field
@@ -667,6 +738,13 @@ export function Dock({ controller }: { controller: LessonController }) {
           </div>
         ) : null}
         <HintBox prompt={question} />
+        {fields.length > 0 ? (
+          <div className="ask-hint" aria-live="polite">
+            {missing.length > 0 && missing.length < fields.length
+              ? '还需填写 ' + missing.map((field) => field.label || field.key).join('、')
+              : '直接写数字或算式就行，例如 2*3*2。单位已标在右侧，可以省略。'}
+          </div>
+        ) : null}
         <QuestionInput
           prompt={question}
           values={state.form.values}
@@ -760,7 +838,7 @@ export function Dock({ controller }: { controller: LessonController }) {
             controller={controller}
             streaming={streaming}
             showClose={!streaming}
-            placeholder={followupStreaming ? '老师正在回答，请稍候…' : undefined}
+            placeholder={followupStreaming ? '老师正在回答，请稍候…' : feedback.clarification ? '写下你刚才怎么算的，或直接提问…' : undefined}
           />
         ) : null}
       </div>

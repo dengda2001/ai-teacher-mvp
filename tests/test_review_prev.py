@@ -16,9 +16,9 @@ class FakeMemoryRepo:
         self.calls: list[tuple[int, int | None, int]] = []
 
     def load_pack(
-        self, student_id: int, kp_id: int | None, limit: int = 10
+        self, student_id: int, kp_id: int | None, limit: int = 10, *, chapter_id: int | None = None
     ) -> list[dict[str, Any]]:
-        self.calls.append((student_id, kp_id, limit))
+        self.calls.append((student_id, chapter_id, limit))
         return self.entries
 
 
@@ -86,6 +86,7 @@ class ReviewPrevTest(unittest.TestCase):
             repos=make_repos(memory, items),
             ctx=make_ctx(),
         )
+        self.assertEqual(memory.calls, [(2, 1, 20)])
         self.assertTrue(out["review_done"])
         self.assertEqual(out["review_items"], [])
 

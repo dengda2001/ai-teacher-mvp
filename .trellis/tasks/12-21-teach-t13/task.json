@@ -1,0 +1,32 @@
+{
+  "id": "teach-t13",
+  "name": "teach-t13",
+  "title": "T13 课前诊断与概念检查",
+  "description": "runtime/teaching/graph.py、nodes、view、Dock。接入低压力短问题，已会者可申请直接验证。",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "dd",
+  "assignee": "dd",
+  "createdAt": "2026-12-21",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "feat/m1a-data-llm",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": "12-21-teaching-quality",
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "execution_order": 20,
+    "depends_on": [
+      "teach-t11",
+      "teach-t12"
+    ]
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "id": "teach-t35",
+  "name": "teach-t35",
+  "title": "T35 跨学科验证",
+  "description": "用不同学科独立数据验证同一套输入、评分和记录接口。",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P0",
+  "creator": "dd",
+  "assignee": "dd",
+  "createdAt": "2026-12-22",
+  "completedAt": null,
+  "branch": "feat/m1a-data-llm",
+  "base_branch": "feat/m1a-data-llm",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "经济学临时数据库 API 验证 6/10 到 10/10（模拟文字评分），化学 mol 和多选离线验证，英语真实模型拆题与评分，物理历史题回归。抽查审核库三学科读取，未进行真实课堂验证。",
+  "meta": {
+    "depends_on": [
+      "teach-t31",
+      "teach-t32",
+      "teach-t33",
+      "teach-t34"
+    ]
+  }
+}

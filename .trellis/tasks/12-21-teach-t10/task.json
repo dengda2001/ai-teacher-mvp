@@ -1,0 +1,31 @@
+{
+  "id": "teach-t10",
+  "name": "teach-t10",
+  "title": "T10 题目与讲义导入契约",
+  "description": "app/seed.py、docs/contracts.md、tests/test_seed_sqlite.py。拆出内容包校验，保留来源定位、图表、题型、答案、评分点与审核状态。",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P0",
+  "creator": "dd",
+  "assignee": "dd",
+  "createdAt": "2026-12-21",
+  "completedAt": null,
+  "branch": "feat/m1a-data-llm",
+  "base_branch": "feat/m1a-data-llm",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": "12-21-teaching-quality",
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "execution_order": 2,
+    "depends_on": [
+      "teach-t09"
+    ]
+  }
+}

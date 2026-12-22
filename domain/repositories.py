@@ -145,7 +145,10 @@ class AnswerRepo(Protocol):
 class MemoryRepo(Protocol):
     """student_memory（长期记忆）。"""
 
-    def load_pack(self, student_id: int, kp_id: int | None, limit: int = 10) -> list[Row]:
+    def load_pack(
+        self, student_id: int, kp_id: int | None, limit: int = 10,
+        *, chapter_id: int | None = None,
+    ) -> list[Row]:
         """取 memory pack：当前 KP + 最近 lesson_summary + confirmed 偏好。"""
 
     def upsert(

@@ -1,0 +1,32 @@
+{
+  "id": "teach-t27",
+  "name": "teach-t27",
+  "title": "T27 试听与付费课时核对",
+  "description": "repos、api/app.py、教师课时页、学生开课页。按 PRD 支持试听与管理员手工入账。",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P3",
+  "creator": "dd",
+  "assignee": "dd",
+  "createdAt": "2026-12-21",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "feat/m1a-data-llm",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": "12-21-teaching-quality",
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "execution_order": 29,
+    "depends_on": [
+      "teach-t05",
+      "teach-t26"
+    ]
+  }
+}

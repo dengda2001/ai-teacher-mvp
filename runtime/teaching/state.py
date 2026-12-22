@@ -52,6 +52,7 @@ class TeachingState(MessagesState, total=False):
     last_verdict: dict[str, Any] | None  # {verdict, level, evidence_n}；decide 用
     last_feedback: str | None      # 最近一次给学生看的反馈文本
     last_submission: dict[str, Any] | None  # 最近一次提交；仅 after_feedback（grade/review_feedback）追问可用
+    asked_item_id: int | None  # Pre-submission question for this practice item.
     hint_level: int                # 当前题提示等级；0=未使用
     hint_text: str | None          # 当前题最近一级提示文本；hint_level=0 时为空；跨 interrupt 复用
 

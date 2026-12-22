@@ -246,8 +246,19 @@ symbolic（M2）：
 multi_part：
 
 ```json
-{"type":"multi_part","parts":[{"type":"numeric","values":[...]},{"type":"short_text","rubric":[...]}]}
+{
+  "type": "multi_part",
+  "parts": [
+    {"id":"income","label":"求营业收入","marks":4,"input":{"kind":"numeric","fields":[{"key":"r","label":"收入","unit":"EUR","value":12,"tolerance":0}]}},
+    {"id":"direction","label":"销量翻倍时收入如何变化","marks":2,"input":{"kind":"choice","multiple":false,"options":[{"id":"up","label":"增加"},{"id":"down","label":"减少"}],"correct":["up"]}},
+    {"id":"why","label":"说明理由","marks":4,"input":{"kind":"short_text","rubric":"单价不变时收入与销量成正比"}}
+  ]
+}
 ```
+
+题目版本使用 `answer_type=4`，上例适用于单价 2 欧元、售出 6 件的情境。仅支持一层小问。每问有唯一 id 和正分值。短答可设置 `input.distinct_group`，同组内重复内容只能得一次分。数值框允许省略单位，已有换算表以外的单位支持原样输入，不做跨单位推断。
+
+`domain.multipart.parse_spec` 校验数据，`public_spec` 仅输出作答所需字段。参考数值、容差、正确选项、评分说明和去重组不发给学生。未答计零分。数值小问内各字段等权，选择题须完全匹配，短答一次批量判定。按各问所得分之和除以满分计算。文字待复核时保留明细，整题待复核。
 
 ## 8. Eval
 
@@ -383,3 +394,20 @@ SELECT * FROM answer WHERE student_id = ? ORDER BY created_at DESC LIMIT 20;
 - `practice` / `review`: `submitted`、`verdict`、`detail`、`feedback`、`hint_level`、`hints`、`attempt`（`{current,max}`；review 固定 `{current:1,max:1}`）、`question_id`、`item_version_id`；
 - `summary`: `covered_kp_ids`、`weak_kp_ids`、`chapter_complete`；
 - `prompt_snapshot`（`kind=6`）: `prompt_id`、`question_id`、prompt 类型/`actions`、`hint`/`hints`、`at_ms` 等下发时快照。
+
+
+## Offline review bank
+
+See [snapshot contract and release boundaries](question-bank.md). Review candidates have no live item IDs. Never serve extracted scores or reference answers directly to students. Only active items with approved current versions can be selected.
+
+### 练习证据与反馈候选
+
+练习提交事件保存 support 和 hint_level。重做或后续轮次优先记 repeat，其次为提示 hint、同题提问 question、首次独立 independent。按学生和章节汇总有效练习的正确记录，无法还原帮助情况的旧记录记 unknown。计数不改变过关阈值。
+
+反馈可附带未确认的 diagnosis。候选引用学生原始输入，前端只接收澄清问题。反馈后追问会将当前候选标为 discussed，不改变成绩，不代表学生确认了错因。
+
+#### 补充思路后的修订
+
+练习反馈存在候选时，追问沿用一次模型请求，完整解析后只向客户端发送回复正文。新证据须能在本轮学生原话中定位。仅有最终数值无法成为修订依据。若缺少有效修订，首次候选转为 discussed，后续普通追问保留已有状态。有效修订使用 revised，仍属于模型推断。
+
+原作答与后续修订分别写入 turn_log 对应条目的内部字段 `_diagnosis`，学生时间线过滤此字段。追问不新增作答、修改成绩或消耗重试次数。无诊断上下文时继续使用原有流式问答。

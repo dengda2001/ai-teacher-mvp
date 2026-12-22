@@ -1,10 +1,11 @@
 """无 LLM 环境下的确定性开发兜底组件（server 启动时使用；测试可直接注入自己的 fake）。"""
 from __future__ import annotations
 
-import json
 import re
 from typing import Any, Callable
 
+from llm.multipart_grade import grade_multipart
+from llm.numeric_grade import grade_numeric
 from runtime.teaching.contracts import Explanation, GradeResult
 
 
@@ -100,71 +101,18 @@ class DevPlanner:
         ]
 
 
-_NUMBER_RE = re.compile(r"[-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?")
-
-
-def _as_float(value: Any) -> float | None:
-    if isinstance(value, bool):
-        return None
-    if isinstance(value, (int, float)):
-        return float(value)
-    try:
-        return float(str(value).strip().replace(",", ""))
-    except ValueError:
-        match = _NUMBER_RE.search(str(value))
-        return float(match.group(0)) if match else None
-
-
 class DevGrader:
     """离线规则判分：numeric 按 answer_spec 容差；short_text 做宽松关键词匹配。"""
 
     def __call__(self, item, submitted, *, trace_id=None):
         answer_type = int(item.get("answer_type", 3))
         if answer_type == 0:
-            return self._grade_numeric(item, submitted)
+            return grade_numeric(item, submitted)
+        if answer_type == 4:
+            return grade_multipart(item, submitted)
         if answer_type == 3:
             return self._grade_short_text(item, submitted)
         return GradeResult(verdict=2, score=None, detail=f"暂不支持 answer_type={answer_type}")
-
-    def _grade_numeric(self, item, submitted):
-        if not str(submitted).strip():
-            return GradeResult(verdict=0, score=0.0, detail="空答案")
-        try:
-            spec = json.loads(item.get("answer_spec") or "{}")
-        except json.JSONDecodeError:
-            spec = {}
-        fields = spec.get("fields") or spec.get("values") or []
-        if not fields:
-            return GradeResult(verdict=2, score=None, detail="numeric 题缺少 fields")
-        try:
-            data = json.loads(submitted)
-            if not isinstance(data, dict):
-                data = str(submitted)
-        except (json.JSONDecodeError, TypeError):
-            data = str(submitted)
-        if not isinstance(data, dict):
-            if len(fields) == 1:
-                data = {str(fields[0].get("key")): data}
-            else:
-                return GradeResult(verdict=2, score=None, detail="numeric 提交不是多字段 JSON")
-        correct = 0
-        wrong: list[str] = []
-        for field in fields:
-            key = field.get("key") or field.get("label")
-            expected = _as_float(field.get("value"))
-            got = _as_float(data.get(str(key)))
-            tolerance = abs(float(field.get("tolerance") or 0.0))
-            if expected is not None and got is not None and abs(got - expected) <= tolerance + 1e-9:
-                correct += 1
-            else:
-                wrong.append(str(key))
-        total = len(fields)
-        score = correct / total if total else 0.0
-        if correct == total:
-            return GradeResult(verdict=1, score=score, detail="全部正确")
-        if correct == 0:
-            return GradeResult(verdict=0, score=0.0, detail=f"需检查字段：{', '.join(wrong)}")
-        return GradeResult(verdict=3, score=score, detail=f"需检查字段：{', '.join(wrong)}")
 
     def _grade_short_text(self, item, submitted):
         text = str(submitted or "").strip()

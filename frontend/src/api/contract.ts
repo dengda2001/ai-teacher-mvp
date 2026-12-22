@@ -67,16 +67,17 @@ export type StudentAction =
 
 /**
  * 学生提交的值。
- * M1a 只实现 numeric 与 short_text；choice / multi_part / symbolic 为 M2 预留形状（服务端 M1a 不会下发）。
+ * 支持 numeric、short_text 和 multi_part。choice 仅用于小问。
  * 输入校验（M1a 定稿）：
- * - numeric：`values` 必须**恰好**包含 `input.fields[].key` 的全部键（缺键或多余未知键 → 400 invalid_input）；
- *   字段值允许空串 `""`（视为未作答，判分器判错；允许部分作答）；非数字字符串不拒绝（判分器解析或判错）。
+ * - numeric：`values` 必须包含 `input.fields[].key` 的全部键（缺键或多余未知键 → 400 invalid_input）；
+ *   每个数值字段都必须是非空白字符串，整段可解析为数值或算式，可带兼容单位。字段值非法时返回 400 `invalid_input`，`details.field` 指明字段，不扣作答机会。
  * - short_text：`text` 必须是字符串，纯空白（trim 后为空）→ 400 invalid_input。
- * - 前端仅当所有答案字段都为空时禁用提交（numeric 所有值 trim 后为空 / short_text trim 后为空）。
+ * - 混合题的 input.written[].key 同样平铺在 values 中，每项最多 1000 字符，可缺省或留空，仅交计算最多得部分分。
+ * - 任一必填答案字段 trim 后为空时，前端禁用提交。
  */
 export interface NumericInput {
   kind: 'numeric';
-  /** 字段 key → 学生输入字符串（保持原样，允许 "4.0"、"3.6e3"；空字段传 ""；非数字串由判分器处理）。 */
+  /** 字段 key → 学生输入原文，如 "4.0"、"3.6e3"、"2*3*2 J"。服务端记录原始字符串。 */
   values: Record<string, string>;
 }
 
@@ -93,13 +94,13 @@ export interface SymbolicInput {
   expression: string;
 }
 
-/** M2 预留：选择题。selected 是选项 id 数组；单选长度为 1。 */
+/** 小问选择题。selected 是选项 id 数组；单选长度为 1。 */
 export interface ChoiceInput {
   kind: 'choice';
   selected: string[];
 }
 
-/** M2 预留：多小问。parts 的 key 是 part id，值是该小问自己的输入。 */
+/** 未作答的小问可省略。parts 的 key 是 part id，值是该小问自己的输入。 */
 export interface MultiPartInput {
   kind: 'multi_part';
   parts: Record<string, StudentInput>;
@@ -113,7 +114,7 @@ export type StudentInput =
   | MultiPartInput;
 
 /** M1a 前端必须实现的输入类型（其他联合分支遇到时显示「暂不支持此题型」并禁用提交）。 */
-export type SupportedStudentInput = NumericInput | ShortTextInput;
+export type SupportedStudentInput = NumericInput | ShortTextInput | MultiPartInput;
 
 export interface NumericFieldSpec {
   /** 提交时 values 的键，如 "R"；后端按它映射回判分器字段。 */
@@ -122,7 +123,7 @@ export interface NumericFieldSpec {
   label: string;
   /** 单位（仅展示），如 "Ω"。 */
   unit?: string;
-  /** 可选输入提示；缺省按十进制小数输入框渲染（inputmode="decimal"）。 */
+  /** 可选数值格式提示。前端使用文本键盘（inputmode="text"），方便输入算式和单位。 */
   input_mode?: 'decimal' | 'integer';
 }
 
@@ -130,6 +131,8 @@ export interface NumericInputSpec {
   kind: 'numeric';
   /** 字段列表；单字段题也是一个元素的数组。不包含正确答案/容差。 */
   fields: NumericFieldSpec[];
+  /** 每项对应一段文字，键与数值字段互不重复。 */
+  written?: Array<{ key: string; label: string }>;
   /** 是否允许科学计数法字符串（M1a 判分器已支持 1.5e3，默认 true）。 */
   allow_scientific?: boolean;
 }
@@ -153,7 +156,7 @@ export interface ChoiceOptionSpec {
   label: string;
 }
 
-/** M2 预留：服务端只下发选项，不在 prompt 中标记哪个正确。 */
+/** 服务端只下发选项，不在 prompt 中标记哪个正确。 */
 export interface ChoiceInputSpec {
   kind: 'choice';
   options: ChoiceOptionSpec[];
@@ -163,10 +166,11 @@ export interface ChoiceInputSpec {
 export interface MultiPartPartSpec {
   id: string;
   label: string;
-  input: InputSpec;
+  marks: number;
+  input: Omit<NumericInputSpec, 'written'> | ShortTextInputSpec | ChoiceInputSpec;
 }
 
-/** M2 预留：多小问，每个 part 有独立输入规格。 */
+/** 单层多小问，每个 part 有独立输入规格。 */
 export interface MultiPartInputSpec {
   kind: 'multi_part';
   parts: MultiPartPartSpec[];
@@ -312,6 +316,8 @@ export interface ContinuePrompt {
  *   `review_end` → `explain_kp`（同 turn 流式讲解）。
  */
 export interface FeedbackPrompt {
+  support?: 'independent' | 'hint' | 'question' | 'repeat';
+  clarification?: string;
   kind: 'feedback';
   prompt_id: string;
   /** 反馈所属阶段；必填。 */
@@ -486,6 +492,7 @@ export type KnownTimelineEntryKind = TimelineEntry['kind'];
 export type KpStatus = 'pending' | 'current' | 'passed' | 'abandoned';
 
 export interface KpProgressView {
+  correct_by_support?: Partial<Record<'independent' | 'hint' | 'question' | 'repeat' | 'unknown', number>>;
   id: string;
   /** 1-based 展示序号（大纲排序）。 */
   ordinal: number;
@@ -693,9 +700,21 @@ export interface ErrorResponse {
 // 8. 端点请求/响应形状速查（实现时可直接引用）
 // ---------------------------------------------------------------------------
 
+/** GET /api/chapters */
+export interface ChapterSummary {
+  chapter_id: string;
+  title: string;
+  subject: string;
+  status: 'available' | 'active' | 'completed' | 'review';
+}
+
+export interface ChaptersResponse {
+  chapters: ChapterSummary[];
+}
+
 /** POST /api/lessons → application/json（纯 JSON，非 SSE）；错误同样为 ErrorResponse JSON。 */
 export interface OpenLessonRequest {
-  /** 可选：指定章节（不透明 id；M1a 单章可省略，服务端默认 ch23 对应章节）。 */
+  /** 可选：指定章节（不透明 id；省略时按目录顺序选首章）。 */
   chapter_id?: string;
 }
 

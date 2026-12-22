@@ -1,0 +1,31 @@
+{
+  "id": "teach-t12",
+  "name": "teach-t12",
+  "title": "T12 掌握证据分层",
+  "description": "nodes、repos、db/schema.sql、api/view.py。抽取掌握规则，区分讲过、受助完成、独立完成、迁移通过。",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P1",
+  "creator": "dd",
+  "assignee": "dd",
+  "createdAt": "2026-12-21",
+  "completedAt": null,
+  "branch": "feat/m1a-data-llm",
+  "base_branch": "feat/m1a-data-llm",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": "12-21-teaching-quality",
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "execution_order": 13,
+    "depends_on": [
+      "teach-t10"
+    ]
+  }
+}

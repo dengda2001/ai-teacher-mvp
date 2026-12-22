@@ -101,6 +101,15 @@ class GradeTest(unittest.TestCase):
         self.progress = FakeProgressRepo()
         self.repos = make_repos(self.items, self.answers, self.progress)
 
+    def test_retired_item_in_resumed_checkpoint_has_no_new_evidence(self) -> None:
+        self.items.by_version_id = lambda item_id: {"item_version_id": item_id, "item_status": 1}
+        calls = []
+        out = grade(make_state(), repos=self.repos, ctx=make_ctx(),
+                    grader=lambda *args, **kwargs: calls.append(args), event={}, now_ms=1000)
+        self.assertEqual(calls, [])
+        self.assertEqual(out["last_verdict"]["verdict"], Verdict.NEEDS_JUDGE)
+        self.assertEqual(self.progress.upserts[-1]["evidence_n"], 0)
+
     def test_correct_first_attempt_updates_projection(self) -> None:
         def grader(item: dict[str, Any], submitted: str) -> GradeResult:
             return GradeResult(verdict=Verdict.CORRECT, score=1.0, detail="OK")

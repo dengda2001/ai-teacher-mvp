@@ -1,0 +1,5 @@
+{"file": "docs/teaching-backlog.md", "reason": "任务边界、验收与回退"}
+{"file": "docs/teaching-diagnosis.md", "reason": "审查证据与风险"}
+{"file": "docs/contracts.md", "reason": "数据与状态契约"}
+{"file": "docs/frontend-api.md", "reason": "前端动作与事件"}
+{"file": "docs/eval.md", "reason": "回归评测方法"}

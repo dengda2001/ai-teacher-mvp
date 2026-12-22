@@ -412,7 +412,7 @@ class FollowupGraphTest(unittest.TestCase):
     def test_review_submit_pauses_for_feedback_then_continue_advances(self) -> None:
         teacher = FakeTeacher()
         graph, config, session_id = self._make_graph(
-            teacher=teacher, weak_kp_ids=[2]
+            teacher=teacher, weak_kp_ids=[2, 4]
         )
         _, first = self._reach_interrupt(graph, config, "review_question")
         self.assertEqual(first["index"], 0)
@@ -538,7 +538,7 @@ class FollowupGraphTest(unittest.TestCase):
     def test_review_feedback_question_uses_after_feedback_and_returns_to_gate(self) -> None:
         teacher = FakeTeacher()
         graph, config, _ = self._make_graph(
-            teacher=teacher, weak_kp_ids=[2]
+            teacher=teacher, weak_kp_ids=[2, 4]
         )
         _, first = self._reach_interrupt(graph, config, "review_question")
         q_id = int(first["q_id"])

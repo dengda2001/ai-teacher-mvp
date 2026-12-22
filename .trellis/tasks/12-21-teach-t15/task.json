@@ -1,0 +1,33 @@
+{
+  "id": "teach-t15",
+  "name": "teach-t15",
+  "title": "T15 定向补救与迁移验证",
+  "description": "runtime/teaching/edges.py、nodes、tests/test_decide.py。按确认错因选择短讲、前置复习或分步练习。",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P1",
+  "creator": "dd",
+  "assignee": "dd",
+  "createdAt": "2026-12-21",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "feat/m1a-data-llm",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": "12-21-teaching-quality",
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "execution_order": 15,
+    "depends_on": [
+      "teach-t11",
+      "teach-t12",
+      "teach-t14"
+    ]
+  }
+}

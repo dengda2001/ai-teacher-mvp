@@ -1,0 +1,33 @@
+{
+  "id": "teach-t19",
+  "name": "teach-t19",
+  "title": "T19 教学情境回归",
+  "description": "app/eval.py、evals、tests/test_full_chapter_sqlite.py。补强基础、弱基础、反复提示、记住原题和沉默学生脚本。",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "dd",
+  "assignee": "dd",
+  "createdAt": "2026-12-21",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "feat/m1a-data-llm",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": "12-21-teaching-quality",
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "execution_order": 22,
+    "depends_on": [
+      "teach-t15",
+      "teach-t16",
+      "teach-t18"
+    ]
+  }
+}

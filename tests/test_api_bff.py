@@ -8,6 +8,7 @@ import tempfile
 import time
 import unittest
 import uuid
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -814,6 +815,12 @@ class TurnFlowApiTest(ApiTestBase):
         db = self.make_db()
         grader = FakeGrader(verdict=3, score=0.33, detail="需检查字段：R")
         teacher = FakeTeacher()
+        from llm.teacher import FeedbackText
+        teacher.feedback_text = FeedbackText(teacher.feedback_text)
+        teacher.feedback_text.diagnosis = {
+            "status": "candidate", "category": "unknown", "evidence": "5.0",
+            "question": "你是怎么算出电阻的？",
+        }
         app = self.make_app(db, teacher=teacher, grader=grader)
         client = TestClient(app)
         self.login(client)
@@ -923,6 +930,9 @@ class TurnFlowApiTest(ApiTestBase):
         self.assertEqual(feedback["question_id"], practice_qid)
         self.assertEqual(feedback["verdict"], "partial")
         self.assertEqual(feedback["detail"], "需检查字段：R")
+        self.assertEqual(feedback["support"], "hint")
+        self.assertEqual(feedback["clarification"], "你是怎么算出电阻的？")
+        self.assertNotIn("diagnosis", feedback)
         self.assertEqual(feedback["feedback"], "老师反馈：继续加油。")
         self.assertEqual(
             feedback["mastery"],
@@ -948,6 +958,26 @@ class TurnFlowApiTest(ApiTestBase):
         )
         self.assertEqual(grader.calls[-1]["item_version_id"], 9)
 
+        calls_before = len(grader.calls)
+        teacher.answer_return_text = FeedbackText("检查除法计算。")
+        teacher.answer_return_text.diagnosis = {
+            "category": "calculation", "status": "revised", "evidence": "12/3算成5",
+        }
+        events = self.turn(client, lesson_id, self.action("question", version, text="我把12/3算成5"))
+        snapshot = events[-1]["snapshot"]
+        version = snapshot["version"]
+        self.assertNotIn("clarification", snapshot["prompt"])
+        self.assertEqual(snapshot["prompt"]["mastery"], feedback["mastery"])
+        self.assertEqual(len(grader.calls), calls_before)
+        self.assertNotIn("_diagnosis", json.dumps(events))
+        with closing(sqlite3.connect(db)) as conn:
+            logs = conn.execute("SELECT payload FROM turn_log ORDER BY seq").fetchall()
+        history = [json.loads(row[0])["_diagnosis"] for row in logs if '"_diagnosis"' in row[0]]
+        self.assertEqual(history, [teacher.feedback_text.diagnosis, teacher.answer_return_text.diagnosis])
+        restored = client.get(f"/api/lessons/{lesson_id}/state").json()
+        self.assertNotIn("_diagnosis", json.dumps(restored))
+        self.assertEqual(restored["timeline"][-1]["answer"], "检查除法计算。")
+
         # retry：同 question_id、attempt 2、清空提示
         events = self.turn(client, lesson_id, self.action("retry", version))
         snapshot = events[-1]["snapshot"]
@@ -959,7 +989,7 @@ class TurnFlowApiTest(ApiTestBase):
         self.assertIsNone(retried["hint"])
         self.assertEqual(retried["hints"], [])
         self.assertEqual(retried["actions"][1]["label"], "给点提示")
-        self.assertEqual(len(snapshot["timeline"]), timeline_len_before_hint + 2)
+        self.assertEqual(len(snapshot["timeline"]), timeline_len_before_hint + 3)
 
         # attempt 2 再提交：不再提供 retry（MAX_ATTEMPTS=2），且不计 evidence
         events = self.turn(
@@ -968,6 +998,7 @@ class TurnFlowApiTest(ApiTestBase):
         snapshot = events[-1]["snapshot"]
         version = snapshot["version"]
         feedback2 = snapshot["prompt"]
+        self.assertEqual(feedback2["support"], "repeat")
         self.assertEqual(feedback2["verdict"], "partial")
         self.assertNotIn("retry", [a["id"] for a in feedback2["actions"]])
         self.assertEqual(feedback2["mastery"]["evidence_n"], 1)
@@ -1146,17 +1177,113 @@ class TurnFlowApiTest(ApiTestBase):
             self.assertEqual(response.json()["error"]["details"]["field"], field)
         self.assertEqual(self.state(client, lesson_id)["version"], version)
 
-        # numeric 空串 / 非数字字符串按 P6 不拒绝，交给判分器
-        empty_values = {"R": "", "P": "abc", "W": "  "}
-        events = self.turn(
-            client,
-            lesson_id,
-            self.action("submit", version, input={"kind": "numeric", "values": empty_values}),
-        )
+        # Input errors keep the same version and do not spend the first attempt.
+        before = len(grader.calls)
+        for value in (" ", "abc", "4/0", "4 A", "4=5"):
+            response = self.turn(client, lesson_id, self.action("submit", version, input={
+                "kind": "numeric", "values": {"R": value, "P": "36", "W": "8640"},
+            }), expected_status=400)
+            self.assertEqual(response.json()["error"]["details"]["field"], "R")
+        self.assertEqual(self.state(client, lesson_id)["version"], version)
+        self.assertEqual(len(grader.calls), before)
+        values = {"R": "12/3", "P": "3*12", "W": "8.64 kJ"}
+        submitted = {"kind": "numeric", "values": values}
+        events = self.turn(client, lesson_id, self.action("submit", version, input=submitted))
         snapshot = events[-1]["snapshot"]
         self.assertEqual(snapshot["prompt"]["kind"], "feedback")
-        self.assertEqual(json.loads(grader.calls[-1]["submitted"]), empty_values)
-        self.assertEqual(snapshot["timeline"][-1]["submitted"], {"kind": "numeric", "values": empty_values})
+        self.assertEqual(json.loads(grader.calls[-1]["submitted"]), values)
+        self.assertEqual(snapshot["timeline"][-1]["submitted"], submitted)
+        self.assertEqual(snapshot["timeline"][-1]["attempt"]["current"], 1)
+
+    def test_data_only_economics_multipart_flow(self):
+        from llm.grader import LLMGrader
+        from unittest.mock import Mock
+
+        db = self.make_db()
+        spec = {"type": "multi_part", "parts": [
+            {"id": "revenue", "label": "营业收入", "marks": 4, "input": {
+                "kind": "numeric", "fields": [{"key": "total", "label": "收入", "value": 12, "unit": "EUR"}]}},
+            {"id": "change", "label": "收入变化", "marks": 2, "input": {
+                "kind": "choice", "correct": ["up"], "options": [
+                    {"id": "up", "label": "上升"}, {"id": "down", "label": "下降"}]}},
+            {"id": "why", "label": "解释", "marks": 4, "input": {
+                "kind": "short_text", "rubric": "单价不变时，收入与销量成正比"}},
+        ]}
+        with closing(sqlite3.connect(db)) as conn, conn:
+            conn.execute("""UPDATE item_version SET answer_type=4, stem=?,answer_spec=?
+                            WHERE id=9""", ("单价 2 欧元，卖 6 件。求收入。销量翻倍时收入如何变化？解释。",
+                                           json.dumps(spec)))
+        gateway = Mock()
+        gateway.complete_json.return_value = ({"why": {"verdict": "correct", "detail": "说明了正比关系"}}, None)
+        client = TestClient(self.make_app(db, grader=LLMGrader(gateway)))
+        self.login(client)
+        lesson = self.open_lesson(client)["lesson_id"]
+        state, _ = self.advance_until(client, lesson, lambda p, _: p.get("stage") == "practice")
+        public = state["prompt"]["input"]
+        self.assertEqual(public["kind"], "multi_part")
+        for key in ("rubric", "correct", "value"):
+            self.assertNotIn(f'"{key}"', json.dumps(public))
+        def submit(parts):
+            return self.action("submit", state["version"], input={"kind": "multi_part", "parts": parts})
+        for bad in ({}, {"change": {"kind": "choice", "selected": ["unknown"]}},
+                    {"revenue": {"kind": "numeric", "values": {"total": "2+"}}}):
+            self.turn(client, lesson, submit(bad), expected_status=400)
+        parts = {"revenue": {"kind": "numeric", "values": {"total": "2*3*2"}},
+                 "change": {"kind": "choice", "selected": ["up"]}}
+        state = self.turn(client, lesson, submit(parts))[-1]["snapshot"]
+        self.assertEqual(state["prompt"]["verdict"], "partial")
+        self.assertIn("未作答", state["prompt"]["detail"])
+        state = self.turn(client, lesson, self.action("retry", state["version"]))[-1]["snapshot"]
+        parts["why"] = {"kind": "short_text", "text": "单价不变，卖两倍收入就翻倍"}
+        state = self.turn(client, lesson, submit(parts))[-1]["snapshot"]
+        self.assertEqual(state["prompt"]["verdict"], "correct")
+        self.assertEqual(self.state(client, lesson)["timeline"][-1]["submitted"]["parts"], parts)
+        with closing(sqlite3.connect(db)) as conn:
+            self.assertEqual(conn.execute("SELECT score FROM answer ORDER BY id").fetchall(), [(0.6,), (1.0,)])
+        gateway.complete_json.assert_called_once()
+
+    def test_mixed_water_calculation_only_then_one_reason(self):
+        from unittest.mock import Mock
+        from llm.grader import LLMGrader
+
+        db = self.make_db()
+        # Use the real Q21 in the first practice slot in this temporary lesson.
+        with closing(sqlite3.connect(db)) as conn, conn:
+            conn.execute("UPDATE item SET status=1 WHERE knowledge_point_id=1 AND purpose=1")
+            conn.execute("UPDATE item SET knowledge_point_id=1 WHERE code LIKE '%:q:water:21'")
+        gateway = Mock()
+        gateway.complete_json.return_value = ({"reason1": {
+            "verdict": "correct", "detail": "向环境散热成立",
+        }}, None)
+        client = TestClient(self.make_app(db, grader=LLMGrader(gateway)))
+        self.login(client)
+        lesson_id = self.open_lesson(client)["lesson_id"]
+        state, _ = self.advance_until(client, lesson_id, lambda p, _: p.get("stage") == "practice")
+        spec = state["prompt"]["input"]
+        self.assertEqual([p["key"] for p in spec["written"]], ["reason1", "reason2"])
+        self.assertNotIn("rubric", json.dumps(state))
+        values = dict(W="4.3*3600000", delta_T="65-10", m="15480000/4180/55")
+        for invalid in (1, "x" * 1001):
+            response = self.turn(client, lesson_id, self.action("submit", state["version"],
+                input={"kind": "numeric", "values": dict(values, reason1=invalid)}), expected_status=400)
+            self.assertEqual(response.json()["error"]["details"]["field"], "reason1")
+        for attempt in (1, 2):
+            if attempt == 2:
+                state = self.turn(client, lesson_id, self.action("retry", state["version"]))[-1]["snapshot"]
+                values["reason1"] = "向环境散热"
+            state = self.turn(client, lesson_id, self.action("submit", state["version"],
+                input={"kind": "numeric", "values": values}))[-1]["snapshot"]
+            self.assertEqual(state["prompt"]["verdict"], "partial")
+            self.assertIn("未作答", state["prompt"]["detail"])
+            self.assertNotIn("全部正确", state["prompt"]["detail"])
+            restored = self.state(client, lesson_id)
+            self.assertEqual(restored["timeline"][-1]["submitted"]["values"], values)
+            self.assertEqual(restored["timeline"][-1]["detail"], state["prompt"]["detail"])
+            self.assertNotIn("rubric", json.dumps(restored))
+        gateway.complete_json.assert_called_once()
+        with closing(sqlite3.connect(db)) as conn:
+            scores = conn.execute("SELECT score FROM answer WHERE source=0 ORDER BY id").fetchall()
+        self.assertEqual(scores, [(1/3,), (2/3,)])
 
     def test_needs_judge_keeps_retry_and_mastery_not_incremented(self) -> None:
         db = self.make_db()
@@ -1201,7 +1328,7 @@ class ReviewApiTest(ApiTestBase):
             "VALUES (1,2,1,NULL,3,'lesson_summary:99','prev',?,1.0,1,0,1,?,?,?)",
             (
                 json.dumps(
-                    {"weak_kp_ids": [1, 2], "covered_kp_ids": [1, 2], "next_review_kp_ids": [1, 2]}
+                    {"weak_kp_ids": [1, 4], "covered_kp_ids": [1, 4], "next_review_kp_ids": [1, 4]}
                 ),
                 now - 1000,
                 now - 1000,
@@ -1256,11 +1383,11 @@ class ReviewApiTest(ApiTestBase):
         self.assertEqual(snapshot["timeline"], [])
 
         # 提交复习题：停在 review_feedback 门
-        submitted_text = "Resistance is opposition to current"
+        submitted = {"kind": "numeric", "values": {"I_each": "0.2", "I_total": "1", "I_after": "1"}}
         events = self.turn(
             client,
             lesson_id,
-            self.action("submit", version, input={"kind": "short_text", "text": submitted_text}),
+            self.action("submit", version, input=submitted),
         )
         snapshot = events[-1]["snapshot"]
         version = snapshot["version"]
@@ -1285,7 +1412,7 @@ class ReviewApiTest(ApiTestBase):
         entry = snapshot["timeline"][-1]
         self.assertEqual(entry["kind"], "review")
         self.assertEqual(entry["question_id"], qid)
-        self.assertEqual(entry["submitted"], {"kind": "short_text", "text": submitted_text})
+        self.assertEqual(entry["submitted"], submitted)
         self.assertEqual(entry["verdict"], "incorrect")
         self.assertEqual(entry["detail"], "缺少关键点")
         self.assertEqual(entry["attempt"], {"current": 1, "max": 1})
@@ -1323,10 +1450,7 @@ class ReviewApiTest(ApiTestBase):
         self.assertEqual(next_prompt["progress"], {"index": 2, "total": 2})
         self.assertNotEqual(next_prompt["question_id"], qid)
         self.assertEqual(len(snapshot["timeline"]), 2)  # 无新增
-        self.assertEqual(snapshot["prompt"]["input"]["kind"], "numeric")
-        self.assertEqual(
-            [f["key"] for f in next_prompt["input"]["fields"]], ["R1", "R2"]
-        )
+        self.assertEqual(next_prompt["input"]["kind"], "short_text")
 
         # 提交最后一道复习题 -> 反馈门 continue 标签为「继续」
         events = self.turn(
@@ -1335,7 +1459,7 @@ class ReviewApiTest(ApiTestBase):
             self.action(
                 "submit",
                 version,
-                input={"kind": "numeric", "values": {"R1": "50", "R2": "66"}},
+                input={"kind": "short_text", "text": "A meter measures energy."},
             ),
         )
         snapshot = events[-1]["snapshot"]
@@ -1398,7 +1522,9 @@ class ReviewApiTest(ApiTestBase):
         events = self.turn(
             client,
             lesson_id,
-            self.action("submit", version, input={"kind": "short_text", "text": "答案"}),
+            self.action("submit", version, input={
+                "kind": "numeric", "values": {"I_each": "0.2", "I_total": "1", "I_after": "1"}
+            }),
         )
         snapshot = events[-1]["snapshot"]
         version = snapshot["version"]

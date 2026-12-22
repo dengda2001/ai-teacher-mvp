@@ -15,8 +15,8 @@ export function LoginScreen({ authBusy, loginError, onLogin }: LoginScreenProps)
         </div>
       </div>
       <div className="screen-card">
-        <div className="eyebrow">学生端 · Physics</div>
-        <h1 className="screen-title">开始你的物理课堂</h1>
+        <div className="eyebrow">学生端 · Leaving Cert</div>
+        <h1 className="screen-title">开始你的课堂</h1>
         <p className="screen-lead">
           每节课 40 分钟，老师会按知识点分段讲解、出例题和练习，并根据你的作答给出反馈。
           请先登录学生账号。

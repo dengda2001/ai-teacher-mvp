@@ -57,13 +57,13 @@
   category: graph_flow
   tags: [offline, graph, review, followup]
   description: >-
-    有上节 lesson_summary（weak_kp_ids=[1,2]）时，review 逐题出 2 题；
+    有上节 lesson_summary（weak_kp_ids=[1,2,4]）时，review 逐题出 2 题；
     每题判分后停在 review_feedback 闸门（options=[continue, question]，无 retry）；
     continue 进入下一题，最后一题后进入 explain_kp；复习答案 source=2 且不改 mastery。
   mode: offline
   scenario: review_feedback_gate
   params:
-    weak_kp_ids: [1, 2]
+    weak_kp_ids: [1, 2, 4]
     verdict: incorrect
   expect:
     - check: equals

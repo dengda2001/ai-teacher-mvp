@@ -1,4 +1,5 @@
 import type {
+  ChaptersResponse,
   MeResponse,
   OpenLessonRequest,
   OpenLessonResponse,
@@ -42,6 +43,10 @@ export function createLiveTransport(baseUrl = ''): LessonTransport {
 
     getMe(): Promise<MeResponse> {
       return json<MeResponse>('/api/me')
+    },
+
+    getChapters() {
+      return json<ChaptersResponse>('/api/chapters')
     },
 
     devLogin(): Promise<MeResponse> {

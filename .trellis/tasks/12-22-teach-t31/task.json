@@ -1,0 +1,30 @@
+{
+  "id": "teach-t31",
+  "name": "teach-t31",
+  "title": "T31 可扩展评分引擎",
+  "description": "按小问类型分派，按分值加权，缺答零分、模型异常待复核。",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P0",
+  "creator": "dd",
+  "assignee": "dd",
+  "createdAt": "2026-12-22",
+  "completedAt": null,
+  "branch": "feat/m1a-data-llm",
+  "base_branch": "feat/m1a-data-llm",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "DevGrader 和 LLMGrader 统一调用 grade_multipart。按 marks 加权，同组短答去重。离线无法评的文字标为待复核。",
+  "meta": {
+    "depends_on": [
+      "teach-t30"
+    ]
+  }
+}

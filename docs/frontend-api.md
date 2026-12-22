@@ -21,7 +21,7 @@
 | D5 | 流式期间的输入 | **可打字、禁用发送** | 图在流式节点内不能被 interrupt；不排队、不取消，无额外状态 |
 | D6 | 学生提交载荷 | **结构化输入 + 适配层序列化** | 前端只维护「字段 key → 字符串」，由后端转换判分器格式 |
 | D7 | 动作按钮与提问 | **服务端下发按钮列表（`actions`）+ 折叠「问老师」输入条** | 各阶段允许的动作不同（review 无 hint/retry、example 有 skip 等），避免死按钮与误输入；前端原样渲染 `actions` |
-| D8 | 输入规格 | **可扩展判别联合（discriminated union），M1a 实现 numeric / short_text，预留 choice / multi_part / symbolic** | M2 加题型是纯新增分支；服务端只发选项不标对错（symbolic 为 M2 answer_type=1 占位） |
+| D8 | 输入规格 | **可扩展判别联合（discriminated union），支持 numeric / short_text / multi_part，choice 可用于小问** | M2 加题型是纯新增分支；服务端只发选项不标对错（symbolic 为 M2 answer_type=1 占位） |
 | D9 | 提示（hint） | **practice prompt 带 `hint: {level, text} \| null`；hint 动作非流式返回新 prompt；retry 清空提示但保留输入** | 由子代理修复：LLM 生成 + 离线确定性兜底 + 泄漏守卫；review/example 暂不支持 hint |
 | D10 | 计时与到点 | **前端倒计时只提示；不自动发送；下次学生操作才结算** | 不引入服务端定时推送；图 resume 入口时间盒守卫；过期的 active 课次不自动丢弃，任意动作触发 summary（`ended_reason:"timeout"`）；review 截止前 `continue` 安全重停原题，到点后先走 deadline |
 | D11 | 历史记录来源 | **快照自带服务端完整 timeline；turn log 持久化** | 刷新/换设备直接重建时间线；流式时前端本地追加，终帧快照整体替换；turn/timeline 日志与幂等记录持久化在主 SQLite DB 的适配层表（§7.2） |
@@ -38,7 +38,7 @@
 | D22 | 过期结算与复习边界（P4a） | **过期 active 课次不自动过期；GET state 仍返回 active（deadline 已过）；任意动作/晚到 resume 触发 summary(timeout)；review 截止前 continue 安全重停原题，到点先走 deadline** | 前端不自动发送；POST lessons 遇过期 active 返回原课次；lesson 与 review 截止相等时 lesson 超时优先 |
 | D23 | 显式 start + JSON 开课（P4b） | **POST /api/lessons 纯 JSON 返回 `{lesson_id, created, snapshot}`；移除 `lesson_opened` SSE 事件；新增 `start` 动作驱动首轮** | 前端开课后若 active + prompt null + in_progress null 自动 POST `/turn` 发 `start`；多标签页 loser 409 后轮询 state |
 | D24 | retry 表单策略（P5） | **表单身份以 `question_id`（+ form epoch）；retry 保留已输入值、清空提示；hint/followup 保留输入与提示；新题清空两者** | 对应图 hint_level=0/hint_text=None；学生只需修改错项 |
-| D25 | 输入校验（P6） | **numeric 键集合必须恰好等于 `fields[].key`（缺/多键 400）；字段值可为空串；short_text 纯空白 400；非数字串不拒绝；前端仅全空禁用提交** | 允许部分作答；判分器负责数值解析 |
+| D25 | 输入校验（P6） | numeric 必须包含所有数值键 `fields[].key`，可附带 `written[].key`，每个数值字段都必须是非空白字符串，整段可解析为数值或算式，可带兼容单位。short_text 不可纯空白。 | 任一必填字段为空时禁用提交，输入非法不扣作答机会 |
 | D26 | 认证（P7） | **同源 BFF HttpOnly + SameSite=Lax cookie；dev-only `POST /api/auth/dev-login`；POST 校验 Origin/Referer（无独立 CSRF token）；401/403 前端处理；localStorage key `ait:lesson:{student_id}`** | EventSource 可携同源 cookie；`GET /api/me` 提供 student_id；logout 清存储 |
 | D27 | M1a 无试听（P8） | **M1a 开课恒用 `single_40min` 扣 1 课时（`credit_txn.reason=lesson_use/2`）；`trial_40min` 延后到 M1b** | **偏差记录**：PRD M1a「学生可试听」验收延后到 M1b；M1a 不实现 trial 逻辑 |
 
@@ -59,7 +59,7 @@
 | P4a | 过期结算 + 复习 continue 边界 | active 课次超过 `ends_at`（即使 >60s grace）**不自动过期/丢弃**；`GET state` 仍返回 `status:"active"` 与已过期的 lesson deadline，前端派生过期态。任意学生动作（含 `continue` /「查看总结」）或晚到 resume 触发图时间盒守卫：返回 `SummaryPrompt`、结束课次 `ended_reason:"timeout"`、写 `lesson_timeout` 事件 + `lesson_summary` memory。前端不自动发送。`POST /api/lessons` 遇过期 active 返回原课次（`created:false`，snapshot 的 lesson deadline 已过），不创建/不扣新课时；summary 结算后下次开课才建新节。`Snapshot.status:"expired"` 仅用于显式过期，不用于自动 overdue。复习截止前 `continue`：图 `review` 节点安全重停同一道复习题（不推进）；到/过截止时先跑 deadline 检查 → `review_end`（`review_timeout` 回顾）；lesson 与 review 截止相等时 lesson 超时优先 → summary。已判分并停在 `review_feedback` 反馈门后 review deadline 到期：反馈门 `question` 仍由 `followup_agent` 回答（仅受 lesson 时间盒约束）后返回同一门；`continue` 若还有剩余题则经 `review` 入口走超时 → `review_end`（`review_timeout=true`），若已是最后一题则直接 `review_end`（`review_timeout` 保持 false，无剩余题被跳过）。 |
 | P4b | 显式 start + 纯 JSON 开课 | `POST /api/lessons` 改为纯 JSON（非 SSE）：请求 `{chapter_id?}`；200 JSON `{lesson_id, created, snapshot}`（`OpenLessonResponse`）；错误为 JSON 信封。新增 `start` 动作（`ActionType`/`StudentAction`），仅当 snapshot active、`prompt==null`、`in_progress_turn_id==null` 合法（否则 400 `action_not_allowed`；同 action_id 已完成则回放）。删除 `lesson_opened` 事件 / `LessonOpenedEvent` / `OpenLessonStreamEvent`；`/turn` 流事件联合仅为 `TurnEvent`。前端开课后自动以 `start` 驱动首轮；所有 fixture 以 `turn_started(action_type:"start")` 为 seq=1 开头。 |
 | P5 | retry 表单/提示 | 表单身份以 `question_id`（+ form epoch）为键；`prompt_id` 仅实例标识，绝不作表单 key。新 `question_id` 清空输入与提示；hint/followup 保留两者；`retry` **保留已输入值、清空提示显示/历史**（对应图 `hint_level=0`/`hint_text=None`）。 |
-| P6 | 输入校验 | numeric 提交必须恰好包含全部 `input.fields[].key`（缺 key 或多余未知 key → 400 `invalid_input`）；字段值允许空串 `""`（视为未作答，判分器判错；允许部分作答）；short_text 纯空白 → 400 `invalid_input`；非数字字符串不拒绝（客户端/服务端均不校验格式，判分器解析或判错）。前端仅当所有答案字段为空（numeric 所有值空/空白，或 short_text trim 后为空）时禁用提交。 |
+| P6 | 输入校验 | numeric 必须包含所有数值键 `fields[].key`，可附带 `written[].key`，每个数值字段都必须是非空白字符串，整段可解析为数值或算式，可带兼容单位。服务端记录原始字符串。字段值非法时返回 400 `invalid_input`，`details.field` 指明字段，不扣作答机会。缺数值键、含未知键或 short_text 纯空白也返回 400 `invalid_input`。任一必填字段 trim 后为空时禁用提交。 |
 | P7 | 认证 | 同源 BFF 使用 HttpOnly + SameSite=Lax session cookie；M1a 提供 dev-only `POST /api/auth/dev-login` 设置 demo-student cookie；`GET /api/me` 返回 `{student_id, display_name}`；POST 端点校验 Origin/Referer（CSRF 防护），M1a 无独立 CSRF token。401 清空内存态并引导 dev 登录/开课页；403 显示无权限提示。`localStorage` key `ait:lesson:{student_id}`；logout 清本地存储。方案 2 原生 EventSource 可携同源 cookie。 |
 | P8 | M1a 无试听 | M1a `POST /api/lessons` 恒用 `single_40min`（扣 1 课时，`credit_txn.reason=lesson_use/2`，每 `lesson_session` 唯一），无 trial 逻辑；`trial_40min` 延后 M1b（PRD M1a「学生可试听」验收偏差记录）。开课顺序：auth → chapter 检查（完成 409 `chapter_complete`；`NEEDS_REVIEW` 或无可用可教学 KP 409 `chapter_not_available`）→ active 复用（不扣费；含过期 active 原样返回）→ 余额检查（不足 402 `insufficient_credit`）→ 原子创建 session + 扣 1 课时 + `lesson_started`/`credit_used` 事件 → 返回 v1 快照（`prompt:null`）。 |
 | P9 | 持久化 | 见 P3：幂等记录与 turn/timeline 日志由适配层表 `turn_idempotency` / `turn_log` 持久化在主 SQLite DB（见 `docs/contracts.md` §13），不再有“内存可先/M1b 再持久化”的临时方案。 |
@@ -106,6 +106,7 @@
 
 | 方法 | 路径 | 请求 | 响应 | 用途 |
 |---|---|---|---|---|
+| GET | `/api/chapters` | — | `ChaptersResponse` | 登录后查看已发布、可教学章节，浏览不扣课时 |
 | POST | `/api/lessons` | `OpenLessonRequest` JSON | `OpenLessonResponse` JSON（200） | 开课 / 复用当前 active 课次（纯 JSON，非 SSE） |
 | POST | `/api/lessons/{lesson_id}/turn` | `{ action: StudentAction }` | `text/event-stream`（`TurnEvent` 序列） | 提交一个学生动作并运行图（含首轮 `start`） |
 | GET | `/api/lessons/{lesson_id}/state` | — | `Snapshot` JSON | 刷新/换设备/断线后取完整快照 |
@@ -132,7 +133,7 @@
 { "chapter_id": "ch23" }
 ```
 
-`chapter_id` 可省略（M1a 单章默认 ch23）。ID 编码与别名规则见 §7.2（真实种子章节 code 为 `ch23-heating-effect-of-an-electric-current`；接受 `ch23` 别名并映射到同一章；对外响应中的 `chapter.id` 统一用不透明字符串，fixture 使用完整 code）。
+`chapter_id` 可省略，默认取目录中第一章。多章客户端应显式发送所选章节编号。ID 编码与别名规则见 §7.2（真实种子章节 code 为 `ch23-heating-effect-of-an-electric-current`；接受 `ch23` 别名并映射到同一章；对外响应中的 `chapter.id` 统一用不透明字符串，fixture 使用完整 code）。
 
 响应：**HTTP 200 JSON**（不是 SSE），类型 `OpenLessonResponse`：
 
@@ -203,7 +204,7 @@ POST /api/lessons/les_xxx/turn { action:{ type:"start", action_id:"…", expecte
 4. **single-flight**：同一 lesson 有**另一个** `action_id` 的 turn 正在执行 → **409** JSON `{ error:{code:"turn_in_progress", retryable:true, retry_after_ms:400} }`。
 5. **`expected_version` 乐观锁**：`expected_version != snapshot.version` → **409** JSON `{ error:{code:"version_conflict", retryable:false, message:"页面不是最新状态，已为你刷新。"}, snapshot }`。
 6. **动作合法性**：动作不在当前 prompt 的 `actions` 中（例如 review 发 hint、review feedback 发 retry、在非 example 发 skip、非 feedback 发 retry）；或 `start` 在不满足 `status=="active" && prompt==null && in_progress_turn_id==null` 时发送 → **400** JSON `{ error:{code:"action_not_allowed", retryable:false} }`。
-7. **输入校验**（仅 submit）：`kind` 不匹配当前 prompt input；numeric `values` 键集合与 `fields[].key` 不一致（缺 key 或多余未知 key）；short_text `text` 非字符串或 trim 后为空 → **400** JSON `{ error:{code:"invalid_input", retryable:false, details:{field:"R"} } }`。numeric 字段值为空串 `""` 合法（视为未作答/部分作答）；非数字字符串不拒绝（交给判分器）。未知 `input.kind` → 400 `invalid_input`（或 `action_not_allowed`）。
+7. **输入校验**（仅 submit）：`kind` 不匹配当前 prompt input；numeric `values` 缺数值键、含未知键或数值字段为空、无法完整解析、单位不兼容；short_text `text` 非字符串或 trim 后为空 → **400** JSON `{ error:{code:"invalid_input", retryable:false, details:{field:"R"} } }`。字段值非法时返回 400 `invalid_input`，`details.field` 指明字段，不扣作答机会。未知 `input.kind` → 400 `invalid_input`（或 `action_not_allowed`）。
 8. 限流：→ **429** JSON `{ error:{code:"rate_limited", retryable:true, retry_after_ms} }`。
 
 > 明确：**`action_id` 幂等查找先于 `expected_version` 校验**——网络重试一个已成功应用的动作即使携带旧 `expected_version`，也得到 200 回放流而非 409 `version_conflict`。`turn_failed` 流内错误按 §8 处理（`retryable` 视情况为 true；失败 turn 版本不变，重试同一 `action_id` 时按步骤 3 的 failed 规则回放或重执行）。
@@ -215,7 +216,7 @@ POST /api/lessons/les_xxx/turn { action:{ type:"start", action_id:"…", expecte
 | 同 lesson 有另一 turn 执行（不同 action_id） | **409** JSON | `{ error:{code:"turn_in_progress", retryable:true, retry_after_ms:400, message:"老师正在讲解，请稍候。"} }` |
 | `expected_version != snapshot.version`（仅在幂等查找未命中/失败重执行后） | **409** JSON | `{ error:{code:"version_conflict", retryable:false, message:"页面不是最新状态，已为你刷新。"}, snapshot }` |
 | 动作在当前 prompt 不允许，或 `start` 条件不满足 | **400** JSON | `{ error:{code:"action_not_allowed", retryable:false} }` |
-| 输入不合法（kind 不匹配、numeric 缺/多 key、short_text 非字符串或纯空白） | **400** JSON | `{ error:{code:"invalid_input", retryable:false, details:{field:"R"} } }` |
+| 输入不合法（kind 不匹配、numeric 缺数值键、含未知键、数值为空、无法完整解析或单位不兼容、short_text 非字符串或纯空白） | **400** JSON | `{ error:{code:"invalid_input", retryable:false, details:{field:"R"} } }` |
 | 未认证 / 无权限 | **401 / 403** JSON | `{ error:{code:"unauthorized" | "forbidden", retryable:false} }` |
 | lesson 不存在/不属于当前学生 | **404** JSON | `{ error:{code:"lesson_not_found", ...} }` |
 | 限流 | **429** JSON | `{ error:{code:"rate_limited", retryable:true, retry_after_ms} }` |
@@ -310,7 +311,7 @@ data: {"type":"stream_delta","turn_id":"t_004","seq":42,"at_ms":1765960030500,"s
 | `StudentAction` | 图 resume dict（传给 `interrupt()` 返回值） | 适配层规则 |
 |---|---|---|
 | `start` | **无 resume dict**：适配层以初始 state 触发首次 `graph.invoke`（新 thread / 首轮图执行），不调用 `interrupt()` resume；后端 `EventType` 与图节点从不接收 `start` | 仅当 `status=="active" && prompt==null && in_progress_turn_id==null`；否则 400 `action_not_allowed`（同 action_id 已完成则回放） |
-| `submit`（numeric） | `{ "type": "submit", "answer": "<json string>", "think_s"?: number }` | `answer` = `json.dumps(values)` 的字符串（多字段；单字段也可用同形 JSON 对象字符串，判分器会解析 dict）。`values` 键集合必须**恰好**等于当前 prompt `input.fields[].key`（缺 key/多余未知 key → 400 `invalid_input`）；字段值允许空串 `""`（未作答/部分作答），非数字字符串不拒绝 |
+| `submit`（numeric） | `{ "type": "submit", "answer": "<json string>", "think_s"?: number }` | `answer` = `json.dumps(values)` 的字符串（多字段；单字段也可用同形 JSON 对象字符串，判分器会解析 dict）。`values` 必须包含所有数值键 `fields[].key`，可附带 `written[].key`（缺 key/多余未知 key → 400 `invalid_input`）。每个数值字段都必须是非空白字符串，整段可解析为数值或算式，可带兼容单位。序列化时保留原始字符串 |
 | `submit`（short_text） | `{ "type": "submit", "answer": "<raw text>", "think_s"?: number }` | `answer` 原样文本；`input.text` 必须为字符串且 trim 后非空（纯空白 → 400 `invalid_input`） |
 | `question` | `{ "type": "question", "text": "<trimmed text>" }` | 非空；空/纯空白拒绝（`action_not_allowed` 或 `invalid_input`） |
 | `hint` | `{ "type": "hint" }` | 仅当前 `actions` 含 `hint` 且 stage=practice |
@@ -319,7 +320,7 @@ data: {"type":"stream_delta","turn_id":"t_004","seq":42,"at_ms":1765960030500,"s
 | `skip` | `{ "type": "skip" }` | 仅 example question prompt |
 | 公共字段 | **不传** `action_id` / `expected_version` | 这两个字段由 BFF 用于幂等与乐观锁；不要塞进 resume dict（`think_s` 可保留用于 grade 记录） |
 
-适配层必须在 resume 前按 §2.3 的顺序校验：`action_id` 幂等后校验 `expected_version`；动作类型在当前 `prompt.actions` 中（`start` 是首轮特例）；`submit.input.kind` 与当前 prompt `input.kind` 匹配；numeric 的 `values` 键集合**恰好**等于 `fields[].key`；short_text 的 `text` 是字符串且非纯空白；未知 `input.kind` 返回 `invalid_input`（或 `action_not_allowed`）。numeric 空串值合法；非数字字符串不拒绝。`feedback` 重试与 review 规则见 §3 表。
+适配层必须在 resume 前按 §2.3 的顺序校验：`action_id` 幂等后校验 `expected_version`；动作类型在当前 `prompt.actions` 中（`start` 是首轮特例）；`submit.input.kind` 与当前 prompt `input.kind` 匹配；numeric 的 `values` 必须包含所有数值键 `fields[].key`，可附带 `written[].key`；short_text 的 `text` 是字符串且非纯空白；未知 `input.kind` 返回 `invalid_input`（或 `action_not_allowed`）。numeric 按 P6 校验每个字段。`feedback` 重试与 review 规则见 §3 表。
 
 ### 3.2 结构化输入与序列化
 
@@ -331,12 +332,12 @@ data: {"type":"stream_delta","turn_id":"t_004","seq":42,"at_ms":1765960030500,"s
 | `short_text` | `{ text: "..." }` | 原样文本 |
 | `symbolic`（M2 预留，answer_type=1 占位） | `{ expression: "..." }` | 未来按表达式字符串序列化；M1a 不会下发 |
 | `choice`（M2 预留） | `{ selected: ["b"] }` | 未来按选项 id 序列化 |
-| `multi_part`（M2 预留） | `{ parts: {...} }` | 未来按小问嵌套序列化 |
+| `multi_part` | `{ parts: {...} }` | 将 parts 对象序列化成 JSON 字符串，键是小问 id，值是该问的 StudentInput |
 
 - `think_s`：前端在题目 prompt 出现时记录 `performance.now()`，提交时计算秒数（可选）；追问/提示保留原题时不清零；retry 保留同一 `question_id` 但 `attempt.current` 递增，可作为新 form epoch 重新计时（可选）。
 - 前端校验（P6 定稿）：
-  - **提交按钮禁用条件**：仅当**所有答案字段为空**时禁用（numeric：所有字段值 trim 后为空；short_text：整个文本 trim 后为空）。只要至少一个字段非空即可提交（允许部分作答）。
-  - `numeric`：表单按当前 `fields[].key` 生成全部键（提交时键集合天然完整，缺键/多余键会被服务端 400 `invalid_input`）；不拦截 `"abc"` 等非数字字符串（判分器解析失败会判错/给反馈），可做轻量边框提示。
+  - 任一答案字段 trim 后为空时禁用提交。
+  - `numeric` 按 `fields[].key` 生成全部键，使用文本键盘，原样提交输入（如 `2*3*2 J`）。字段值非法时返回 400 `invalid_input`，`details.field` 指明字段，不扣作答机会。
   - `short_text`：纯空白前端禁用提交；服务端同样返回 400 `invalid_input`；不拦截其他格式。
   - 不支持/未知 `input.kind`：显示「暂不支持此题型」并禁用提交。
 - `action_id`：**每个逻辑提交**生成一次（UUID）；点击后 UI 立即锁定提交按钮（防双击），直到本次 turn 终帧/可重试错误恢复；网络超时/可重试错误重发时必须复用**同一个** `action_id`，避免重复判分。用户明确发起的新动作（如 retry 后再次 submit）生成新 `action_id`。已完成动作的重复请求（包括旧 `expected_version`）由服务端按 §2.3 返回回放流。
@@ -372,9 +373,9 @@ data: {"type":"stream_delta","turn_id":"t_004","seq":42,"at_ms":1765960030500,"s
 - `actions`：前端**只**渲染数组里的按钮，**按服务端数组顺序**决定展示顺序；`variant` 决定主/次/幽灵样式（视觉优先级映射）；`label` 直接展示。不要按 `kind` 硬编码重复按钮（例如 `question` 已由服务端下发在 `actions` 中时不要再硬编码一个按钮）。未知 `PromptActionId` 忽略或渲染禁用占位，不崩溃。
 - 「问老师」入口：折叠设计——点击 `question` 动作按钮后在当前卡片内展开单行/多行输入条，发送 `question` 动作；流式期间输入控件可打字但发送禁用（D5），且流式期间**不要禁用答案输入框**（学生可继续编辑草稿，符合 D5）。`actions` 含 `question` 才显示入口。
 - 输入控件按 `input.kind` 渲染：
-  - `numeric`：每个字段一行 `label` + 输入框（`inputmode` 按 `input_mode`，缺省 `decimal`）+ `unit` 后缀；值是字符串；字段值为空串视为未作答（判分器判错），允许只填部分字段；**所有字段都空时禁用提交**；
+  - `numeric` 每个字段一行，显示 `label`、文本输入框（`inputmode="text"`）和 `unit` 后缀。任一必填字段 trim 后为空时禁用提交。
   - `short_text`：多行 textarea；**trim 后为空时禁用提交**；
-  - `symbolic` / `choice` / `multi_part`（M2 预留）或任意未知 kind：显示「暂不支持此题型」占位，**禁用提交**，不崩溃；其他流程仍可继续（question/continue 等）。
+  - 顶层 `symbolic` / `choice`（预留）或任意未知 kind：显示「暂不支持此题型」占位，**禁用提交**，不崩溃；其他流程仍可继续（question/continue 等）。
 - 未知 `Prompt.kind`：渲染通用占位（「暂不支持此交互」）+ 保留时间线，不崩溃；刷新/状态更新继续以快照为准。
 - `QuestionPrompt.deadline`（仅 review）：若存在必须等于 `Snapshot.deadlines` 中 `kind:"review"` 条目的 `at_ms`；适配层只在当前 prompt 处于 review 阶段时下发，避免泄漏过期的 `review_deadline_ms`。
 
@@ -630,7 +631,7 @@ idle(ContinuePrompt) --continue--> SSE: turn_started → stream_started(explain,
 
 注意：
 
-- `answer_type` 枚举只在适配层使用：`0` → `NumericInputSpec`（由 `fields` 的 key/label/unit 构造），`3` → `ShortTextInputSpec`；`1=symbolic` 预留 `SymbolicInputSpec`（M2 占位）；`2=mc` / `4=multi_part` 对应预留 `ChoiceInputSpec` / `MultiPartInputSpec`（M1a 不应出现）。
+- `answer_type` 枚举只在适配层使用：`0` → `NumericInputSpec`（由 `fields` 的 key/label/unit 构造），`3` → `ShortTextInputSpec`；`1=symbolic` 预留 `SymbolicInputSpec`（M2 占位）；`4=multi_part` 映射为 `MultiPartInputSpec`。独立选择题可用仅含一个选择小问的规格。
 - 原 `fields` 里若带 `kind` 字段（白名单里有）可忽略；数据实际没有。
 - `_fields_from_spec` 不返回 `value/tolerance`，适配层继续保证不外泄答案。
 - 图修复后追问落点：在 review/example/practice 提问 → 图回到原节点重新 interrupt 原题（适配层自然再次输出对应 `QuestionPrompt`，新 `prompt_id`、同 `question_id`）；在 explain_kp/grade 提问 → 回到 `student_turn`（输出 `ContinuePrompt`/`FeedbackPrompt(stage:"practice")`）；在 `review_feedback` 门追问 → 回到 `student_turn(last_node="review_feedback")` 输出同一 `FeedbackPrompt(stage:"review")` 门（新 `prompt_id`）；若回到 review 时已过截止则继续走 `review_end -> explain_kp`（同 turn 双流）。复习提交先停在 `review_feedback` 门；`continue` 后若还有下一道 review_question 则同 turn 下发，否则走 `review_end -> explain_kp`。已判分并停在反馈门后 review deadline 到期时：`continue` 还有剩余题会经 `review` 入口走超时（`review_timeout=true`）→ `review_end`，最后一题则直接 `review_end`（`review_timeout` 保持 `false`）；反馈门 `question` 仍由 `followup_agent` 回答（仅受 lesson 时间盒约束）并返回同一门（见 §6.4）。
@@ -661,7 +662,7 @@ idle(ContinuePrompt) --continue--> SSE: turn_started → stream_started(explain,
    - 一个 `action_id` 对应一个逻辑提交，前端点击即锁；不发送 `replayed:false`；
    - 约束与负载精度：`turn_idempotency.turn_id` 的唯一性由适配层保证（schema 无 `turn_id` 唯一约束）；`turn_log.turn_id` 无外键约束（仅 `lesson_session_id` 关联）；`turn_log.payload` JSON 除 §7.2 最小字段清单外可包含适配层追加字段（如 `stem`/`input`/`summary` 文本/`kp_title` 等），读取方应容忍额外字段；
    - **过期结算崩溃窗口**：`summary` 节点在返回前已提交 `lesson_session.status=ENDED` + `lesson_summary` memory + `lesson_completed`/`lesson_timeout` 事件，而 LangGraph checkpoint 在其后的 turn 提交阶段才落盘；若进程在两者之间崩溃/重试，checkpoint 仍指向未结算状态但 DB 中该 lesson 已无 active 会话。适配层在重试/恢复时若检测到该 lesson 已结算（`lesson_session.status != active` 或 summary/turn_idempotency 记录已存在），必须直接返回/回放已持久化的 summary 快照，而不是再次调用图 `begin`（`begin` 在无 active 课次时会抛“没有 active lesson_session”）。
-6. **StudentAction → resume 映射与校验（P6）**：按 §3.1 表剥离 `action_id`/`expected_version`、序列化 numeric `values` 为 `answer` 字符串；numeric 校验键集合恰好等于 `fields[].key`（缺/多 key → 400 `invalid_input`），字段值允许空串；short_text 非字符串或纯空白 → 400 `invalid_input`；非数字字符串不拒绝；未知 `input.kind` → 400；`start` 仅 active + prompt==null + in_progress_turn_id==null，且它是适配层触发首次 `graph.invoke` 的动作（不是后端 `EventType`，不进入 interrupt resume dict）。
+6. **StudentAction → resume 映射与校验（P6）**：按 §3.1 表剥离 `action_id`/`expected_version`、序列化 numeric `values` 为 `answer` 字符串；numeric 必须包含所有数值键 `fields[].key`，可附带 `written[].key`（缺/多 key → 400 `invalid_input`），每个数值字段都必须是非空白字符串，整段可解析为数值或算式，可带兼容单位；short_text 非字符串或纯空白 → 400 `invalid_input`；未知 `input.kind` → 400；`start` 仅 active + prompt==null + in_progress_turn_id==null，且它是适配层触发首次 `graph.invoke` 的动作（不是后端 `EventType`，不进入 interrupt resume dict）。
 7. **时间盒守卫与到期语义（P4a）**：`graph.py` 在交互节点/resume 入口调用 `time_up_summary`；review 节点入口检查 deadline（截止前 `continue` 安全重停当前题，到点后进 `review_end`；lesson 截止与 review 截止相等时 lesson 超时优先；已判分停在 `review_feedback` 反馈门时 `continue` 有剩余题走 `review` 入口超时分支 `review_timeout=true`，最后一题直接 `review_end` 且 `review_timeout` 保持 false；反馈门 `question` 只受 lesson 时间盒约束，仍由 `followup_agent` 回答后回同一门）。适配层保证 resume 动作按 §3.1 映射；过期 active 课次在任意动作/晚到 resume 时由守卫返回 `SummaryPrompt`，适配层/结算逻辑设置 `lesson.ended_reason="timeout"`、写 `lesson_timeout` 事件 + `lesson_summary` memory（幂等：同一课次只写一次；注意 §7.2 第 5 条过期结算崩溃窗口，已结算则回放 summary 快照而非再调 `begin`）。
 8. **倒计时字段**：`Snapshot.deadlines` 由适配层从 `state.ends_at_ms`、`state.review_deadline_ms`（或 `lesson_session.ends_at`）计算；`server_time_ms = now_ms()`；**仅当当前 prompt 为 review 题或 `FeedbackPrompt(stage:"review")` 时输出 review deadline**（非 review prompt 不得泄漏过期值），且 `QuestionPrompt.deadline.at_ms` 必须与之一致。Open-lesson 事务必须先在 v1 快照前 seed `kp_progress`（当前 KP 置 `current`，避免 `current_kp_id=null` 接缝；fixture 01 的 start 快照即已 seed）。过期 active 课次仍按 active 输出过去时刻的 lesson deadline。
 9. **ID 编码规则**：
@@ -685,7 +686,7 @@ idle(ContinuePrompt) --continue--> SSE: turn_started → stream_started(explain,
 | review 提交/追问/到期（P1） | 提交 → `FeedbackPrompt(stage:"review")`（无 mastery、仅 continue/question）→ 反馈后可追问回同门；continue → 下一题或最后一道 `review_end -> explain_kp` 同 turn 流式；未提交到点无反馈门直接 `review_end`；追问期间到期同 turn followup + explain 双流；截止前 `continue` 安全重停原题 |
 | `summary` 结束本节、章节可能 in_progress | `chapter_complete` 决定 `next.kind`：true → `chapter_complete`（完成态/禁用，不 POST）；false → `next_lesson`（点击 `POST /api/lessons`）；`next:null` 安全处理 |
 | 40 分钟时间盒 / 复习 5 分钟截止 | 顶栏 lesson 倒计时 + 复习卡 review 倒计时（可共存/相等）；动态过期态 + `continue` 结算；过期 active（含 >60s grace）不自动过期，任意动作/晚到 resume 触发 summary(timeout)；lesson 与 review 截止相等时 lesson 超时优先（P4a） |
-| 输入校验/缺 key/空串（P6） | numeric 必须恰好包含全部字段 key（缺/多 → 400），值可为空串；short_text 纯空白 → 400；非数字串不拒绝；前端仅当所有字段为空时禁用提交 |
+| 输入校验（P6） | numeric 必须包含所有数值键 `fields[].key`，可附带 `written[].key`，每个数值字段都必须是非空白字符串，整段可解析为数值或算式，可带兼容单位。short_text 不可纯空白。任一必填字段为空时禁用提交。字段值非法时返回 400 `invalid_input`，`details.field` 指明字段，不扣作答机会。 |
 | 开课首轮（P4b） | `POST /api/lessons` 纯 JSON 返回 v1（prompt:null）；前端自动 POST `/turn` 发送 `start`；`start` 仅在 active + prompt==null + in_progress_turn_id==null 时合法 |
 
 ---
@@ -709,7 +710,7 @@ idle(ContinuePrompt) --continue--> SSE: turn_started → stream_started(explain,
 | `version_conflict` | `expected_version` 过期（多标签页/旧快照；**在 action_id 幂等查找未命中/失败重执行后才检查**） | 409 | false | 用响应 `snapshot` 替换本地状态；提示「进度已更新」；丢弃本次待发动作 |
 | `turn_in_progress` | 同 lesson 正在跑另一 turn（同 action_id running 或不同 action_id 单飞冲突） | 409 | true | 按 `retry_after_ms` 等待后用同一 `action_id` 重试（同 action_id 完成后将得到重放）；多标签页/start 落败方可轮询 `GET state` |
 | `action_not_allowed` | 动作对当前 prompt 不合法；或 `start` 不满足 active + prompt==null + in_progress_turn_id==null | 400 | false | toast 提示 + 拉取 state 对齐 |
-| `invalid_input` | 输入非法：kind 不匹配、numeric 缺/多 key、short_text 非字符串或纯空白；numeric 空串合法 | 400 | false | 标红对应字段（`details.field`） |
+| `invalid_input` | 输入非法：kind 不匹配、numeric 缺数值键、含未知键、数值为空、无法完整解析或单位不兼容、short_text 非字符串或纯空白 | 400 | false | 标红对应字段（`details.field`） |
 | `unauthorized` | 未登录/会话失效 | 401 | false | 清空内存状态（时间线/prompt/streaming），跳转/显示 dev 登录（`POST /api/auth/dev-login`）或开课页 |
 | `forbidden` | 无权限访问该 lesson | 403 | false | 显示无权限提示（不清会话） |
 | `lesson_not_found` | lesson_id 不存在/不属于当前学生 | 404 | false | 清掉本地 `ait:lesson:{student_id}`，回到开课/首页 |
@@ -746,10 +747,10 @@ M1a 按方案 1 实现，§1.1 接缝可复用，但升级到持久 SSE **不只
 
 ## 10. M2 预留与扩展方式
 
-- **输入题型**：`InputSpec` / `StudentInput` 已预留 `choice`、`multi_part` 与 `symbolic`（answer_type=1 占位，见 `types.ts`）。M2 上线时：
+- **输入题型**：`InputSpec` / `StudentInput` 已支持单层组合，独立符号题和顶层选择题仍预留。
   - 适配层把 `answer_type=1`（symbolic）映射为 `SymbolicInputSpec`；
   - `answer_type=2`（mc）映射为 `ChoiceInputSpec`（只发选项 id/label，不发正确答案）；
-  - `answer_type=4`（multi_part）映射为 `MultiPartInputSpec`，前端递归渲染各 part 的输入；
+  - `answer_type=4`（multi_part）映射为 `MultiPartInputSpec`，前端渲染一层数值、短答或选择输入；
   - 前端遇到未知/未支持的 `input.kind` 显示「暂不支持此题型」占位并**禁用提交**，不影响其余流程。
 - **新 prompt 类型**：若以后图新增停顿节点，优先扩成新的 `Prompt.kind`（前端 `switch` 的 default 显示兜底占位，不崩溃），不要复用 `question` 塞不兼容字段。
 - **新事件/流/时间线类型**：`TurnEvent` 增加新 `type`、`StreamHeader.kind`、`TimelineEntry.kind`、`PromptActionId` 属于向后兼容扩展；前端解析时未知事件/未知流忽略并记录日志，未知 timeline 条目占位/忽略，未知动作忽略或禁用占位，不阻塞 `turn_completed` 对齐。
@@ -818,3 +819,27 @@ M1a 按方案 1 实现，§1.1 接缝可复用，但升级到持久 SSE **不只
 - 讲解场景点击「继续」会重新播放流式打字动画；追问可从任意题目/反馈/继续/复习反馈 prompt 发起，回答完回到原 prompt（或同一复习反馈门）且保留输入与提示；
 - 练习场景可输入数字、点「给点提示」「问老师」、提交查看反馈；空表单禁用提交；反馈点「再试一次」保留已输入值、清空提示；复习场景提交答案进入复习反馈门，可继续下一道复习题或进入讲解；`?scenario=xxx&clean=1` 用于截图；
 - 原型仅用于设计走查，按钮不会访问真实后端。
+
+### 练习简写与反馈
+
+数值框可提交原始字符串，如 `2*3*2`、`2x3x2`、`50/2`。省略单位时采用该框标注的单位。反馈中的可选 `clarification` 通过现有 `question` 操作回复，保留重试机会，不重复判分。
+
+练习反馈的 `support` 以及知识点 `correct_by_support` 使用 independent、hint、question、repeat。计数按答对次数累计，旧记录缺信息用 unknown。字段缺失时不推断独立答对。
+
+### 混合题输入
+
+数值题可以附带 `input.written` 数组，每项只包含 `key` 和 `label`。文字答案和数值原文共用 `values`。文字可以省略或留空，每项最多 1000 字符，类型和长度在扣除作答机会前校验。只交正确数值最多得部分分。反馈与时间线在 `detail` 记录各部分得分与理由。
+
+### 分值可配置的多小问
+
+规格示例见 [数据契约](contracts.md)。提交示例如下。
+
+```json
+{"kind":"multi_part","parts":{"income":{"kind":"numeric","values":{"r":"2*3*2"}},"direction":{"kind":"choice","selected":["up"]}}}
+```
+
+未答的小问省略，至少提交一问。上例漏答解释得 6/10。文字最多 1000 字符，已填写的数值小问要求填完该问所有数值。重复选项、未知小问、输入类型不符或非法算式会在判分前返回 400，错误字段为小问 id。模拟服务没有接入多问评分，联调请使用后端。
+
+### 选章和续课
+
+目录返回 `chapters` 数组，每项包含 `chapter_id`、`title`、`subject` 和 `status`。状态 `available` 表示可新开课，`active` 表示有进行中的课次，`completed` 和 `review` 分别表示已完成和待复习。只有点击开课才请求 POST /api/lessons。学生可同时拥有不同章节的活动课次，切换目录不会暂停计时。续课复用同一学生同一章节的课次，不重复扣费。下一节显式沿用当前快照的 chapter.id。课前复习与讲解摘要按章节筛选，确认过的学习偏好允许跨章共享。
