@@ -73,3 +73,40 @@
 ### Next Steps
 
 - T06
+
+
+## Session 3: T06 完成提交与归档
+<!-- trellis-session: v=2 fp=cf6585c234eb8f51 -->
+
+**Date**: 2026-12-22
+**Task**: T06 完成提交与归档
+**Branch**: `feat/m1a-data-llm`
+
+### Summary
+
+完成 T06 本地提交、测试验收与 Trellis 归档。
+
+### Main Changes
+
+- 完成章节总结 UI、3/9 累计进度与响应式布局。
+- 归档任务并修正 T06 相关相对链接。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `aa31fd9` | feat: add chapter summary flow and lesson completion UI |
+
+### Testing
+
+- [OK] 414 个 unittest 全部通过。
+- [OK] app.eval：33/33 通过，100%。
+- [OK] frontend lint/build 通过；Chrome 1440/390/320 宽度检查通过。
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 继续 T12。
