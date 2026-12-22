@@ -1,14 +1,14 @@
-# T05 提供补救入口
+# T03 统一续课资格
 
-P1 · 前置任务 [T04](../12-21-teach-t04/prd.md) · [任务表与公共验收](../../../docs/teaching-backlog.md) · [设计](../12-21-teaching-quality/design.md)
+P1 · 前置任务 无 · [任务表与公共验收](../../../../../docs/teaching-backlog.md) · [设计](../../../12-21-teaching-quality/design.md)
 
 ## 目标与入口
 
-view、前端 api/contract.ts、Dock、OpenLessonScreen.tsx。补救、续课、完成各有明确动作，提示课时权益。
+service、view、tests/test_api_bff.py。提取同一规则生成总结动作和开课判断，优先恢复本人活跃课。
 
 ## 验收
 
-- [x] 从多次答错到结课再进入补救，刷新仍在原题，未确认新课前不扣费。更新旧 409 断言与 mock。
+- [x] 已有课且需复习时返回原课次，余额不变。已完成不新开。无可执行动作时不展示无效按钮。
 - [x] 按任务表执行相关验证，记录复现条件、结果与未验证项。
 
 ## 联合验收

@@ -36,3 +36,40 @@
 ### Next Steps
 
 - 先做 T03–T05 续课和补救，保留 T10、T11、T12 的未验收项。
+
+
+## Session 2: 完成 T03–T05 续课与补救收尾
+<!-- trellis-session: v=2 fp=d381c0a27d20b9e8 -->
+
+**Date**: 2026-12-22
+**Task**: 完成 T03–T05 续课与补救收尾
+**Branch**: `feat/m1a-data-llm`
+
+### Summary
+
+完成续课资格、补救知识点恢复与补救入口；413 单测、33 个离线场景、前端 lint/build、Chrome mock 通过；Ruff 缺失。
+
+### Main Changes
+
+- 统一续课与补救开课资格，支持多目标新轮次、余额不足与失败回滚。
+- 更新前端动作入口、mock transport、API 合约与任务文档。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `5ed6f47` | feat: unify lesson resume and remedial entry |
+
+### Testing
+
+- [OK] 413 项 unittest 通过。
+- [OK] app.eval：33/33 场景通过。
+- [OK] frontend lint/build 与 Chrome mock 通过；Ruff 未安装。
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- T06

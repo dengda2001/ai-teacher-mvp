@@ -1,9 +1,9 @@
 {
-  "id": "teach-t03",
-  "name": "teach-t03",
-  "title": "T03 统一续课资格",
-  "description": "service、view、tests/test_api_bff.py。提取同一规则生成总结动作和开课判断，优先恢复本人活跃课。",
-  "status": "in_progress",
+  "id": "teach-t05",
+  "name": "teach-t05",
+  "title": "T05 提供补救入口",
+  "description": "view、前端 api/contract.ts、Dock、OpenLessonScreen.tsx。补救、续课、完成各有明确动作，提示课时权益。",
+  "status": "completed",
   "dev_type": null,
   "scope": null,
   "package": null,
@@ -11,11 +11,11 @@
   "creator": "dd",
   "assignee": "dd",
   "createdAt": "2026-12-21",
-  "completedAt": null,
+  "completedAt": "2026-12-22",
   "branch": "feat/m1a-data-llm",
   "base_branch": "feat/m1a-data-llm",
   "worktree_path": null,
-  "commit": null,
+  "commit": "5ed6f47",
   "pr_url": null,
   "subtasks": [],
   "children": [],
@@ -23,7 +23,9 @@
   "relatedFiles": [],
   "notes": "",
   "meta": {
-    "execution_order": 9,
-    "depends_on": []
+    "execution_order": 11,
+    "depends_on": [
+      "teach-t04"
+    ]
   }
 }
