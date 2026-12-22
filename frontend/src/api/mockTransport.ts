@@ -2,7 +2,7 @@
  * Scripted mock transport for the student frontend.
  *
  * Enabled with `VITE_API_MODE=mock` or `?mock=1` (add `&reset=1` to clear persisted mock state,
- * `&scenario=remedial|review|complete|error|expired|review-expired|unsupported` to pick a flow).
+ * `&scenario=summary|remedial|review|complete|error|expired|review-expired|unsupported` to pick a flow).
  *
  * The mock is driven by copies of the finalized JSONL fixtures under `src/mocks/fixtures/`,
  * simulates the pure-JSON open-lesson response, SSE turn streams (with chunked deltas),
@@ -170,7 +170,7 @@ const MOCK_ME: MeResponse = { student_id: 'demo-student', display_name: 'Demo St
 const STORAGE_KEY = 'ait:mock:v1'
 const LESSON_KEY_PREFIX = 'ait:lesson:'
 
-type Scenario = 'full' | 'review' | 'complete' | 'error' | 'expired' | 'review-expired' | 'unsupported'
+type Scenario = 'summary' | 'full' | 'review' | 'complete' | 'error' | 'expired' | 'review-expired' | 'unsupported'
 
 type IdemStatus = 'running' | 'completed' | 'failed'
 
@@ -207,6 +207,7 @@ interface MockData {
 
 function parseScenario(value: string | null): Scenario {
   switch (value) {
+    case 'summary':
     case 'review':
     case 'complete':
     case 'error':
@@ -367,25 +368,6 @@ function makeExampleEntry(template: ExampleEntry, id: string, atMs: number, over
     id,
     at_ms: atMs,
     ...overrides,
-  }
-}
-
-function makeSummaryEntry(
-  id: string,
-  atMs: number,
-  text: string,
-  chapterComplete: boolean,
-  covered: string[],
-  weak: string[],
-): SummaryEntry {
-  return {
-    id,
-    at_ms: atMs,
-    kind: 'summary',
-    text,
-    chapter_complete: chapterComplete,
-    covered_kp_ids: covered,
-    weak_kp_ids: weak,
   }
 }
 
@@ -705,10 +687,21 @@ function summarize(
   text: string,
   chapterComplete: boolean,
   covered: string[],
-  weak: string[],
+  kps = lesson.snapshot.progress.kps,
 ): { prompt: SummaryPrompt; entry: SummaryEntry } {
   const id = allocateTl(lesson)
   const now = Date.now()
+  const local = kps.filter(kp => covered.includes(kp.id))
+  const weak = local.filter(kp => kp.status !== 'passed' && kp.evidence_n > 0).map(kp => kp.id)
+  const summary = {
+    text,
+    chapter_complete: chapterComplete,
+    covered_kp_ids: covered,
+    weak_kp_ids: weak,
+    mastered_kp_ids: local.filter(kp => kp.status === 'passed').map(kp => kp.id),
+    unverified_kp_ids: local.filter(kp => kp.status !== 'passed' && !kp.evidence_n).map(kp => kp.id),
+    chapter_progress: { mastered: kps.filter(kp => kp.status === 'passed').length, total: kps.length },
+  }
   const next = chapterComplete
     ? { kind: 'chapter_complete' as const, label: '本章已完成' }
     : weak.length && searchParams().get('scenario') === 'remedial'
@@ -718,27 +711,20 @@ function summarize(
     kind: 'summary',
     prompt_id: `pr_sum_${lesson.turnCounter + 1}`,
     lesson_status: 'ended',
-    chapter_complete: chapterComplete,
-    text,
-    covered_kp_ids: covered,
-    weak_kp_ids: weak,
+    ...summary,
     next,
     actions: [],
   }
-  return { prompt, entry: makeSummaryEntry(id, now, text, chapterComplete, covered, weak) }
+  return { prompt, entry: { id, at_ms: now, kind: 'summary', ...summary } }
 }
 
 function buildCompleteSummaryPlan(lesson: MockLesson): SuccessPlan {
   const kps = lesson.finalChapterComplete ? allKps(lesson.snapshot.progress.kps) : lesson.snapshot.progress.kps
-  const covered = lesson.finalChapterComplete ? kps.map((k) => k.id) : ['kp_1']
-  const weak = lesson.finalChapterComplete ? [] : covered.filter((id) => {
-    const kp = kps.find((k) => k.id === id)
-    return !kp || kp.status !== 'passed'
-  })
+  const covered = ['kp_1']
   const text = lesson.finalChapterComplete
     ? `本章 ${kps.length} 个教学知识点已全部完成。`
-    : `本节覆盖 ${covered.length} 个知识点：${covered.map(kpTitle).join('、')}${weak.length ? `；需要复习：${weak.map(kpTitle).join('、')}` : ''}。`
-  const { prompt, entry } = summarize(lesson, text, lesson.finalChapterComplete, covered, weak)
+    : '本节学习已结束。'
+  const { prompt, entry } = summarize(lesson, text, lesson.finalChapterComplete, covered, kps)
   return {
     kind: 'success',
     streams: [],
@@ -754,11 +740,8 @@ function buildCompleteSummaryPlan(lesson: MockLesson): SuccessPlan {
 
 function timeoutSummaryPlan(lesson: MockLesson): SuccessPlan {
   const covered = ['kp_1']
-  const weak = lesson.snapshot.progress.kps
-    .filter((k) => k.status !== 'passed')
-    .map((k) => k.id)
   const text = '本节时间已到，已为你生成本节总结。'
-  const { prompt, entry } = summarize(lesson, text, false, covered, weak)
+  const { prompt, entry } = summarize(lesson, text, false, covered)
   return {
     kind: 'success',
     streams: [],
@@ -784,13 +767,29 @@ function startExplainPlan(lesson: MockLesson): SuccessPlan {
   }
 }
 
+function mixedSummaryPlan(lesson: MockLesson): SuccessPlan {
+  const progress = clone(lesson.snapshot.progress)
+  progress.kps = [...allKps(progress.kps.slice(0, 3)), ...progress.kps.slice(3)]
+  progress.current_kp_id = 'kp_4'
+  const current = progress.kps.find(kp => kp.id === 'kp_4')
+  if (current) {
+    current.status = 'current'
+    current.evidence_n = 1
+  }
+  const { prompt, entry } = summarize(
+    lesson, '本节学习已结束。', false, ['kp_3', 'kp_4', 'kp_5'], progress.kps,
+  )
+  return {
+    kind: 'success', streams: [], prompt, timelineAdd: [entry], versionBump: true,
+    progress, status: 'ended', lessonStatus: 'ended', endedReason: 'completed',
+  }
+}
+
 function completeStartPlan(lesson: MockLesson): SuccessPlan {
-  const now = Date.now()
-  const entryId = allocateTl(lesson)
-  const summaryEntry = clone(COMPLETE_SNAPSHOT.timeline[0] as SummaryEntry)
-  summaryEntry.id = entryId
-  summaryEntry.at_ms = now
-  const prompt = clone(COMPLETE_SNAPSHOT.prompt as SummaryPrompt)
+  const { kps } = COMPLETE_SNAPSHOT.progress
+  const { prompt, entry: summaryEntry } = summarize(
+    lesson, (COMPLETE_SNAPSHOT.prompt as SummaryPrompt).text, true, ['kp_9'], kps,
+  )
   return {
     kind: 'success',
     streams: [],
@@ -1028,12 +1027,7 @@ function retryPlan(lesson: MockLesson, prompt: FeedbackPrompt): SuccessPlan {
 }
 
 function practiceSummaryPlan(lesson: MockLesson): SuccessPlan {
-  const kps = lesson.snapshot.progress.kps
-  const kp = kps.find((k) => k.id === 'kp_1')
-  const covered = ['kp_1']
-  const weak = kp && kp.status === 'passed' ? [] : ['kp_1']
-  const text = `本节覆盖 1 个知识点：${kpTitle('kp_1')}${weak.length ? `；需要复习：${kpTitle('kp_1')}` : ''}。`
-  const { prompt, entry } = summarize(lesson, text, false, covered, weak)
+  const { prompt, entry } = summarize(lesson, '本节练习已结束。', false, ['kp_1'])
   return {
     kind: 'success',
     streams: [],
@@ -1182,6 +1176,7 @@ function buildPlan(lesson: MockLesson, action: StudentAction): TurnPlan {
   }
 
   if (action.type === 'start') {
+    if (lesson.scenario === 'summary') return mixedSummaryPlan(lesson)
     if (lesson.scenario === 'complete') return completeStartPlan(lesson)
     if (lesson.scenario === 'review') return reviewStartPlan(lesson)
     return startExplainPlan(lesson)

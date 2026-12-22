@@ -350,9 +350,13 @@ export interface SummaryPrompt {
   chapter_complete: boolean;
   /** 本节总结文本；当前图输出含原始整数 KP id，适配层应渲染为知识点标题或后处理。 */
   text: string;
-  /** 1-based ordinal 展示序号；适配层从 summary 的 memory.structured（或重算）补全。 */
   covered_kp_ids: string[];
   weak_kp_ids: string[];
+  /** 本节分类。旧记录可能缺失，空数组表示该分类没有知识点。 */
+  mastered_kp_ids?: string[];
+  unverified_kp_ids?: string[];
+  /** 结课时的章节累计快照。 */
+  chapter_progress?: { mastered: number; total: number };
   /**
    * 下一步提示：前端按钮调用 POST /api/lessons（不是本课次 turn 动作）。
    * 只有 next_lesson、resume、remedial 可开课，targets 是知识点标题。
@@ -477,6 +481,11 @@ export interface SummaryEntry {
   chapter_complete: boolean;
   covered_kp_ids: string[];
   weak_kp_ids: string[];
+  /** 本节分类。旧记录可能缺失，空数组表示该分类没有知识点。 */
+  mastered_kp_ids?: string[];
+  unverified_kp_ids?: string[];
+  /** 结课时的章节累计快照。 */
+  chapter_progress?: { mastered: number; total: number };
 }
 
 /**

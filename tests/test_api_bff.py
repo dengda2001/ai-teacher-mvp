@@ -1743,11 +1743,23 @@ class TimeboxSummaryApiTest(ApiTestBase):
         self.assertIsNotNone(memory)
         conn.close()
 
+        self.assertTrue(prompt["covered_kp_ids"])
+        self.assertEqual(prompt["unverified_kp_ids"], prompt["covered_kp_ids"])
+        self.assertEqual(prompt["weak_kp_ids"], [])
+        self.assertEqual(snapshot["timeline"][-1]["chapter_progress"], prompt["chapter_progress"])
+
         # 结算后再次开课创建新节
         reopened = self.open_lesson(client)
         self.assertTrue(reopened["created"])
         self.assertNotEqual(reopened["lesson_id"], lesson_id)
         self.assertEqual(reopened["snapshot"]["version"], 1)
+
+        with sqlite3.connect(db) as conn:
+            conn.execute("UPDATE kp_progress SET status=2, level=1.0, evidence_n=1 WHERE student_id=2")
+        history = self.state(client, lesson_id)
+        self.assertEqual(history["progress"], snapshot["progress"])
+        self.assertEqual(history["prompt"]["chapter_progress"], prompt["chapter_progress"])
+        self.assertEqual(history["timeline"][-1], snapshot["timeline"][-1])
 
     def test_overdue_start_settles_timeout(self) -> None:
         db = self.make_db()
@@ -1786,7 +1798,10 @@ class TimeboxSummaryApiTest(ApiTestBase):
         self.assertEqual(snapshot["lesson"]["ended_reason"], "completed")
         self.assertTrue(prompt["chapter_complete"])
         self.assertEqual(prompt["lesson_status"], "ended")
-        self.assertEqual(prompt["covered_kp_ids"], [f"kp_{i}" for i in range(1, 10)])
+        self.assertEqual(prompt["covered_kp_ids"], [])
+        self.assertEqual(prompt["mastered_kp_ids"], [])
+        self.assertEqual(prompt["unverified_kp_ids"], [])
+        self.assertEqual(prompt["chapter_progress"], {"mastered": 9, "total": 9})
         self.assertEqual(prompt["weak_kp_ids"], [])
         self.assertEqual(
             prompt["next"], {"kind": "chapter_complete", "label": "本章已完成"}
@@ -1839,6 +1854,9 @@ class TimeboxSummaryApiTest(ApiTestBase):
         self.assertEqual(state["status"], "ended")
         self.assertEqual(state["prompt"]["kind"], "summary")
         self.assertIsNone(state["in_progress_turn_id"])
+        self.assertTrue(state["prompt"]["text"].startswith("本节覆盖 1 个 KP"))
+        self.assertNotIn("chapter_progress", state["prompt"])
+        self.assertNotIn("mastered_kp_ids", state["prompt"])
 
         events = self.turn(
             client,

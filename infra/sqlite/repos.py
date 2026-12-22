@@ -665,6 +665,13 @@ class SqliteEventRepo:
     def __init__(self, conn: sqlite3.Connection) -> None:
         self.conn = conn
 
+    def list_for_lesson(self, student_id: int, lesson_session_id: int) -> list[Row]:
+        rows = self.conn.execute(
+            "SELECT name, props FROM event WHERE student_id=? AND lesson_session_id=? ORDER BY id",
+            (student_id, lesson_session_id),
+        )
+        return [dict(row) for row in rows]
+
     def log(
         self,
         *,

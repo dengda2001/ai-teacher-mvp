@@ -29,4 +29,5 @@ Managed by Trellis. Edits outside this block are preserved; edits inside may be 
 
 - 功能实现按批次进行，开发子代理使用 GPT-6.3 Astra low，同时最多两个。
 - 测试范围、用例设计、测试代码编写和失败分析由开发方负责。测试环节仅将已确定的测试命令执行与结果回报交给 GPT-5.6 Luna medium。
+- 前端样式检查由 GPT-5.6 Luna medium 负责，包括桌面端与移动端截图、布局、换行和遮挡检查。开发方负责样式设计与修复。
 - 简单文档及任务整理用 GPT-5.6 Luna。用户要求的提交和 Trellis finish 收尾使用 GPT-5.6 Luna medium。

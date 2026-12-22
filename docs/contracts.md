@@ -361,6 +361,8 @@ SELECT * FROM answer WHERE student_id = ? ORDER BY created_at DESC LIMIT 20;
 - 写时机：`finish_kp` 更新 strategy_effect/misconception evidence；`summary` 写 lesson_summary；**不每轮写**。
 - 读时机：`prepare` 读 memory pack（当前 KP + 最近 1–2 条 lesson_summary + confirmed 偏好）；不全量注入。
 - `lesson_summary.structured` 最小契约：`{"weak_kp_ids": [..], "covered_kp_ids": [..], "next_review_kp_ids": [..]}`；`review_prev` 只从 `weak_kp_ids` 选复习题，没有就跳过。
+- 新课按学生和课次限定本节范围。仅听过讲解、使用提示或判分未完成且无其他有效作答时，归入 `unverified_kp_ids`。本节已掌握项写入 `mastered_kp_ids`。各组允许为空，不用章节累计进度填补空组。
+- `chapter_progress` 记录结课时章节已掌握数量 `mastered` 和总数 `total`。后续开课可改变下一步操作，保留历史结课统计。
 - 隐私：不写原始聊天/PII；不推断敏感特征；真实学生前做 redaction（脱敏）/DPIA（数据保护影响评估）。
 - M1a 最小：lesson_summary + 从 `answer.strategy` 聚合的 strategy_effect + misconception 标签；不做 LLM extractor。
 - M2 完整：`student_memory` + `MemoryExtractor` + `MemoryRead/MemoryWrite middleware`（读写中间件）+ 管理员确认。
@@ -392,7 +394,7 @@ SELECT * FROM answer WHERE student_id = ? ORDER BY created_at DESC LIMIT 20;
 - `followup`: 学生问题原文 `question`、`stage`（`last_node`）、回答 `answer`；
 - `example`: `submitted`/`skipped`/`self_check {verdict, detail, score}`/`solution {text, steps}`；
 - `practice` / `review`: `submitted`、`verdict`、`detail`、`feedback`、`hint_level`、`hints`、`attempt`（`{current,max}`；review 固定 `{current:1,max:1}`）、`question_id`、`item_version_id`；
-- `summary`: `covered_kp_ids`、`weak_kp_ids`、`chapter_complete`；
+- `summary` 保存本节覆盖、已掌握、待巩固和尚未验证的知识点，以及结课时的 `chapter_progress` 和 `chapter_complete`。旧记录允许缺少新增字段。
 - `prompt_snapshot`（`kind=6`）: `prompt_id`、`question_id`、prompt 类型/`actions`、`hint`/`hints`、`at_ms` 等下发时快照。
 
 

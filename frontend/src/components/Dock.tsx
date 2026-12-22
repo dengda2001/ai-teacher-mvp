@@ -1,3 +1,4 @@
+import { LessonSummary } from './LessonSummary'
 import { LessonAction } from './LessonAction'
 import { buildStudentInput, partKey, partValues } from '../state/studentInput'
 import type { ReactNode } from 'react'
@@ -7,7 +8,7 @@ import type {
   QuestionPrompt,
   Snapshot,
 } from '../api/contract'
-import { kpTitleOf, stageName, verdictMeta } from '../format'
+import { stageName, verdictMeta } from '../format'
 import { Markdown } from '../markdown'
 import type { Timing } from '../state/timing'
 import { formatCountdown } from '../state/timing'
@@ -574,9 +575,6 @@ function SummaryDock({
 }) {
   if (prompt.kind !== 'summary') return null
   const { state } = controller
-  const kps = snapshot.progress.kps
-  const covered = (prompt.covered_kp_ids ?? []).map((id) => kpTitleOf(kps, id)).join('、') || '无'
-  const weak = (prompt.weak_kp_ids ?? []).map((id) => kpTitleOf(kps, id)).join('、') || '无'
   const busy = state.busy !== 'idle'
   const opening = state.openingNext
   return (
@@ -590,16 +588,7 @@ function SummaryDock({
       <div className="dock-stem">
         <Markdown text={prompt.text} />
       </div>
-      <div className="summary-grid">
-        <div className="summary-cell">
-          <div className="k">本节覆盖</div>
-          <div className="v">{covered}</div>
-        </div>
-        <div className="summary-cell">
-          <div className="k">需要复习</div>
-          <div className="v">{prompt.next?.targets?.join('、') || weak}</div>
-        </div>
-      </div>
+      <LessonSummary prompt={prompt} kps={snapshot.progress.kps} />
       <div className="actions">
         <button type="button" className="btn ghost" disabled={busy || opening} onClick={controller.returnToOpenScreen}>
           {prompt.next?.kind === 'remedial' ? '稍后再学' : '返回目录'}

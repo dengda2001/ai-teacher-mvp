@@ -990,6 +990,7 @@ def review_grade(
             props=json.dumps(
                 {
                     "item_version_id": version_id,
+                    "kp_id": item.get("knowledge_point_id"),
                     "verdict": verdict,
                     "score": score,
                     "source": int(AnswerSource.DIAGNOSTIC),
@@ -2514,34 +2515,53 @@ def summary(
     lesson_session_id = _state_int(state, "lesson_session_id")
 
     rows = repos.progress.list_for_chapter(student_id, chapter_id)
-    covered = [
-        int(row["kp_id"])
-        for row in rows
-        if row.get("status") in (KPStatus.PASSED, KPStatus.CURRENT, KPStatus.ABANDONED)
-        or int(row.get("evidence_n", 0) or 0) > 0
-    ]
-    # 未 passed 且正在学/被放弃/已有作答证据的 KP 都算薄弱；未接触的 pending 不算。
-    weak = [
-        int(row["kp_id"])
-        for row in rows
-        if row.get("status") != KPStatus.PASSED
-        and (
-            row.get("status") in (KPStatus.CURRENT, KPStatus.ABANDONED)
-            or int(row.get("evidence_n", 0) or 0) > 0
-        )
-    ]
+    # 每个课次使用独立的 graph thread。已讲未答也计入覆盖，单纯 CURRENT 不算。
+    touched: set[int] = set()
+    graded: dict[int, int] = {}
+    for message in state.get("messages", []):
+        meta = getattr(message, "response_metadata", {}).get("meta", {})
+        if meta.get("kind") == "explain" and meta.get("kp_id"):
+            touched.add(int(meta["kp_id"]))
+    for event in repos.events.list_for_lesson(student_id, lesson_session_id):
+        if event["name"] not in (EventName.ANSWER_SUBMITTED, EventName.HINT_USED):
+            continue
+        try:
+            props = json.loads(event["props"])
+            if not isinstance(props, dict):
+                continue
+            kp_id = int(props["kp_id"])
+        except (KeyError, ValueError, TypeError):
+            continue
+        touched.add(kp_id)
+        if event["name"] == EventName.ANSWER_SUBMITTED and props.get("verdict") in (
+            Verdict.CORRECT, Verdict.INCORRECT, Verdict.PARTIAL
+        ):
+            graded[kp_id] = props["verdict"]
 
+    passed = {int(row["kp_id"]) for row in rows if row.get("status") == KPStatus.PASSED}
+    covered = [int(row["kp_id"]) for row in rows if int(row["kp_id"]) in touched]
+    # A wrong diagnostic answer can reveal a gap even on a previously passed KP.
+    mastered = [kp for kp in covered if kp in passed and graded.get(kp) == Verdict.CORRECT]
+    weak = [kp for kp in covered if kp in graded and kp not in mastered]
+    unverified = [kp for kp in covered if kp not in graded]
+    chapter = repos.progress.chapter_progress(student_id, chapter_id)
+    chapter_complete = bool(chapter and chapter.get("status") == ChapterStatus.MASTERED)
     structured = json.dumps(
         {
             "weak_kp_ids": weak,
             "covered_kp_ids": covered,
+            "mastered_kp_ids": mastered,
+            "unverified_kp_ids": unverified,
+            "chapter_progress": {"mastered": len(passed), "total": len(rows)},
+            "chapter_complete": chapter_complete,
             "next_review_kp_ids": weak,
         },
         ensure_ascii=False,
     )
     content = (
-        f"本节覆盖 {len(covered)} 个 KP；"
-        f"需要复习的 KP：{', '.join(map(str, weak)) if weak else '无'}。"
+        f"本节覆盖 {len(covered)} 个知识点，已掌握 {len(mastered)} 个，"
+        f"需复习 {len(weak)} 个，待验证 {len(unverified)} 个。"
+        f"本章累计掌握 {len(passed)}/{len(rows)} 个知识点。"
     )
 
     # 幂等写入：memory_key / client_event_id 都按 lesson_session 固定。
@@ -2584,16 +2604,12 @@ def summary(
         student_id=student_id,
         lesson_session_id=lesson_session_id,
         client_event_id=f"lesson_summary:{lesson_session_id}",
-        props=json.dumps({"weak_kp_ids": weak}, ensure_ascii=False),
+        props=structured,
         source=2,
         trace_id=ctx.trace_id,
         created_at=now_ms,
     )
 
-    chapter = repos.progress.chapter_progress(student_id, chapter_id)
-    chapter_complete = bool(
-        chapter and chapter.get("status") == ChapterStatus.MASTERED
-    )
     message = AIMessage(
         content=content,
         response_metadata={

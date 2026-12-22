@@ -1,7 +1,7 @@
 import { LessonAction } from './LessonAction'
 import { useEffect, useState } from 'react'
 import type { ApiError, MeResponse, Snapshot, ChaptersResponse, ChapterSummary } from '../api/contract'
-import { kpTitleOf } from '../format'
+import { LessonSummary } from './LessonSummary'
 
 interface OpenLessonScreenProps {
   me: MeResponse | null
@@ -36,7 +36,6 @@ export function OpenLessonScreen({
   const summaryPrompt =
     openCompleteSnapshot?.prompt?.kind === 'summary' ? openCompleteSnapshot.prompt : null
   const completeText = summaryPrompt?.text ?? openError?.message ?? '本章已全部掌握，无需再开新节。'
-  const covered = summaryPrompt?.covered_kp_ids ?? []
   const kps = openCompleteSnapshot?.progress.kps ?? []
 
   return (
@@ -58,18 +57,7 @@ export function OpenLessonScreen({
           <div className="eyebrow">章节完成</div>
           <h1 className="screen-title">本章已完成</h1>
           <p className="screen-lead">{completeText}</p>
-          {covered.length > 0 ? (
-            <div className="summary-grid screen-summary-grid">
-              <div className="summary-cell">
-                <div className="k">已完成知识点</div>
-                <div className="v">{covered.map((id) => kpTitleOf(kps, id)).join('、')}</div>
-              </div>
-              <div className="summary-cell">
-                <div className="k">下一步</div>
-                <div className="v">本章已全部掌握，无需再开新节。</div>
-              </div>
-            </div>
-          ) : null}
+          {summaryPrompt && <LessonSummary prompt={summaryPrompt} kps={kps} />}
           <div className="screen-actions">
             <button type="button" className="btn ghost" onClick={onLogout}>
               退出登录

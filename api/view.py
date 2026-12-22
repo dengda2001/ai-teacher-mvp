@@ -8,7 +8,7 @@ import json
 import uuid
 from typing import Any
 
-from domain.enums import AnswerSource, ItemPurpose  # noqa: F401
+from domain.enums import AnswerSource, EventName, ItemPurpose  # noqa: F401
 
 from domain.multipart import public_spec
 from .errors import ApiError
@@ -592,7 +592,8 @@ class SnapshotBuilder:
                 prompt_meta = latest_meta
         else:
             prompt_obj = prompt
-        progress = self.build_progress()
+        frozen = (prompt_meta or {}).get("progress")
+        progress = frozen if isinstance(frozen, dict) else self.build_progress()
         lesson = self.build_lesson()
         status = lesson["status"]
         chapter = self.chapter or {}
@@ -1005,8 +1006,6 @@ class SnapshotBuilder:
         *,
         entry_id: str | None = None,
     ) -> tuple[dict[str, Any], dict[str, Any]]:
-        weak_internal: list[int] = []
-        covered_internal: list[int] = []
         structured: dict[str, Any] | None = None
         try:
             memories = self.store.repos.memory.list(
@@ -1041,54 +1040,53 @@ class SnapshotBuilder:
                     result.append(number)
             return result
 
-        if structured:
-            weak_internal = _ints(structured.get("weak_kp_ids"))
-            covered_internal = _ints(structured.get("covered_kp_ids"))
-        if not weak_internal or not covered_internal:
-            progress_rows = self.bff.list_kp_progress(self.student_id, self.chapter_id)
-            recomputed_covered: list[int] = []
-            recomputed_weak: list[int] = []
-            for row in progress_rows:
-                kp_id = int(row["kp_id"])
-                status = int(row.get("status", 0) or 0)
-                evidence_n = int(row.get("evidence_n") or 0)
-                if status in (1, 2, 3) or evidence_n > 0:
-                    recomputed_covered.append(kp_id)
-                if status != 2 and (status in (1, 3) or evidence_n > 0):
-                    recomputed_weak.append(kp_id)
-            if not covered_internal:
-                covered_internal = recomputed_covered
-            if not weak_internal:
-                weak_internal = recomputed_weak
+        # Memory writes are best effort. The settlement event holds the same snapshot.
+        if structured is None:
+            for event in self.store.repos.events.list_for_lesson(self.student_id, self.session_id):
+                if event["name"] not in (EventName.LESSON_COMPLETED, EventName.LESSON_TIMEOUT):
+                    continue
+                try:
+                    parsed = json.loads(event["props"])
+                except (TypeError, ValueError):
+                    continue
+                if isinstance(parsed, dict):
+                    structured = parsed
+                    break
 
-        weak_ext = [kp_ext(value) for value in weak_internal]
-        covered_ext = [kp_ext(value) for value in covered_internal]
-        progress = self.build_progress()
-        chapter_complete = bool(
-            state.get("chapter_complete") or progress.get("chapter_complete")
-        )
+        data = structured or {}
+        weak_internal = _ints(data.get("weak_kp_ids"))
+        covered_internal = _ints(data.get("covered_kp_ids"))
+        fields: dict[str, Any] = {
+            "covered_kp_ids": [kp_ext(value) for value in covered_internal],
+            "weak_kp_ids": [kp_ext(value) for value in weak_internal],
+        }
+        for key in ("mastered_kp_ids", "unverified_kp_ids"):
+            if isinstance(data.get(key), list):
+                fields[key] = [kp_ext(value) for value in _ints(data[key])]
+        chapter_progress = data.get("chapter_progress")
+        if isinstance(chapter_progress, dict) and {"mastered", "total"} <= chapter_progress.keys():
+            fields["chapter_progress"] = chapter_progress
+        chapter_complete = bool(data.get("chapter_complete", state.get("chapter_complete")))
         text = str(summary_message or "").strip()
         if not text:
-            text = (
-                f"本节覆盖 {len(covered_internal)} 个 KP；"
-                f"需要复习的 KP：{', '.join(map(str, weak_internal)) if weak_internal else '无'}。"
-            )
-        if weak_internal:
-            titles: list[str] = []
-            for kp_id_int in weak_internal:
-                kp_row = self.kp_row(kp_id_int)
-                titles.append(str(kp_row.get("title")) if kp_row and kp_row.get("title") else kp_ext(kp_id_int) or "")
-            raw_list = ", ".join(str(value) for value in weak_internal)
-            if raw_list and raw_list in text:
-                text = text.replace(raw_list, "、".join(titles))
+            text = "本节课已结束。"
+            if "covered_kp_ids" in data:
+                text = f"本节覆盖 {len(covered_internal)} 个知识点，需复习 {len(weak_internal)} 个。"
+            if "mastered_kp_ids" in fields and "unverified_kp_ids" in fields:
+                text += f"已掌握 {len(fields['mastered_kp_ids'])} 个，待验证 {len(fields['unverified_kp_ids'])} 个。"
+            if "chapter_progress" in fields:
+                text += f"本章累计掌握 {chapter_progress['mastered']}/{chapter_progress['total']} 个知识点。"
+        legacy_list = "需要复习的 KP：" + ", ".join(str(value) for value in weak_internal) + "。"
+        if weak_internal and legacy_list in text:
+            titles = [str((self.kp_row(kp) or {}).get("title") or kp_ext(kp)) for kp in weak_internal]
+            text = text.replace(legacy_list, f"需要复习的 KP：{'、'.join(titles)}。")
         prompt: dict[str, Any] = {
             "kind": "summary",
             "prompt_id": new_prompt_id(),
             "lesson_status": "ended",
             "chapter_complete": chapter_complete,
             "text": text,
-            "covered_kp_ids": covered_ext,
-            "weak_kp_ids": weak_ext,
+            **fields,
             "next": self.summary_next(),
             "actions": [],
         }
@@ -1098,8 +1096,7 @@ class SnapshotBuilder:
             "kind": "summary",
             "text": text,
             "chapter_complete": chapter_complete,
-            "covered_kp_ids": covered_ext,
-            "weak_kp_ids": weak_ext,
+            **fields,
         }
         return prompt, entry
 

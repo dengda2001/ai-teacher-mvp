@@ -55,6 +55,14 @@ class FakeEventRepo:
     def __init__(self) -> None:
         self.logs: list[dict[str, Any]] = []
 
+    def list_for_lesson(self, student_id: int, lesson_session_id: int) -> list[dict[str, Any]]:
+        return [row for row in self.logs if row["student_id"] == student_id
+                and row["lesson_session_id"] == lesson_session_id]
+
+    def answer(self, session: int, kp: int, verdict: int) -> None:
+        self.log(student_id=2, lesson_session_id=session, name=EventName.ANSWER_SUBMITTED,
+                 props=json.dumps({"kp_id": kp, "verdict": verdict}))
+
     def log(self, **fields: Any) -> None:
         self.logs.append(fields)
 
@@ -187,6 +195,8 @@ class SummaryTest(unittest.TestCase):
         memory = FakeMemoryRepo()
         sessions = FakeSessionRepo()
         events = FakeEventRepo()
+        events.answer(10, 1, 1)
+        events.answer(10, 2, 2)  # needs_judge
         out = summary(
             {
                 "tenant_id": 1,
@@ -208,17 +218,21 @@ class SummaryTest(unittest.TestCase):
         self.assertEqual(row["kind"], MemoryKind.LESSON_SUMMARY)
         self.assertEqual(row["status"], MemoryStatus.CONFIRMED)
         structured = json.loads(row["structured"])
-        self.assertEqual(structured["weak_kp_ids"], [2])
+        self.assertEqual(structured["weak_kp_ids"], [])
+        self.assertEqual(structured["mastered_kp_ids"], [1])
+        self.assertEqual(structured["unverified_kp_ids"], [2])
+        self.assertEqual(structured["chapter_progress"], {"mastered": 1, "total": 2})
+        self.assertEqual(json.loads(events.logs[-1]["props"]), structured)
         self.assertEqual(structured["covered_kp_ids"], [1, 2])
         self.assertEqual(sessions.updates[0][1]["status"], LessonStatus.ENDED)
         self.assertEqual(
             sessions.updates[0][1]["ended_reason"], LessonEndReason.TIMEOUT
         )
-        self.assertEqual(events.logs[0]["name"], EventName.LESSON_TIMEOUT)
+        self.assertEqual(events.logs[-1]["name"], EventName.LESSON_TIMEOUT)
         self.assertIn("本节覆盖", out["messages"][0].content)
 
 
-    def test_summary_weak_includes_pending_with_evidence(self) -> None:
+    def test_summary_excludes_other_lessons_and_untouched_current(self) -> None:
         progress = FakeProgressRepo(
             [
                 {"kp_id": 1, "status": KPStatus.PASSED, "evidence_n": 2},
@@ -229,6 +243,11 @@ class SummaryTest(unittest.TestCase):
             chapter={"status": ChapterStatus.IN_PROGRESS},
         )
         memory = FakeMemoryRepo()
+        events = FakeEventRepo()
+        events.answer(9, 1, 1)
+        events.answer(9, 3, 0)
+        events.answer(10, 2, 0)
+        events.answer(10, 1, 0)  # previously passed, failed this review
         summary(
             {
                 "tenant_id": 1,
@@ -237,14 +256,38 @@ class SummaryTest(unittest.TestCase):
                 "lesson_session_id": 10,
                 "ends_at_ms": 1000,
             },  # type: ignore[arg-type]
-            repos=make_repos(progress, memory=memory),
+            repos=make_repos(progress, memory=memory, events=events),
             ctx=make_ctx(),
             now_ms=1500,
         )
         structured = json.loads(memory.upserts[0]["structured"])
-        self.assertEqual(structured["weak_kp_ids"], [2, 4])
-        self.assertEqual(structured["covered_kp_ids"], [1, 2, 4])
+        self.assertEqual(structured["weak_kp_ids"], [1, 2])
+        self.assertEqual(structured["covered_kp_ids"], [1, 2])
+        self.assertEqual(structured["mastered_kp_ids"], [])
 
+    def test_two_lessons_have_distinct_coverage_and_frozen_counts(self) -> None:
+        progress = FakeProgressRepo([
+            {"kp_id": 1, "status": KPStatus.PASSED},
+            {"kp_id": 2, "status": KPStatus.PASSED},
+            {"kp_id": 3, "status": KPStatus.PENDING},
+        ])
+        memory = FakeMemoryRepo()
+        events = FakeEventRepo()
+        repos = make_repos(progress, memory=memory, events=events)
+        for session, kps in [(10, [1, 2]), (11, [3])]:
+            for kp in kps:
+                progress.rows[kp - 1]["status"] = KPStatus.PASSED
+                events.answer(session, kp, 1)
+            summary(
+                {"tenant_id": 1, "student_id": 2, "chapter_id": 3, "lesson_session_id": session},
+                repos=repos, ctx=make_ctx(), now_ms=1500,
+            )
+        first, second = [json.loads(row["structured"]) for row in memory.upserts]
+        self.assertEqual(first["covered_kp_ids"], [1, 2])
+        self.assertEqual(first["chapter_progress"], {"mastered": 2, "total": 3})
+        self.assertEqual(second["covered_kp_ids"], [3])
+        self.assertEqual(second["mastered_kp_ids"], [3])
+        self.assertEqual(second["chapter_progress"], {"mastered": 3, "total": 3})
 
     def test_memory_failure_does_not_prevent_session_finish(self) -> None:
         class FailingMemory(FakeMemoryRepo):
@@ -271,7 +314,7 @@ class SummaryTest(unittest.TestCase):
         )
         self.assertFalse(out["chapter_complete"])
         self.assertEqual(sessions.updates[0][1]["status"], LessonStatus.ENDED)
-        self.assertEqual(events.logs[0]["name"], EventName.LESSON_TIMEOUT)
+        self.assertEqual(events.logs[-1]["name"], EventName.LESSON_TIMEOUT)
 
 
 if __name__ == "__main__":

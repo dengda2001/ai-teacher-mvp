@@ -902,6 +902,8 @@ class _TurnExecution:
             in_progress_turn_id=None,
             server_time_ms=now,
         )
+        if prompt.get("kind") == "summary":
+            prompt_payload["_meta"]["progress"] = snapshot["progress"]
         snapshot_json = json.dumps(snapshot, ensure_ascii=False, separators=(",", ":"))
         try:
             self.bff.commit_turn_success(
@@ -1199,9 +1201,8 @@ class BffService:
             )
             return snap, latest_prompt, {}, False
         summary_message = self._lesson_summary_content(store, session_id, student_id)
-        progress = builder.build_progress()
         prompt, entry = builder.build_summary(
-            {"chapter_complete": progress.get("chapter_complete", False)},
+            {},
             summary_message,
             logs,
         )
@@ -1289,6 +1290,7 @@ class BffService:
         prompt_payload["_meta"] = {
             "at_ms": now_ms,
             "review_deadline_ms": None,
+            "progress": snap["progress"],
             "turn_id": row.get("turn_id"),
         }
         prompt_log_entry = {

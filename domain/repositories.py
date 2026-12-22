@@ -177,6 +177,9 @@ class MemoryRepo(Protocol):
 class EventRepo(Protocol):
     """event（产品事件/审计）。"""
 
+    def list_for_lesson(self, student_id: int, lesson_session_id: int) -> list[Row]:
+        """按写入顺序读取该学生本课次的事件。"""
+
     def log(
         self,
         *,
