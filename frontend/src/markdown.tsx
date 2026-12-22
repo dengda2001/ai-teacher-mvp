@@ -20,7 +20,7 @@ const HEADING_RE = /^(#{1,6})\s+(.*)$/
 const HR_RE = /^\s*([-*_])(\s*\1){2,}\s*$/
 const TABLE_SEP_RE = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?\s*$|^\s*\|\s*:?-{2,}:?\s*\|\s*$/
 
-/** 流式输出时补齐未闭合的 Markdown 标记，避免闪烁出原始 `**`/```` ``` ````。 */
+/** 流式输出时补齐未闭合的 Markdown 标记，避免闪烁出原始 `**`/```` ``` ````/`$`。 */
 function balanceStreamingMarkdown(text: string): string {
   let s = text ?? ''
   const fenceCount = (s.match(/```/g) ?? []).length
@@ -31,7 +31,104 @@ function balanceStreamingMarkdown(text: string): string {
   const withoutBold = withoutFences.replace(/\*\*[\s\S]*?\*\*/g, '')
   const tickCount = (withoutBold.match(/`/g) ?? []).length
   if (tickCount % 2 === 1) s += '`'
+  const withoutInlineCode = withoutBold.replace(/`[^`\n]*`/g, '')
+  const withoutDisplayMath = withoutInlineCode.replace(/\$\$[\s\S]*?\$\$/g, '')
+  const dollarCount = (withoutDisplayMath.match(/\$/g) ?? []).length
+  if (dollarCount % 2 === 1) s += '$'
   return s
+}
+
+// ---------------------------------------------------------------------------
+// LaTeX 兜底：模型偶尔仍会输出 $...$ / $$...$$，转成可读的纯文本公式再渲染。
+// ---------------------------------------------------------------------------
+
+const LATEX_SYMBOLS: Record<string, string> = {
+  alpha: 'α', beta: 'β', gamma: 'γ', Gamma: 'Γ', delta: 'δ', Delta: 'Δ',
+  epsilon: 'ε', varepsilon: 'ε', zeta: 'ζ', eta: 'η', theta: 'θ', Theta: 'Θ',
+  iota: 'ι', kappa: 'κ', lambda: 'λ', Lambda: 'Λ', mu: 'μ', nu: 'ν', xi: 'ξ',
+  pi: 'π', Pi: 'Π', rho: 'ρ', sigma: 'σ', Sigma: 'Σ', tau: 'τ', phi: 'φ',
+  varphi: 'φ', Phi: 'Φ', chi: 'χ', psi: 'ψ', Psi: 'Ψ', omega: 'ω', Omega: 'Ω',
+  times: '×', cdot: '·', div: '÷', pm: '±', mp: '∓', le: '≤', leq: '≤',
+  ge: '≥', geq: '≥', ne: '≠', neq: '≠', approx: '≈', sim: '∼', equiv: '≡',
+  propto: '∝', to: '→', rightarrow: '→', leftarrow: '←', Rightarrow: '⇒',
+  Leftarrow: '⇐', leftrightarrow: '↔', infty: '∞', sum: 'Σ', prod: 'Π',
+  int: '∫', partial: '∂', nabla: '∇', degree: '°', circ: '°', angle: '∠',
+  perp: '⊥', parallel: '∥', prime: '′', ldots: '…', cdots: '…', dots: '…',
+  because: '∵', therefore: '∴', in: '∈', notin: '∉',
+}
+
+const SUPERSCRIPT_MAP: Record<string, string> = {
+  '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶',
+  '7': '⁷', '8': '⁸', '9': '⁹', '+': '⁺', '-': '⁻', '=': '⁼', '(': '⁽',
+  ')': '⁾', n: 'ⁿ', i: 'ⁱ',
+}
+
+const SUBSCRIPT_MAP: Record<string, string> = {
+  '0': '₀', '1': '₁', '2': '₂', '3': '₃', '4': '₄', '5': '₅', '6': '₆',
+  '7': '₇', '8': '₈', '9': '₉', '+': '₊', '-': '₋', '=': '₌', '(': '₍',
+  ')': '₎', a: 'ₐ', e: 'ₑ', h: 'ₕ', i: 'ᵢ', j: 'ⱼ', k: 'ₖ', l: 'ₗ', m: 'ₘ',
+  n: 'ₙ', o: 'ₒ', p: 'ₚ', r: 'ᵣ', s: 'ₛ', t: 'ₜ', u: 'ᵤ', v: 'ᵥ', x: 'ₓ',
+}
+
+function mapScript(value: string, table: Record<string, string>, fallback: string): string {
+  const chars = Array.from(value)
+  if (chars.length > 0 && chars.every((ch) => table[ch] !== undefined)) {
+    return chars.map((ch) => table[ch]).join('')
+  }
+  return `${fallback}(${value})`
+}
+
+function latexToPlain(raw: string): string {
+  let s = raw
+  // \text{...} 等包裹：去掉命令，保留内容
+  for (let i = 0; i < 3; i += 1) {
+    s = s.replace(/\\(?:text|mathrm|mathbf|mathit|operatorname|textbf|textit|ce)\{([^{}]*)\}/g, '$1')
+    s = s.replace(/\\(?:d|t)?frac\{([^{}]*)\}\{([^{}]*)\}/g, (_m, a: string, b: string) => {
+      const wrap = (v: string) => (/[+\-×÷\s/]/.test(v) ? `(${v})` : v)
+      return `${wrap(a)}/${wrap(b)}`
+    })
+    s = s.replace(/\\sqrt\{([^{}]*)\}/g, (_m, a: string) => `√(${a})`)
+  }
+  s = s.replace(/\^\s*\{\s*\\circ\s*\}|\^\\circ/g, '°')
+  s = s.replace(/\\(?:[,;:!]|quad|qquad)/g, ' ')
+  s = s.replace(/\\{2}/g, ' ')
+  s = s.replace(/\\[a-zA-Z]+/g, (cmd) => {
+    const name = cmd.slice(1)
+    if (LATEX_SYMBOLS[name] !== undefined) return LATEX_SYMBOLS[name]
+    return name
+  })
+  // 上下标
+  s = s.replace(/\^\s*\{([^{}]*)\}|\^\s*([0-9+\-()a-zA-Z])/g, (_m, a: string | undefined, b: string | undefined) => {
+    return mapScript((a ?? b ?? '').trim(), SUPERSCRIPT_MAP, '^')
+  })
+  s = s.replace(/_\s*\{([^{}]*)\}|_\s*([0-9+\-()a-zA-Z])/g, (_m, a: string | undefined, b: string | undefined) => {
+    return mapScript((a ?? b ?? '').trim(), SUBSCRIPT_MAP, '_')
+  })
+  s = s.replace(/[{}]/g, '')
+  s = s.replace(/~/g, ' ')
+  s = s.replace(/&/g, ' ')
+  return s.replace(/\s+/g, ' ').trim()
+}
+
+function isCurrencyLike(inner: string): boolean {
+  return /^\s*[\d.,]+\s*$/.test(inner)
+}
+
+function replaceMath(text: string): string {
+  let out = text.replace(/\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]/g, (_m, a: string | undefined, b: string | undefined) => {
+    return ' ' + latexToPlain(a ?? b ?? '') + ' '
+  })
+  out = out.replace(/\\\(([\s\S]+?)\\\)|\$([^$\n]+?)\$/g, (m, a: string | undefined, b: string | undefined) => {
+    if (a == null && b != null && isCurrencyLike(b)) return m
+    return latexToPlain(a ?? b ?? '')
+  })
+  return out
+}
+
+/** 在代码块与行内代码之外把 $...$ / $$...$$ / \(...\) / \[...\] 转成纯文本公式。 */
+export function normalizeMath(source: string): string {
+  const parts = (source ?? '').split(/(```[\s\S]*?```|`[^`\n]*`)/g)
+  return parts.map((part, idx) => (idx % 2 === 1 ? part : replaceMath(part))).join('')
 }
 
 function splitTableRow(line: string): string[] {
@@ -280,7 +377,8 @@ export function Markdown({
   streaming?: boolean
   className?: string
 }) {
-  const source = streaming ? balanceStreamingMarkdown(text) : (text ?? '')
+  const balanced = streaming ? balanceStreamingMarkdown(text) : (text ?? '')
+  const source = normalizeMath(balanced)
   const blocks = parseMarkdownBlocks(source)
   if (blocks.length === 0) {
     return (
