@@ -1,6 +1,6 @@
 # T13 课前诊断与概念检查
 
-P2 · 前置任务 [T11](../12-21-teach-t11/prd.md)、[T12](../12-21-teach-t12/prd.md) · [任务表与公共验收](../../../docs/teaching-backlog.md) · [设计](../12-21-teaching-quality/design.md)
+P2 · 前置任务 [T11](../12-21-teach-t11/prd.md)、[T12](../archive/2026-12/12-21-teach-t12/prd.md) · [任务表与公共验收](../../../docs/teaching-backlog.md) · [设计](../12-21-teaching-quality/design.md)
 
 ## 目标与入口
 

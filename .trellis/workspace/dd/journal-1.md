@@ -110,3 +110,40 @@
 ### Next Steps
 
 - 继续 T12。
+
+
+## Session 4: T12 完成提交与归档
+<!-- trellis-session: v=2 fp=780a8879c8446582 -->
+
+**Date**: 2026-12-22
+**Task**: T12 完成提交与归档
+**Branch**: `feat/m1a-data-llm`
+
+### Summary
+
+完成 T12 掌握证据分层实现、验证与 Trellis 归档。
+
+### Main Changes
+
+- 区分讲解型知识点与可考核知识点，展示提示后、提问后、重做及帮助未知证据。
+- 归档任务并修正 T12 相关相对链接。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `99a49e9` | feat: separate taught and mastered knowledge progress |
+
+### Testing
+
+- [OK] 416 个 unittest 全部通过。
+- [OK] app.eval：33/33 通过，100%。
+- [OK] frontend lint/build、git diff --check 通过；Chrome 1440/390/320 进度面板检查通过。
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 第二步 T15，等待 T11 题库就绪。

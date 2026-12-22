@@ -1,6 +1,6 @@
 # T21 单生学情报告
 
-P2 · 前置任务 [T06](../archive/2026-12/12-21-teach-t06/prd.md)、[T12](../12-21-teach-t12/prd.md)、[T14](../archive/2026-12/12-21-teach-t14/prd.md) · [任务表与公共验收](../../../docs/teaching-backlog.md) · [设计](../12-21-teaching-quality/design.md)
+P2 · 前置任务 [T06](../archive/2026-12/12-21-teach-t06/prd.md)、[T12](../archive/2026-12/12-21-teach-t12/prd.md)、[T14](../archive/2026-12/12-21-teach-t14/prd.md) · [任务表与公共验收](../../../docs/teaching-backlog.md) · [设计](../12-21-teaching-quality/design.md)
 
 ## 目标与入口
 
