@@ -119,6 +119,17 @@ class WorkedExampleTest(unittest.TestCase):
         self.assertEqual(cmd.goto, "practice")
 
 
+    def test_replan_cycle_skips_worked_example_to_practice(self) -> None:
+        cmd = worked_example(
+            make_state(cycle=1, current_item_version_id=11),  # type: ignore[arg-type]
+            repos=make_repos(make_items()),
+            ctx=make_ctx(),
+            event=None,
+        )
+        self.assertEqual(cmd.goto, "practice")
+        self.assertIsNone(cmd.update["current_item_version_id"])
+        self.assertIsNone(cmd.update["submission"])
+
     def test_first_entry_persists_item_before_interrupt(self) -> None:
         cmd = worked_example(
             make_state(),  # type: ignore[arg-type]

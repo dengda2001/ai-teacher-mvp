@@ -14,6 +14,7 @@ class FakeTeacher:
         self.fail = fail
         self.stream = stream
         self.seen_state: dict[str, Any] | None = None
+        self.seen_material: dict[str, Any] | None = None
         if not stream:
             # 模拟只实现 explain、没有 explain_stream 的 Teacher
             self.explain_stream = None  # type: ignore[assignment]
@@ -26,6 +27,7 @@ class FakeTeacher:
         strategy: int,
     ) -> Explanation:
         self.seen_state = state
+        self.seen_material = material
         if self.fail:
             raise RuntimeError("llm timeout")
         return Explanation(text="non-stream", strategy=strategy)
@@ -39,6 +41,7 @@ class FakeTeacher:
         on_chunk: Any,
     ) -> Explanation:
         self.seen_state = state
+        self.seen_material = material
         if self.fail:
             raise RuntimeError("llm timeout")
         on_chunk("hello")
@@ -167,6 +170,67 @@ class ExplainTest(unittest.TestCase):
             )
         self.assertEqual(out["messages"][0].content, "non-stream")
         self.assertEqual(events[0]["text"], "non-stream")
+
+    def test_material_only_contains_visuals_owned_by_current_segment(self) -> None:
+        state = make_state()
+        state["explain_segments"] = [
+            {"segment_id": "s1", "block_ids": [1, 2]},
+            {"segment_id": "s2", "block_ids": [3]},
+        ]
+        state["explain_index"] = 1
+        state["context_pack"] = {
+            "kp": {"id": 1, "title": "Filament"},
+            "blocks": [
+                {"id": 1, "text": "Part 03"},
+                {"id": 2, "text": "Overview of this part."},
+                {"id": 3, "text": "The graphs show current against voltage for an ohmic conductor and a filament bulb. An ohmic conductor gives a straight line through the origin; a filament bulb heats up as current rises, so its resistance increases."},
+            ],
+            "equations": [],
+            "visuals": [
+                {
+                    "id": 1,
+                    "kind": 0,
+                    "path": "assets/ohmic.svg",
+                    "description": "Figure 23.1 · Ohmic resistor Equal voltage steps give equal increases in current.",
+                },
+                {
+                    "id": 2,
+                    "kind": 1,
+                    "path": "assets/circuit.html",
+                    "description": "Measuring current through a filament bulb and voltage across a rheostat circuit with an ammeter and voltmeter.",
+                },
+                {
+                    "id": 3,
+                    "kind": 0,
+                    "path": "assets/other.svg",
+                    "description": "Unrelated decorative picture.",
+                },
+            ],
+        }
+        teacher = FakeTeacher()
+        explain_kp(
+            state,  # type: ignore[arg-type]
+            repos=None,  # type: ignore[arg-type]
+            ctx=make_ctx(),
+            teacher=teacher,  # type: ignore[arg-type]
+        )
+        self.assertIsNotNone(teacher.seen_material)
+        self.assertEqual(
+            [row["id"] for row in teacher.seen_material["visuals"]], [1, 2]
+        )
+
+        state["explain_index"] = 0
+        teacher2 = FakeTeacher()
+        explain_kp(
+            state,  # type: ignore[arg-type]
+            repos=None,  # type: ignore[arg-type]
+            ctx=make_ctx(),
+            teacher=teacher2,  # type: ignore[arg-type]
+        )
+        # Unmatched KP-level visuals fall back to the first segment only.
+        self.assertEqual(
+            [row["id"] for row in teacher2.seen_material["visuals"]], [3]
+        )
 
 
 if __name__ == "__main__":

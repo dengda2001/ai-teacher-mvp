@@ -161,6 +161,24 @@ class PracticeTest(unittest.TestCase):
         )
         self.assertEqual(cmd.update["current_item_version_id"], 12)
 
+    def test_replan_cycle_prefers_item_never_answered_before(self) -> None:
+        answers = FakeAnswerRepo(
+            [
+                {
+                    "item_version_id": 11,
+                    "source": AnswerSource.PRACTICE,
+                    "cycle": 0,
+                }
+            ]
+        )
+        cmd = practice(
+            make_state(cycle=1, current_item_version_id=None),  # type: ignore[arg-type]
+            repos=make_repos(make_items(), answers),
+            ctx=make_ctx(),
+            event={"type": "submit", "answer": "x"},
+        )
+        self.assertEqual(cmd.update["current_item_version_id"], 12)
+
     def test_explanation_only_without_items_goes_to_finish_kp(self) -> None:
         cmd = practice(
             make_state(

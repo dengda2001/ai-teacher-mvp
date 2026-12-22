@@ -55,6 +55,7 @@ NEXT_STRATEGY = {0: 1, 1: 4, 4: None}
 FOLLOWUP_REENTER_NODES = frozenset({"review", "worked_example", "practice"})
 # 已经出过反馈的阶段：追问可以讲错因/对照错答（after_feedback）。
 AFTER_FEEDBACK_NODES = frozenset({"grade", "review_feedback"})
+from .segment_assets import rows_for_segment as segment_rows
 from .state import TeachingState
 
 
@@ -1129,10 +1130,6 @@ def explain_kp(
         else all_blocks
     )
 
-    def belongs_to_segment(row: dict[str, Any]) -> bool:
-        """没有 block_id 的内容视为 KP 级；有则必须属于当前 segment。"""
-        block_id = row.get("block_id")
-        return block_id is None or not block_ids or block_id in block_ids
 
     weak_kps: list[dict[str, Any]] = []
     if state.get("review_timeout"):
@@ -1151,12 +1148,12 @@ def explain_kp(
         "kp": kp,
         "segment": segment,
         "blocks": blocks,
-        "equations": [
-            row for row in context_pack.get("equations", []) if belongs_to_segment(row)
-        ],
-        "visuals": [
-            row for row in context_pack.get("visuals", []) if belongs_to_segment(row)
-        ],
+        "equations": segment_rows(
+            context_pack, segment, segments, index, kind="equation"
+        ),
+        "visuals": segment_rows(
+            context_pack, segment, segments, index, kind="visual"
+        ),
         "weak_kps": weak_kps,
     }
 
@@ -1259,6 +1256,17 @@ def worked_example(
     - 没有例题 → practice
     """
     _ = ctx
+
+    # 重讲轮次（cycle>0）里例题已经做过：跳回例题只会重复旧题，直接进入练习。
+    if int(state.get("cycle", 0) or 0) > 0:
+        return Command(
+            goto="practice",
+            update={
+                "submission": None,
+                "example_result": None,
+                "current_item_version_id": None,
+            },
+        )
 
     context_pack = state.get("context_pack", {}) or {}
     kp_id = _state_int(state, "kp_id")
@@ -1568,10 +1576,25 @@ def practice(
             if row.get("source") == AnswerSource.PRACTICE
             and row.get("item_version_id") is not None
         }
-        version_id = next(
-            (value for value in version_ids if value not in answered),
-            version_ids[0],
-        )
+        chosen: int | None = None
+        if cycle > 0:
+            # 重讲轮次优先做学生从未见过的题；没有新题时再沿用本轮未做题。
+            answered_any = {
+                int(row["item_version_id"])
+                for row in repos.answers.list_for_kp(student_id, kp_id)
+                if row.get("source") == AnswerSource.PRACTICE
+                and row.get("item_version_id") is not None
+            }
+            chosen = next(
+                (value for value in version_ids if value not in answered_any),
+                None,
+            )
+        if chosen is None:
+            chosen = next(
+                (value for value in version_ids if value not in answered),
+                version_ids[0],
+            )
+        version_id = chosen
 
     item = repos.items.by_version_id(version_id)
     if item is None:

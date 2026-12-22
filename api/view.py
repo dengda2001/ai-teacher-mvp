@@ -5,13 +5,13 @@
 from __future__ import annotations
 
 import json
-import re
 import uuid
 from typing import Any
 
 from domain.enums import AnswerSource, EventName, ItemPurpose  # noqa: F401
 
 from domain.multipart import public_spec
+from runtime.teaching.segment_assets import rows_for_segment
 from .errors import ApiError
 
 # ---------------------------------------------------------------------------
@@ -230,122 +230,6 @@ def input_spec_from_item(item: dict[str, Any] | None) -> dict[str, Any]:
     )
 
 
-def _segment_block_ids(segment: dict[str, Any] | None) -> set[int]:
-    ids: set[int] = set()
-    if isinstance(segment, dict):
-        for value in segment.get("block_ids") or []:
-            try:
-                ids.add(int(value))
-            except (TypeError, ValueError):
-                continue
-    return ids
-
-
-def _normalize_match_text(text: Any) -> str:
-    return re.sub(r"\s+", "", str(text or "")).lower()
-
-
-_VISUAL_STOPWORDS = frozenset(
-    {
-        "figure", "shows", "shown", "with", "that", "this", "from", "into",
-        "through", "across", "their", "where", "which", "when", "each",
-        "equal", "steps", "gives", "rises", "origin", "curve", "graph",
-        "graphs", "red", "line", "straight", "constant", "against",
-    }
-)
-
-
-def _segment_match_text(context_pack: dict[str, Any], segment: dict[str, Any] | None) -> str:
-    ids = _segment_block_ids(segment)
-    parts: list[str] = []
-    for block in context_pack.get("blocks") or []:
-        if not isinstance(block, dict):
-            continue
-        try:
-            block_id = int(block.get("id"))
-        except (TypeError, ValueError):
-            continue
-        if block_id in ids:
-            parts.append(str(block.get("text") or ""))
-    return " ".join(parts).lower()
-
-
-def _stems(text: str, *, stopwords: frozenset[str] = frozenset()) -> set[str]:
-    words = re.findall(r"[a-z]{4,}", text.lower())
-    return {word[:5] for word in words if word not in stopwords}
-
-
-def _equation_owner_index(
-    context_pack: dict[str, Any],
-    segments: list[dict[str, Any]],
-    row: dict[str, Any],
-) -> int:
-    text = _normalize_match_text(
-        row.get("plain") or row.get("body") or row.get("alt_text") or ""
-    )
-    if text:
-        for index, segment in enumerate(segments):
-            ids = _segment_block_ids(segment)
-            for block in context_pack.get("blocks") or []:
-                if not isinstance(block, dict):
-                    continue
-                try:
-                    block_id = int(block.get("id"))
-                except (TypeError, ValueError):
-                    continue
-                if block_id not in ids:
-                    continue
-                block_text = _normalize_match_text(block.get("text") or "")
-                if block_text and (text in block_text or block_text in text):
-                    return index
-    return 0
-
-
-def _visual_owner_index(
-    context_pack: dict[str, Any],
-    segments: list[dict[str, Any]],
-    row: dict[str, Any],
-) -> int:
-    description = str(row.get("description") or "")
-    # Drop figure captions like "Figure 23.1 ·" before keyword matching.
-    description = re.sub(r"figure\s*\d+(\.\d+)*", " ", description, flags=re.I)
-    tokens = _stems(description, stopwords=_VISUAL_STOPWORDS)
-    if not tokens:
-        return 0
-    best_index = 0
-    best_score = 0
-    for index, segment in enumerate(segments):
-        segment_stems = _stems(_segment_match_text(context_pack, segment))
-        score = len(tokens & segment_stems)
-        if score > best_score:
-            best_index = index
-            best_score = score
-    return best_index
-
-
-def _row_owner_index(
-    context_pack: dict[str, Any],
-    segments: list[dict[str, Any]],
-    row: dict[str, Any],
-    *,
-    kind: str,
-) -> int | None:
-    block_id = row.get("block_id")
-    if block_id is not None:
-        try:
-            wanted = int(block_id)
-        except (TypeError, ValueError):
-            wanted = None
-        if wanted is not None:
-            for index, segment in enumerate(segments):
-                if wanted in _segment_block_ids(segment):
-                    return index
-            return None
-    if kind == "equation":
-        return _equation_owner_index(context_pack, segments, row)
-    return _visual_owner_index(context_pack, segments, row)
-
-
 def map_visuals(
     context_pack: dict[str, Any],
     segment: dict[str, Any] | None,
@@ -353,40 +237,12 @@ def map_visuals(
     segments: list[dict[str, Any]] | None = None,
     segment_index: int = 0,
 ) -> list[dict[str, Any]]:
-    """当前讲解段的图示。
-
-    KP 级图示（无 block_id）只归属一个讲解段，避免每一段重复显示同一张图：
-    按描述关键词与各段 blocks 的匹配度选择归属段，无匹配时归属第一段。
-    """
-    segment_list = [
-        item for item in (segments or []) if isinstance(item, dict)
-    ]
-    if not segment_list and isinstance(segment, dict) and segment:
-        segment_list = [segment]
-        segment_index = 0
-    block_ids = _segment_block_ids(segment)
-
-    def belongs(row: dict[str, Any]) -> bool:
-        block_id = row.get("block_id")
-        if block_id is None:
-            if not segment_list:
-                return segment_index == 0
-            return (
-                _row_owner_index(context_pack, segment_list, row, kind="visual")
-                == segment_index
-            )
-        if not block_ids:
-            return True
-        try:
-            return int(block_id) in block_ids
-        except (TypeError, ValueError):
-            return True
-
+    """当前讲解段的图示；KP 级图示只归属一个段（见 segment_assets）。"""
     result: list[dict[str, Any]] = []
     seen: set[int] = set()
-    for row in context_pack.get("visuals") or []:
-        if not isinstance(row, dict) or not belongs(row):
-            continue
+    for row in rows_for_segment(
+        context_pack, segment, segments, segment_index, kind="visual"
+    ):
         row_id = row.get("id")
         if row_id is not None:
             if int(row_id) in seen:
@@ -420,40 +276,12 @@ def map_equations(
     segments: list[dict[str, Any]] | None = None,
     segment_index: int = 0,
 ) -> list[dict[str, Any]]:
-    """当前讲解段的公式。
-
-    KP 级公式（无 block_id）只归属一个讲解段：优先归属包含对应公式文本 block
-    的那一段，找不到时归属第一段，避免每段重复展示同一个公式。
-    """
-    segment_list = [
-        item for item in (segments or []) if isinstance(item, dict)
-    ]
-    if not segment_list and isinstance(segment, dict) and segment:
-        segment_list = [segment]
-        segment_index = 0
-    block_ids = _segment_block_ids(segment)
-
-    def belongs(row: dict[str, Any]) -> bool:
-        block_id = row.get("block_id")
-        if block_id is None:
-            if not segment_list:
-                return segment_index == 0
-            return (
-                _row_owner_index(context_pack, segment_list, row, kind="equation")
-                == segment_index
-            )
-        if not block_ids:
-            return True
-        try:
-            return int(block_id) in block_ids
-        except (TypeError, ValueError):
-            return True
-
+    """当前讲解段的公式；KP 级公式只归属一个段（见 segment_assets）。"""
     result: list[dict[str, Any]] = []
     seen: set[int] = set()
-    for row in context_pack.get("equations") or []:
-        if not isinstance(row, dict) or not belongs(row):
-            continue
+    for row in rows_for_segment(
+        context_pack, segment, segments, segment_index, kind="equation"
+    ):
         row_id = row.get("id")
         if row_id is not None:
             if int(row_id) in seen:
@@ -1027,7 +855,7 @@ class SnapshotBuilder:
             {
                 "continue": (label, "primary"),
                 "rephrase": ("换种讲法", "secondary"),
-                "skip": ("我想自己试", "secondary"),
+                "skip": ("跳过讲解，自己试", "secondary"),
                 "question": ("问老师", "ghost"),
             },
         )

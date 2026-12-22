@@ -845,7 +845,7 @@ class TurnFlowApiTest(ApiTestBase):
         self.assertEqual(snapshot["prompt"]["actions"][1]["variant"], "secondary")
         self.assertEqual(snapshot["prompt"]["actions"][1]["label"], "换种讲法")
         self.assertEqual(snapshot["prompt"]["actions"][2]["variant"], "secondary")
-        self.assertEqual(snapshot["prompt"]["actions"][2]["label"], "我想自己试")
+        self.assertEqual(snapshot["prompt"]["actions"][2]["label"], "跳过讲解，自己试")
         self.assertEqual(snapshot["prompt"]["actions"][3]["variant"], "ghost")
         self.assertEqual(snapshot["prompt"]["label"], snapshot["prompt"]["actions"][0]["label"])
         self.assertEqual(len(snapshot["timeline"]), 1)
