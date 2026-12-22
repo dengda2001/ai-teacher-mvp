@@ -147,3 +147,41 @@
 ### Next Steps
 
 - 第二步 T15，等待 T11 题库就绪。
+
+
+## Session 5: T16 学生节奏与反馈完成并修复讲解格式
+<!-- trellis-session: v=2 fp=fcb1e4e4ae71a6ce -->
+
+**Date**: 2026-12-22
+**Task**: T16 学生节奏与反馈完成并修复讲解格式
+**Branch**: `feat/m1a-data-llm`
+
+### Summary
+
+实现讲解/作答辅助动作、反馈已会内容与下一步；修复讲解公式渲染并收紧讲解提示词；T16 归档。
+
+### Main Changes
+
+- 讲解后提供换种讲法/我想自己试，练习与例题提供检查一步；rephrase/check_step 映射为追问，explain skip 直达例题或练习。
+- 反馈增加已知已会内容与下一步建议；契约、mock、fixture、文档同步。
+- 前端兜底渲染 LaTeX 公式；提示词要求贴近教材 blocks、每段约 80–180 字且禁止 LaTeX。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `0d22556` | feat: add staged pacing aids and student-readable feedback |
+| `9450f39` | fix: render math in explanations and tighten lesson prompts |
+
+### Testing
+
+- [OK] 426 项后端 unittest 通过；离线 eval 33/33 通过。
+- [OK] 前端 lint/build 通过；mock 下 1440/390/320 宽度回放通过。
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- T15 等待 T11 教师核准题库；T07、T21 可并行开工。

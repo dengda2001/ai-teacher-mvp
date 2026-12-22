@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 4
+- **Total Sessions**: 5
 - **Last Active**: 2026-12-22
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~149 | Active |
+| `journal-1.md` | ~187 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 5 | 2026-12-22 | T16 学生节奏与反馈完成并修复讲解格式 | `0d22556`, `9450f39` | `feat/m1a-data-llm` |
 | 4 | 2026-12-22 | T12 完成提交与归档 | `99a49e9` | `feat/m1a-data-llm` |
 | 3 | 2026-12-22 | T06 完成提交与归档 | `aa31fd9` | `feat/m1a-data-llm` |
 | 2 | 2026-12-22 | 完成 T03–T05 续课与补救收尾 | `5ed6f47` | `feat/m1a-data-llm` |
