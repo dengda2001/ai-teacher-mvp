@@ -327,8 +327,23 @@ class _TurnExecution:
             seg_obj["title"] = str(segment["title"])
         if segment.get("goal"):
             seg_obj["goal"] = str(segment["goal"])
-        visuals = map_visuals(context_pack, segment)
-        equations = map_equations(context_pack, segment)
+        segment_list = (
+            [item for item in segments if isinstance(item, dict)]
+            if isinstance(segments, list)
+            else []
+        )
+        visuals = map_visuals(
+            context_pack,
+            segment,
+            segments=segment_list,
+            segment_index=segment_index,
+        )
+        equations = map_equations(
+            context_pack,
+            segment,
+            segments=segment_list,
+            segment_index=segment_index,
+        )
         stream_id = self._next_stream_id()
         entry_id = new_entry_id()
         header: dict[str, Any] = {

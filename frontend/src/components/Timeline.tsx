@@ -366,6 +366,33 @@ export function Timeline({ snapshot, state }: TimelineProps) {
     }
   }
 
+  // Old logs (and older server snapshots) attached KP-level formulas/visuals to every
+  // explain segment. Show each one only once per KP so the same formula is not
+  // repeated under every block.
+  const seenEquations = new Set<string>()
+  const seenVisuals = new Set<string>()
+  const uniqueAssets = (entry: TimelineEntry): TimelineEntry => {
+    if (entry.kind !== 'explain') return entry
+    const equations = (entry.equations ?? []).filter((eq) => {
+      const key = `${entry.kp_id}:${eq.text}`
+      if (seenEquations.has(key)) return false
+      seenEquations.add(key)
+      return true
+    })
+    const visuals = (entry.visuals ?? []).filter((visual) => {
+      const key = `${entry.kp_id}:${visual.id}`
+      if (seenVisuals.has(key)) return false
+      seenVisuals.add(key)
+      return true
+    })
+    return { ...entry, equations, visuals }
+  }
+  const timelineEntries = snapshot.timeline.map(uniqueAssets)
+  const streamPlaceholders = placeholders.map(({ entry, streaming }) => ({
+    entry: uniqueAssets(entry),
+    streaming,
+  }))
+
   const prompt = snapshot.prompt
   const reviewPrompt =
     prompt &&
@@ -396,16 +423,16 @@ export function Timeline({ snapshot, state }: TimelineProps) {
         <div className="timeline-divider">
           {streamingActive ? '正在上课' : '本节课 · 课堂时间线'}
         </div>
-        {snapshot.timeline.length === 0 && placeholders.length === 0 ? (
+        {timelineEntries.length === 0 && streamPlaceholders.length === 0 ? (
           <p className="prose timeline-empty">打开本节课后，老师的讲解会出现在这里。</p>
         ) : null}
-        {snapshot.timeline.map((entry) => renderEntry(entry, false, entry.id))}
-        {placeholders.map(({ entry, streaming }) =>
+        {timelineEntries.map((entry) => renderEntry(entry, false, entry.id))}
+        {streamPlaceholders.map(({ entry, streaming }) =>
           entry.kind === 'explain' ? (
             <ExplainBlock key={`stream-${entry.id}`} entry={entry} streaming={streaming} />
-          ) : (
+          ) : entry.kind === 'followup' ? (
             <FollowupBlock key={`stream-${entry.id}`} entry={entry} streaming={streaming} />
-          ),
+          ) : null,
         )}
       </div>
     </section>
