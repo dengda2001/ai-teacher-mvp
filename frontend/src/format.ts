@@ -1,4 +1,4 @@
-import type { KpProgressView, Prompt, Snapshot, Verdict } from './api/contract'
+import type { KpProgressView, PracticeSupport, Prompt, Snapshot, Verdict } from './api/contract'
 
 export interface VerdictMeta {
   label: string
@@ -76,4 +76,23 @@ export function currentKpIdFor(snapshot: Snapshot, prompt: Prompt | null): strin
   if (snapshot.progress.current_kp_id) return snapshot.progress.current_kp_id
   const current = snapshot.progress.kps.find((k) => k.status === 'current')
   return current ? current.id : null
+}
+
+export const supportLabels: Record<PracticeSupport, string> = {
+  independent: '首次独立答对',
+  hint: '提示后答对',
+  question: '提问后答对',
+  repeat: '重做答对',
+  unknown: '答对，帮助情况未知',
+}
+
+export function evidenceLabels(kp: KpProgressView): string[] {
+  if (kp.assessment_mode === 'explanation_only') {
+    return [kp.status === 'passed' ? '已讲解' : '本段为讲解内容']
+  }
+  const labels = (Object.keys(supportLabels) as PracticeSupport[]).flatMap(kind => {
+    const count = kp.correct_by_support?.[kind]
+    return count ? [supportLabels[kind] + ' ' + count + ' 次'] : []
+  })
+  return labels.length ? labels : [kp.evidence_n ? '已有作答，继续练习' : '还没有作答记录']
 }

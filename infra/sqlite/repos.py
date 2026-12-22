@@ -15,7 +15,8 @@ from typing import Any
 
 from infra.item_rules import supplement_legacy_item
 from domain.lesson_cycles import next_round
-from domain.enums import KPStatus, LessonStatus, Verdict
+from domain.practice_evidence import practice_support
+from domain.enums import EventName, KPStatus, LessonStatus, Verdict
 from domain.repositories import Repos, Row
 
 
@@ -144,7 +145,7 @@ class SqliteProgressRepo:
 
     def list_for_chapter(self, student_id: int, chapter_id: int) -> list[Row]:
         rows = self.conn.execute(
-            "SELECT p.* FROM kp_progress p "
+            "SELECT p.*, kp.assessment_mode FROM kp_progress p "
             "JOIN knowledge_point kp ON kp.id = p.kp_id "
             "WHERE p.student_id=? AND p.chapter_id=? "
             "ORDER BY kp.ordinal",
@@ -958,25 +959,34 @@ class SqliteBffRepo:
     def correct_evidence(self, student_id: int, chapter_id: int) -> dict[int, dict[str, int]]:
         """Count correct practices by assistance. Never infer support for legacy answers."""
         rows = self.conn.execute(
-            """SELECT i.knowledge_point_id, a.attempt_no, a.cycle, e.props
+            """SELECT i.knowledge_point_id, a.attempt_no, a.cycle, e.props,
+                      EXISTS (SELECT 1 FROM answer prior
+                              WHERE prior.student_id=a.student_id AND prior.item_version_id=a.item_version_id
+                                AND prior.source IN (0, 2) AND prior.id<a.id)
                FROM answer a JOIN item_version v ON a.item_version_id=v.id
                JOIN item i ON v.item_id=i.id JOIN knowledge_point kp ON kp.id=i.knowledge_point_id
                LEFT JOIN event e ON e.client_event_id=a.submission_id AND e.student_id=a.student_id
+                 AND e.name=? AND e.lesson_session_id=a.lesson_session_id
                WHERE a.student_id=? AND kp.chapter_id=? AND a.source=0 AND a.verdict=1
-                 AND i.status=0 AND i.purpose=1""",
-            (student_id, chapter_id),
+                 AND i.status=0 AND i.purpose=1 AND kp.assessment_mode=0""",
+            (int(EventName.ANSWER_SUBMITTED), student_id, chapter_id),
         )
         totals: dict[int, dict[str, int]] = {}
-        for kp, attempt, cycle, props in rows:
+        for kp, attempt, cycle, props, prior in rows:
             try:
                 data = json.loads(props or "{}")
             except ValueError:
                 data = {}
-            kind = data.get("support") if isinstance(data, dict) else None
-            if attempt > 1 or cycle > 0:
-                kind = "repeat"
-            elif kind not in ("independent", "hint", "question"):
-                kind = "unknown"
+            if not isinstance(data, dict):
+                data = {}
+            # Older events stored the classification but no explicit question flag.
+            recorded = data.get("support")
+            asked = data.get("asked")
+            if asked is not True:
+                asked = True if recorded == "question" else False if recorded == "independent" else None
+            kind = practice_support(
+                attempt, cycle, data.get("hint_level"), asked=asked, previously_answered=bool(prior)
+            )
             counts = totals.setdefault(kp, {})
             counts[kind] = counts.get(kind, 0) + 1
         return totals

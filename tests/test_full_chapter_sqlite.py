@@ -1,6 +1,7 @@
 """离线全章集成测试：真实 SQLite + 真实教学图 + Fake LLM，跑完 9 个教学 KP。"""
 from __future__ import annotations
 
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -168,12 +169,40 @@ class FullChapterSqliteTest(unittest.TestCase):
         evidence = self.store.bff.correct_evidence(2, 1)
         self.assertEqual(sum(k.get("independent", 0) for k in evidence.values()), 13)
 
+        self.assertTrue({3, 7}.isdisjoint(evidence))
+        # Simulate incomplete historical events and repeated sessions in this temporary DB.
+        conn = self.store.conn
+        conn.execute("SAVEPOINT historical_evidence")
+        try:
+            for answer, props in zip(answers, [
+                '{"support":"independent"}', '[]', '{"hint_level":1,"support":"independent"}',
+                '{"hint_level":0,"support":"question"}',
+            ]):
+                conn.execute("UPDATE event SET props=? WHERE client_event_id=?", (props, answer["submission_id"]))
+            conn.execute("UPDATE answer SET cycle=1 WHERE id=?", (answers[4]["id"],))
+            conn.execute("UPDATE answer SET attempt_no=2 WHERE id=?", (answers[5]["id"],))
+            conn.execute("UPDATE answer SET source=2 WHERE id=?", (answers[6]["id"],))
+            conn.execute("UPDATE answer SET verdict=0 WHERE id=?", (answers[7]["id"],))
+            counts = self.store.bff.correct_evidence(2, 1)
+            totals = {}
+            for categories in counts.values():
+                for kind, count in categories.items():
+                    totals[kind] = totals.get(kind, 0) + count
+            self.assertEqual(totals, {"unknown": 2, "hint": 1, "question": 1, "repeat": 2, "independent": 5})
+        finally:
+            conn.execute("ROLLBACK TO historical_evidence")
+            conn.execute("RELEASE historical_evidence")
+
         # 课次与总结/事件
         session = self.repos.sessions.get(session_id)
         self.assertEqual(session["status"], int(LessonStatus.ENDED))
         self.assertEqual(session["ended_reason"], int(LessonEndReason.COMPLETED))
         memories = self.repos.memory.list(2, kind=int(MemoryKind.LESSON_SUMMARY))
         self.assertEqual(len(memories), 1)
+        summary = json.loads(memories[0]["structured"])
+        self.assertEqual(summary["chapter_progress"], {"mastered": 7, "total": 7})
+        self.assertEqual(summary["explained_kp_ids"], [3, 7])
+        self.assertTrue({3, 7}.isdisjoint(summary["mastered_kp_ids"] + summary["unverified_kp_ids"]))
         events = self.store.conn.execute(
             "SELECT name FROM event WHERE lesson_session_id=? ORDER BY id", (session_id,)
         ).fetchall()

@@ -1060,7 +1060,7 @@ class SnapshotBuilder:
             "covered_kp_ids": [kp_ext(value) for value in covered_internal],
             "weak_kp_ids": [kp_ext(value) for value in weak_internal],
         }
-        for key in ("mastered_kp_ids", "unverified_kp_ids"):
+        for key in ("mastered_kp_ids", "explained_kp_ids", "unverified_kp_ids"):
             if isinstance(data.get(key), list):
                 fields[key] = [kp_ext(value) for value in _ints(data[key])]
         chapter_progress = data.get("chapter_progress")
@@ -1074,6 +1074,8 @@ class SnapshotBuilder:
                 text = f"本节覆盖 {len(covered_internal)} 个知识点，需复习 {len(weak_internal)} 个。"
             if "mastered_kp_ids" in fields and "unverified_kp_ids" in fields:
                 text += f"已掌握 {len(fields['mastered_kp_ids'])} 个，待验证 {len(fields['unverified_kp_ids'])} 个。"
+            if fields.get("explained_kp_ids"):
+                text += f"已讲解 {len(fields['explained_kp_ids'])} 个无练习知识点。"
             if "chapter_progress" in fields:
                 text += f"本章累计掌握 {chapter_progress['mastered']}/{chapter_progress['total']} 个知识点。"
         legacy_list = "需要复习的 KP：" + ", ".join(str(value) for value in weak_internal) + "。"

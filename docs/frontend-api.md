@@ -652,7 +652,7 @@ idle(ContinuePrompt) --continue--> SSE: turn_started → stream_started(explain,
    - **ExplainEntry**：段元信息（`title`/`goal`/`total`/`visuals`/`equations`、`kp_title`）、`at_ms`、`entry_id`/`segment_id`；`solution` AIMessage 的 meta kind 也要纳入映射（当前 mapping 表已补）。`explain_chunk` 只有 `segment_index/segment_id/text`，元信息需从 `state.explain_segments` + `context_pack`/repos 拼装。
    - **SummaryEntry / SummaryPrompt** 共用本节结果。
      - `covered_kp_ids` 只含本课涉及的知识点，`mastered_kp_ids` 表示本节已掌握，`weak_kp_ids` 表示待巩固，`unverified_kp_ids` 表示尚无足够作答证据。空数组是有效结果。
-     - `chapter_progress` 保存结课时章节累计的 `mastered` 和 `total`。回看时保留原值，下一步动作按当前资格计算。旧快照可能缺少新增字段，客户端不得从实时进度推断历史掌握情况。
+     - `chapter_progress` 保存结课时章节可考核知识点累计的 `mastered` 和 `total`。回看时保留原值，下一步动作按当前资格计算。旧快照可能缺少新增字段，客户端不得从实时进度推断历史掌握情况。
    - **Prompt 快照**：每次下发的 `prompt_id`、`question_id`、动作/`actions`、`hint`/`hints` 状态、`at_ms`，用于刷新/回放/审计，以及 `prompt` 事件与终帧深相等校验。
    - 重建方式：`GET state` 时从 `messages` + `turn_log` + `answers`/`student_memory`/repos 拼出完整累计 `timeline`；turn log 与 checkpoint 提交需保持一致顺序/事务边界。**turn/timeline 日志与幂等记录持久化在主 SQLite DB 的适配层持久化表（`turn_log` + `turn_idempotency`，见 `docs/contracts.md` §13），不再使用内存临时实现**（P9）。`turn_log` 为 append-only（trigger 拒绝 UPDATE/DELETE），每行关联 `seq`/`turn_id`/`entry_id` 或 `prompt_id`/`kind`/`payload`/`at_ms`，支持每 turn 多条目；`lesson_session.last_seq` 追踪 lesson 级单调事件序号（`turn_completed.seq` 与 `TurnEvent.seq` 复用该序号空间）。
 4. **version 管理**：每次成功提交变更的非重放 `turn_completed` 前原子递增并持久化 `lesson_session.version`（见 `docs/contracts.md` §13；快照 `Snapshot.version` 即该版本），重启后仍单调；与 `expected_version` 校验原子进行；失败 turn 不递增；回放不递增。
@@ -827,7 +827,7 @@ M1a 按方案 1 实现，§1.1 接缝可复用，但升级到持久 SSE **不只
 
 数值框可提交原始字符串，如 `2*3*2`、`2x3x2`、`50/2`。省略单位时采用该框标注的单位。反馈中的可选 `clarification` 通过现有 `question` 操作回复，保留重试机会，不重复判分。
 
-练习反馈的 `support` 以及知识点 `correct_by_support` 使用 independent、hint、question、repeat。计数按答对次数累计，旧记录缺信息用 unknown。字段缺失时不推断独立答对。
+练习反馈的 `support` 与知识点累计答对次数 `correct_by_support` 使用 independent、hint、question、repeat、unknown。首次独立答对、提示后答对、提问后答对、重做答对和帮助情况未知分别展示。缺失记录不得推断为独立，讲解型知识点只展示讲解状态。
 
 ### 混合题输入
 
@@ -846,3 +846,5 @@ M1a 按方案 1 实现，§1.1 接缝可复用，但升级到持久 SSE **不只
 ### 选章和续课
 
 目录返回 `chapters` 数组，每项包含 `chapter_id`、`title`、`subject` 和 `status`。状态 `available` 表示可新开课，`active` 表示有进行中的课次，`completed` 和 `review` 分别表示已完成和待复习。只有点击开课才请求 POST /api/lessons。学生可同时拥有不同章节的活动课次，切换目录不会暂停计时。续课复用同一学生同一章节的课次，不重复扣费。下一节显式沿用当前快照的 chapter.id。课前复习与讲解摘要按章节筛选，确认过的学习偏好允许跨章共享。
+
+自 T12 起，结课摘要的 `explained_kp_ids` 单列本节涉及的纯讲解知识点。这些点参与章节完成判定，排除在 `chapter_progress.mastered` 和 `chapter_progress.total` 之外。旧摘要沿用原快照。

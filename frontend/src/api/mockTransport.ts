@@ -407,7 +407,8 @@ function allKps(kps: KpProgressView[]): KpProgressView[] {
     ...clone(kp),
     status: 'passed',
     mastery: 1,
-    evidence_n: Math.max(1, kp.evidence_n),
+    evidence_n: kp.assessment_mode === 'explanation_only' ? 0 : Math.max(1, kp.evidence_n),
+    correct_by_support: kp.assessment_mode === 'explanation_only' ? {} : { independent: 1 },
   }))
 }
 
@@ -691,16 +692,18 @@ function summarize(
 ): { prompt: SummaryPrompt; entry: SummaryEntry } {
   const id = allocateTl(lesson)
   const now = Date.now()
-  const local = kps.filter(kp => covered.includes(kp.id))
+  const assessable = kps.filter(kp => kp.assessment_mode !== 'explanation_only')
+  const local = assessable.filter(kp => covered.includes(kp.id))
   const weak = local.filter(kp => kp.status !== 'passed' && kp.evidence_n > 0).map(kp => kp.id)
   const summary = {
     text,
     chapter_complete: chapterComplete,
     covered_kp_ids: covered,
     weak_kp_ids: weak,
+    explained_kp_ids: kps.filter(kp => kp.assessment_mode === 'explanation_only' && covered.includes(kp.id)).map(kp => kp.id),
     mastered_kp_ids: local.filter(kp => kp.status === 'passed').map(kp => kp.id),
     unverified_kp_ids: local.filter(kp => kp.status !== 'passed' && !kp.evidence_n).map(kp => kp.id),
-    chapter_progress: { mastered: kps.filter(kp => kp.status === 'passed').length, total: kps.length },
+    chapter_progress: { mastered: assessable.filter(kp => kp.status === 'passed').length, total: assessable.length },
   }
   const next = chapterComplete
     ? { kind: 'chapter_complete' as const, label: '本章已完成' }
@@ -774,7 +777,8 @@ function mixedSummaryPlan(lesson: MockLesson): SuccessPlan {
   const current = progress.kps.find(kp => kp.id === 'kp_4')
   if (current) {
     current.status = 'current'
-    current.evidence_n = 1
+    current.evidence_n = 4
+    current.correct_by_support = { hint: 1, question: 1, repeat: 2, unknown: 1 }
   }
   const { prompt, entry } = summarize(
     lesson, '本节学习已结束。', false, ['kp_3', 'kp_4', 'kp_5'], progress.kps,

@@ -1,5 +1,5 @@
 import type { Prompt, Snapshot } from '../api/contract'
-import { currentKpIdFor } from '../format'
+import { currentKpIdFor, evidenceLabels } from '../format'
 
 interface RailProps {
   snapshot: Snapshot
@@ -46,7 +46,7 @@ export function Rail({ snapshot, prompt, onCloseRail, onLogout }: RailProps) {
                   ? kp.assessment_mode === 'explanation_only'
                     ? '已讲解'
                     : kp.correct_by_support?.independent
-                      ? '已通过'
+                      ? '独立答对'
                       : '已练习'
                   : kp.status === 'abandoned'
                     ? '已放弃'
@@ -57,22 +57,12 @@ export function Rail({ snapshot, prompt, onCloseRail, onLogout }: RailProps) {
       </ul>
       <hr className="rail-rule" />
       <h2 className="rail-label">当前学习情况</h2>
-      {cur?.assessment_mode === 'explanation_only' ? (
-        <div className="bar-caption">{cur.status === 'passed' ? '已讲解' : '本段为讲解内容'} · 暂无独立练习</div>
-      ) : cur ? (
+      {cur ? (
         <>
           <div className="mastery-head"><span className="kp">{cur.title}</span></div>
-          <div className="bar-caption">
-            {cur.correct_by_support && Object.keys(cur.correct_by_support).length
-              ? [
-                  ['独立答对', cur.correct_by_support.independent],
-                  ['提示后答对', cur.correct_by_support.hint],
-                  ['提问后答对', cur.correct_by_support.question],
-                  ['重做答对', cur.correct_by_support.repeat],
-                  ['帮助情况未知', cur.correct_by_support.unknown],
-                ].filter(([, count]) => count).map(([label, count]) => label + ' ' + count + ' 次').join(' · ')
-              : cur.evidence_n ? '已有作答，继续练习' : '还没有作答记录'}
-          </div>
+          {evidenceLabels(cur).map(label => (
+            <div className="bar-caption" key={label}>{label}</div>
+          ))}
         </>
       ) : null}
       <div className="formula-card">

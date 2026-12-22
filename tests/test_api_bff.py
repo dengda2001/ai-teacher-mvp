@@ -1801,7 +1801,8 @@ class TimeboxSummaryApiTest(ApiTestBase):
         self.assertEqual(prompt["covered_kp_ids"], [])
         self.assertEqual(prompt["mastered_kp_ids"], [])
         self.assertEqual(prompt["unverified_kp_ids"], [])
-        self.assertEqual(prompt["chapter_progress"], {"mastered": 9, "total": 9})
+        self.assertEqual(prompt["explained_kp_ids"], [])
+        self.assertEqual(prompt["chapter_progress"], {"mastered": 7, "total": 7})
         self.assertEqual(prompt["weak_kp_ids"], [])
         self.assertEqual(
             prompt["next"], {"kind": "chapter_complete", "label": "本章已完成"}

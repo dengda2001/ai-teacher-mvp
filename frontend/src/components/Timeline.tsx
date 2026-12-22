@@ -11,7 +11,7 @@ import type {
   SummaryEntry,
   TimelineEntry,
 } from '../api/contract'
-import { followupStageLabel, kpTitleOf, verdictMeta } from '../format'
+import { followupStageLabel, kpTitleOf, supportLabels, verdictMeta } from '../format'
 import { Markdown } from '../markdown'
 import type { LessonState } from '../state/lessonReducer'
 
@@ -237,6 +237,9 @@ function GradedBlock({ entry }: { entry: PracticeEntry | ReviewEntry }) {
           <span className="label">{isPractice ? 'Practice' : 'Review'}</span>
           <span className={`badge ${vm.badge}`}>{vm.label}</span>
           {attemptBadge}
+          {isPractice && entry.verdict === 'correct' ? (
+            <span className="badge neutral">{supportLabels[entry.support ?? 'unknown']}</span>
+          ) : null}
           {isPractice && hintLevel > 0 ? (
             <span className="badge neutral">用过 {hintLevel} 级提示</span>
           ) : null}

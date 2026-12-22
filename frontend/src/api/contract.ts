@@ -316,7 +316,7 @@ export interface ContinuePrompt {
  *   `review_end` → `explain_kp`（同 turn 流式讲解）。
  */
 export interface FeedbackPrompt {
-  support?: 'independent' | 'hint' | 'question' | 'repeat';
+  support?: PracticeSupport;
   clarification?: string;
   kind: 'feedback';
   prompt_id: string;
@@ -354,6 +354,7 @@ export interface SummaryPrompt {
   weak_kp_ids: string[];
   /** 本节分类。旧记录可能缺失，空数组表示该分类没有知识点。 */
   mastered_kp_ids?: string[];
+  explained_kp_ids?: string[];
   unverified_kp_ids?: string[];
   /** 结课时的章节累计快照。 */
   chapter_progress?: { mastered: number; total: number };
@@ -463,6 +464,7 @@ export interface GradedQuestionEntryBase {
 /** 已作答的练习题（计入掌握度）。 */
 export interface PracticeEntry extends GradedQuestionEntryBase {
   kind: 'practice';
+  support?: PracticeSupport;
   hint_level: number;
   hints: Array<{ level: number; text: string }>;
 }
@@ -483,6 +485,7 @@ export interface SummaryEntry {
   weak_kp_ids: string[];
   /** 本节分类。旧记录可能缺失，空数组表示该分类没有知识点。 */
   mastered_kp_ids?: string[];
+  explained_kp_ids?: string[];
   unverified_kp_ids?: string[];
   /** 结课时的章节累计快照。 */
   chapter_progress?: { mastered: number; total: number };
@@ -501,10 +504,11 @@ export type TimelineEntry =
   | SummaryEntry;
 export type KnownTimelineEntryKind = TimelineEntry['kind'];
 
+export type PracticeSupport = 'independent' | 'hint' | 'question' | 'repeat' | 'unknown';
 export type KpStatus = 'pending' | 'current' | 'passed' | 'abandoned';
 
 export interface KpProgressView {
-  correct_by_support?: Partial<Record<'independent' | 'hint' | 'question' | 'repeat' | 'unknown', number>>;
+  correct_by_support?: Partial<Record<PracticeSupport, number>>;
   id: string;
   /** 1-based 展示序号（大纲排序）。 */
   ordinal: number;

@@ -6,6 +6,7 @@ export function LessonSummary({ prompt, kps }: { prompt: SummaryPrompt; kps: KpP
   // Historical summaries may include previous lessons in both coverage and review targets.
   const groups = mastered_kp_ids && unverified_kp_ids ? [
     { label: '已掌握', tone: 'passed', ids: mastered_kp_ids },
+    ...(prompt.explained_kp_ids?.length ? [{ label: '已讲解', tone: 'explained', ids: prompt.explained_kp_ids }] : []),
     { label: '待巩固', tone: 'weak', ids: weak_kp_ids ?? [] },
     { label: '尚未验证', tone: 'pending', ids: unverified_kp_ids },
   ] : null
@@ -32,7 +33,7 @@ export function LessonSummary({ prompt, kps }: { prompt: SummaryPrompt; kps: KpP
       )}
       {progress && (
         <section>
-          <strong>结课时章节累计</strong>
+          <strong>结课时章节累计{prompt.explained_kp_ids ? ' · 可考核知识点' : ''}</strong>
           <div>已掌握 <b>{progress.mastered} / {progress.total}</b> 个知识点</div>
           {progress.total > 0 && (
             <progress aria-label="结课时章节累计掌握进度" value={progress.mastered} max={progress.total} />

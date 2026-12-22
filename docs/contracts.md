@@ -362,7 +362,7 @@ SELECT * FROM answer WHERE student_id = ? ORDER BY created_at DESC LIMIT 20;
 - 读时机：`prepare` 读 memory pack（当前 KP + 最近 1–2 条 lesson_summary + confirmed 偏好）；不全量注入。
 - `lesson_summary.structured` 最小契约：`{"weak_kp_ids": [..], "covered_kp_ids": [..], "next_review_kp_ids": [..]}`；`review_prev` 只从 `weak_kp_ids` 选复习题，没有就跳过。
 - 新课按学生和课次限定本节范围。仅听过讲解、使用提示或判分未完成且无其他有效作答时，归入 `unverified_kp_ids`。本节已掌握项写入 `mastered_kp_ids`。各组允许为空，不用章节累计进度填补空组。
-- `chapter_progress` 记录结课时章节已掌握数量 `mastered` 和总数 `total`。后续开课可改变下一步操作，保留历史结课统计。
+- `chapter_progress` 记录结课时章节可考核知识点的已掌握数量 `mastered` 和总数 `total`。后续开课可改变下一步操作，保留历史结课统计。
 - 隐私：不写原始聊天/PII；不推断敏感特征；真实学生前做 redaction（脱敏）/DPIA（数据保护影响评估）。
 - M1a 最小：lesson_summary + 从 `answer.strategy` 聚合的 strategy_effect + misconception 标签；不做 LLM extractor。
 - M2 完整：`student_memory` + `MemoryExtractor` + `MemoryRead/MemoryWrite middleware`（读写中间件）+ 管理员确认。
@@ -404,7 +404,7 @@ See [snapshot contract and release boundaries](question-bank.md). Review candida
 
 ### 练习证据与反馈候选
 
-练习提交事件保存 support 和 hint_level。重做或后续轮次优先记 repeat，其次为提示 hint、同题提问 question、首次独立 independent。按学生和章节汇总有效练习的正确记录，无法还原帮助情况的旧记录记 unknown。计数不改变过关阈值。
+练习提交事件保存 support、hint_level 和是否就本题提问的 asked。再次尝试、后续轮次或该学生此前已练习或诊断过同一题目版本，优先记 repeat。首次作答再区分提示 hint、提问 question 和独立 independent。历史首答缺少有效提示记录或无法确认帮助情况时记 unknown。仅统计可考核知识点的有效练习答对次数，复习诊断不计入。评分和过关阈值保持不变。
 
 反馈可附带未确认的 diagnosis。候选引用学生原始输入，前端只接收澄清问题。反馈后追问会将当前候选标为 discussed，不改变成绩，不代表学生确认了错因。
 
@@ -417,3 +417,5 @@ See [snapshot contract and release boundaries](question-bank.md). Review candida
 ## 续课和专项巩固
 
 目录、总结和开课共用资格判断。优先免费恢复原课，其次继续常规学习。仅余待补救知识点时，只列出有足够已审核可评分题目的目标。学生确认目标和费用后，事务内重新检查资格与余额，创建课次、扣费并启动新轮次。失败时一起回滚。历史答案保留，新轮次独立累计掌握证据。
+
+自 T12 起，结课摘要的 `explained_kp_ids` 单列本节涉及的纯讲解知识点。这些点参与章节完成判定，排除在 `chapter_progress.mastered` 和 `chapter_progress.total` 之外。旧摘要沿用原快照。

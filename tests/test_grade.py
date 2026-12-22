@@ -35,6 +35,9 @@ class FakeAnswerRepo:
         self.rows.append(fields)
         return len(self.rows)
 
+    def list_for_kp(self, student_id: int, kp_id: int) -> list[dict[str, Any]]:
+        return self.rows
+
     def first_attempts(
         self, student_id: int, kp_id: int, cycle: int
     ) -> list[dict[str, Any]]:
@@ -137,6 +140,36 @@ class GradeTest(unittest.TestCase):
         self.assertEqual(out["last_verdict"]["verdict"], Verdict.CORRECT)
         self.assertEqual(out["last_node"], "grade")
         self.assertIsNone(out["submission"])
+
+    def test_support_is_separate_from_grading(self) -> None:
+        for state, expected in [
+            ({}, "independent"),
+            ({"asked_item_id": 11}, "question"),
+            ({"hint_level": 1, "asked_item_id": 11}, "hint"),
+            ({"answer_attempt": 2, "hint_level": 1}, "repeat"),
+            ({"cycle": 1}, "repeat"),
+        ]:
+            with self.subTest(state=state):
+                self.answers.rows.clear()
+                out = grade(
+                    make_state(**state), repos=self.repos, ctx=make_ctx(),
+                    grader=lambda *_: GradeResult(verdict=Verdict.CORRECT, score=1.0),
+                    event={"type": "submit"}, now_ms=1000,
+                )
+                self.assertEqual(out["last_verdict"]["support"], expected)
+                self.assertEqual(self.answers.rows[0]["verdict"], Verdict.CORRECT)
+
+    def test_prior_review_prevents_first_independent_label(self) -> None:
+        self.answers.insert(
+            submission_id="review", item_version_id=11, source=AnswerSource.DIAGNOSTIC,
+            attempt_no=1, cycle=2,
+        )
+        out = grade(
+            make_state(), repos=self.repos, ctx=make_ctx(),
+            grader=lambda *_: GradeResult(verdict=Verdict.CORRECT, score=1.0),
+            event={"type": "submit"}, now_ms=1000,
+        )
+        self.assertEqual(out["last_verdict"]["support"], "repeat")
 
     def test_partial_counts_as_wrong(self) -> None:
         def grader(item: dict[str, Any], submitted: str) -> GradeResult:

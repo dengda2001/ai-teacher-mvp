@@ -389,7 +389,8 @@ function FeedbackBody({ prompt }: { prompt: FeedbackPrompt }) {
           {prompt.mastery && prompt.verdict === 'correct' && prompt.support ? (
             <div className="mastery-line">
               {{
-                independent: '这道题你独立答对了。',
+                independent: '这道题你首次作答就独立答对了。',
+                unknown: '这道题答对了，帮助情况未知。',
                 hint: '你用提示做对了。下次试试独立完成。',
                 question: '你在提问后答对了。可以再试一道新题。',
                 repeat: '这次做对了，换一道题再验证一下。',

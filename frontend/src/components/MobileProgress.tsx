@@ -1,5 +1,5 @@
 import type { Prompt, Snapshot } from '../api/contract'
-import { currentKpIdFor } from '../format'
+import { currentKpIdFor, evidenceLabels } from '../format'
 
 interface MobileProgressProps {
   snapshot: Snapshot
@@ -39,8 +39,8 @@ export function MobileProgress({ snapshot, prompt, railOpen, onToggle }: MobileP
         <b>{label}</b>
         <span>
           已完成 {done}/{kps.length}
-          {cur?.assessment_mode === 'explanation_only' ? ' · 讲解' :
-            cur?.correct_by_support?.independent ? ' · 独立答对 ' + cur.correct_by_support.independent + ' 次' : ''}
+          {cur && (cur.assessment_mode === 'explanation_only' || cur.evidence_n > 0)
+            ? ' · ' + evidenceLabels(cur)[0] : ''}
         </span>
       </div>
     </div>

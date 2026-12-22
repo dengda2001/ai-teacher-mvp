@@ -28,6 +28,7 @@ from domain.enums import (
     MemoryStatus,
     Verdict,
 )
+from domain.practice_evidence import practice_support
 from domain.repositories import Repos
 from langchain_core.messages import AIMessage
 from langgraph.config import get_stream_writer
@@ -1810,14 +1811,16 @@ def grade(
     }
     # Never infer independence from answer length, formula syntax or an omitted unit.
     hint_level = int(state.get("hint_level") or 0)
-    if attempt_no > 1 or cycle > 0:
-        support = "repeat"
-    elif hint_level > 0:
-        support = "hint"
-    elif state.get("asked_item_id") == item_version_id:
-        support = "question"
-    else:
-        support = "independent"
+    asked = state.get("asked_item_id") == item_version_id
+    previously_answered = attempt_no == 1 and cycle == 0 and any(
+        row.get("item_version_id") == item_version_id
+        and row.get("source") in (AnswerSource.PRACTICE, AnswerSource.DIAGNOSTIC)
+        and row.get("submission_id") != submission_id
+        for row in repos.answers.list_for_kp(student_id, kp_id)
+    )
+    support = practice_support(
+        attempt_no, cycle, hint_level, asked=asked, previously_answered=previously_answered
+    )
     event_payload = {
         "tenant_id": tenant_id,
         "student_id": student_id,
@@ -1831,6 +1834,7 @@ def grade(
                 "verdict": verdict,
                 "score": score,
                 "support": support,
+                "asked": asked,
                 "hint_level": hint_level,
                 "source": int(AnswerSource.PRACTICE),
             },
@@ -2538,12 +2542,15 @@ def summary(
         ):
             graded[kp_id] = props["verdict"]
 
-    passed = {int(row["kp_id"]) for row in rows if row.get("status") == KPStatus.PASSED}
+    assessable = [row for row in rows if row.get("assessment_mode") != AssessmentMode.EXPLANATION_ONLY]
+    assessed_ids = {int(row["kp_id"]) for row in assessable}
+    passed = {int(row["kp_id"]) for row in assessable if row.get("status") == KPStatus.PASSED}
     covered = [int(row["kp_id"]) for row in rows if int(row["kp_id"]) in touched]
     # A wrong diagnostic answer can reveal a gap even on a previously passed KP.
     mastered = [kp for kp in covered if kp in passed and graded.get(kp) == Verdict.CORRECT]
-    weak = [kp for kp in covered if kp in graded and kp not in mastered]
-    unverified = [kp for kp in covered if kp not in graded]
+    explained = [kp for kp in covered if kp not in assessed_ids]
+    weak = [kp for kp in covered if kp in assessed_ids and kp in graded and kp not in mastered]
+    unverified = [kp for kp in covered if kp in assessed_ids and kp not in graded]
     chapter = repos.progress.chapter_progress(student_id, chapter_id)
     chapter_complete = bool(chapter and chapter.get("status") == ChapterStatus.MASTERED)
     structured = json.dumps(
@@ -2551,8 +2558,9 @@ def summary(
             "weak_kp_ids": weak,
             "covered_kp_ids": covered,
             "mastered_kp_ids": mastered,
+            "explained_kp_ids": explained,
             "unverified_kp_ids": unverified,
-            "chapter_progress": {"mastered": len(passed), "total": len(rows)},
+            "chapter_progress": {"mastered": len(passed), "total": len(assessable)},
             "chapter_complete": chapter_complete,
             "next_review_kp_ids": weak,
         },
@@ -2561,7 +2569,7 @@ def summary(
     content = (
         f"本节覆盖 {len(covered)} 个知识点，已掌握 {len(mastered)} 个，"
         f"需复习 {len(weak)} 个，待验证 {len(unverified)} 个。"
-        f"本章累计掌握 {len(passed)}/{len(rows)} 个知识点。"
+        f"已讲解 {len(explained)} 个无练习知识点。本章累计掌握 {len(passed)}/{len(assessable)} 个可考核知识点。"
     )
 
     # 幂等写入：memory_key / client_event_id 都按 lesson_session 固定。
