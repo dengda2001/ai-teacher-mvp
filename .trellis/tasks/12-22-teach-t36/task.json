@@ -1,0 +1,36 @@
+{
+  "id": "teach-t36",
+  "name": "teach-t36",
+  "title": "T36 练习缺口识别",
+  "description": "先查已审库存，再按用途、难度、已见题族汇总缺口。",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P3",
+  "creator": "dd",
+  "assignee": "dd",
+  "createdAt": "2026-12-22",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "feat/m1a-data-llm",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "execution_order": 36,
+    "phase": "final",
+    "depends_on": [
+      "teach-t11",
+      "teach-t12",
+      "teach-t15",
+      "teach-t23",
+      "teach-t24"
+    ]
+  }
+}

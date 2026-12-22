@@ -1,0 +1,34 @@
+{
+  "id": "teach-t37",
+  "name": "teach-t37",
+  "title": "T37 AI 自主出题",
+  "description": "按缺口生成跨学科候选、解答、分问和评分标准，记录来源与成本。",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P3",
+  "creator": "dd",
+  "assignee": "dd",
+  "createdAt": "2026-12-22",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "feat/m1a-data-llm",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "execution_order": 37,
+    "phase": "final",
+    "depends_on": [
+      "teach-t30",
+      "teach-t32",
+      "teach-t36"
+    ]
+  }
+}

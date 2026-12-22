@@ -1,0 +1,34 @@
+{
+  "id": "teach-t39",
+  "name": "teach-t39",
+  "title": "T39 题族去重与教师审核",
+  "description": "标记重复、同源变式和难度，提供对照审核与版本撤回。",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P3",
+  "creator": "dd",
+  "assignee": "dd",
+  "createdAt": "2026-12-22",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "feat/m1a-data-llm",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "execution_order": 39,
+    "phase": "final",
+    "depends_on": [
+      "teach-t22",
+      "teach-t24",
+      "teach-t38"
+    ]
+  }
+}

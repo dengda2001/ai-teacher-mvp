@@ -1,0 +1,33 @@
+{
+  "id": "teach-t38",
+  "name": "teach-t38",
+  "title": "T38 独立解题与自审",
+  "description": "隔离答案独立解题，再做程序试判与教学审核。",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P3",
+  "creator": "dd",
+  "assignee": "dd",
+  "createdAt": "2026-12-22",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "feat/m1a-data-llm",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "execution_order": 38,
+    "phase": "final",
+    "depends_on": [
+      "teach-t31",
+      "teach-t37"
+    ]
+  }
+}

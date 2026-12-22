@@ -1,0 +1,35 @@
+{
+  "id": "teach-t40",
+  "name": "teach-t40",
+  "title": "T40 新题投放与效果验证",
+  "description": "按补救、巩固、迁移及延迟复习投放，统计效果并支持回退。",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P3",
+  "creator": "dd",
+  "assignee": "dd",
+  "createdAt": "2026-12-22",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "feat/m1a-data-llm",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "execution_order": 40,
+    "phase": "final",
+    "depends_on": [
+      "teach-t19",
+      "teach-t20",
+      "teach-t23",
+      "teach-t39"
+    ]
+  }
+}
