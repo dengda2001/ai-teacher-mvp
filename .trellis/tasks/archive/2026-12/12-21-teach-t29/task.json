@@ -1,0 +1,32 @@
+{
+  "id": "teach-t29",
+  "name": "teach-t29",
+  "title": "T29 混合题漏评保护",
+  "description": "app/seed.py、view、Dock、tests/test_grade.py。拆出第 6、13、21 题文字要求，分问记录得分。暂不支持时清楚标为仅评计算，解释待复核。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P1",
+  "creator": "dd",
+  "assignee": "dd",
+  "createdAt": "2026-12-21",
+  "completedAt": "2026-12-22",
+  "branch": "feat/m1a-data-llm",
+  "base_branch": "feat/m1a-data-llm",
+  "worktree_path": null,
+  "commit": "923044c4b67bc6b12e8f45d643953d4cc2669495",
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": "12-21-teaching-quality",
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "execution_order": 8,
+    "depends_on": [
+      "teach-t02",
+      "teach-t10"
+    ]
+  }
+}

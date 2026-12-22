@@ -1,6 +1,6 @@
 # T17 分步解题
 
-P3 · 前置任务 [T02](../12-21-teach-t02/prd.md)、[T14](../12-21-teach-t14/prd.md) · [任务表与公共验收](../../../docs/teaching-backlog.md) · [设计](../12-21-teaching-quality/design.md)
+P3 · 前置任务 [T02](../archive/2026-12/12-21-teach-t02/prd.md)、[T14](../archive/2026-12/12-21-teach-t14/prd.md) · [任务表与公共验收](../../../docs/teaching-backlog.md) · [设计](../12-21-teaching-quality/design.md)
 
 ## 目标与入口
 

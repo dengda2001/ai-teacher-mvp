@@ -1,0 +1,31 @@
+{
+  "id": "teach-t14",
+  "name": "teach-t14",
+  "title": "T14 错因候选与澄清",
+  "description": "nodes、prompts、tests/test_followup_graph.py。复用现有 LLM 反馈提取候选错因、依据和确认状态，证据不足先追问。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P1",
+  "creator": "dd",
+  "assignee": "dd",
+  "createdAt": "2026-12-21",
+  "completedAt": "2026-12-22",
+  "branch": "feat/m1a-data-llm",
+  "base_branch": "feat/m1a-data-llm",
+  "worktree_path": null,
+  "commit": "923044c4b67bc6b12e8f45d643953d4cc2669495",
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": "12-21-teaching-quality",
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "execution_order": 14,
+    "depends_on": [
+      "teach-t10"
+    ]
+  }
+}

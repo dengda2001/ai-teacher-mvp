@@ -1,6 +1,6 @@
 # T10 题目与讲义导入契约
 
-P0 · 前置任务 [T09](../12-21-teach-t09/prd.md) · [任务表与公共验收](../../../docs/teaching-backlog.md) · [设计](../12-21-teaching-quality/design.md)
+P0 · 前置任务 [T09](../archive/2026-12/12-21-teach-t09/prd.md) · [任务表与公共验收](../../../docs/teaching-backlog.md) · [设计](../12-21-teaching-quality/design.md)
 
 ## 目标与入口
 

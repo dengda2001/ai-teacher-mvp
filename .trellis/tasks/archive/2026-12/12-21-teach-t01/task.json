@@ -1,0 +1,29 @@
+{
+  "id": "teach-t01",
+  "name": "teach-t01",
+  "title": "T01 数值输入完整解析",
+  "description": "llm/grader.py、llm/teacher.py、tests/test_llm.py。保留原始算式与自然语言供模型解释，确定性验证运算与单位，无法确认时追问。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P1",
+  "creator": "dd",
+  "assignee": "dd",
+  "createdAt": "2026-12-21",
+  "completedAt": "2026-12-22",
+  "branch": "feat/m1a-data-llm",
+  "base_branch": "feat/m1a-data-llm",
+  "worktree_path": null,
+  "commit": "923044c4b67bc6b12e8f45d643953d4cc2669495",
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": "12-21-teaching-quality",
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "execution_order": 6,
+    "depends_on": []
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "id": "teach-t34",
+  "name": "teach-t34",
+  "title": "T34 移除题号专用评分逻辑",
+  "description": "评分、去重及旧题补充规则移至数据，验证旧版本兼容。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P0",
+  "creator": "dd",
+  "assignee": "dd",
+  "createdAt": "2026-12-22",
+  "completedAt": "2026-12-22",
+  "branch": "feat/m1a-data-llm",
+  "base_branch": "feat/m1a-data-llm",
+  "worktree_path": null,
+  "commit": "923044c4b67bc6b12e8f45d643953d4cc2669495",
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "原始题号评分、文字补充、拆题依据与同源规则迁入 data/rules。旧题只读兼容。原章节导入器、旧数据修复和课程入口仍为试点专用。",
+  "meta": {
+    "depends_on": [
+      "teach-t30"
+    ]
+  }
+}

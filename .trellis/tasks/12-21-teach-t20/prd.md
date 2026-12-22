@@ -1,6 +1,6 @@
 # T20 小样本试用评估
 
-P1 · 前置任务 [T05](../12-21-teach-t05/prd.md)、[T06](../12-21-teach-t06/prd.md)、[T15](../12-21-teach-t15/prd.md)、[T16](../12-21-teach-t16/prd.md)、[T29](../12-21-teach-t29/prd.md) · [任务表与公共验收](../../../docs/teaching-backlog.md) · [设计](../12-21-teaching-quality/design.md)
+P1 · 前置任务 [T05](../12-21-teach-t05/prd.md)、[T06](../12-21-teach-t06/prd.md)、[T15](../12-21-teach-t15/prd.md)、[T16](../12-21-teach-t16/prd.md)、[T29](../archive/2026-12/12-21-teach-t29/prd.md) · [任务表与公共验收](../../../docs/teaching-backlog.md) · [设计](../12-21-teaching-quality/design.md)
 
 ## 目标与入口
 
