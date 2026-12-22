@@ -86,6 +86,44 @@ class StudentTurnTest(unittest.TestCase):
         self.assertEqual(cmd.goto, "worked_example")
         self.assertTrue(cmd.update["explain_done"])
 
+    def test_explain_question_still_goes_to_followup_and_keeps_index(self) -> None:
+        cmd = student_turn(
+            make_state("explain_kp", explain_index=0),  # type: ignore[arg-type]
+            repos=None,  # type: ignore[arg-type]
+            ctx=make_ctx(),
+            event={"type": EventType.QUESTION, "text": "换种讲法再说一遍"},
+        )
+        self.assertEqual(cmd.goto, "followup_agent")
+        self.assertEqual(cmd.update["pending_question"], "换种讲法再说一遍")
+        self.assertNotIn("explain_index", cmd.update)
+
+    def test_explain_skip_finishes_explain_and_goes_to_worked_example(self) -> None:
+        cmd = student_turn(
+            make_state(
+                "explain_kp",
+                explain_index=0,
+                pending_question=None,
+            ),  # type: ignore[arg-type]
+            repos=None,  # type: ignore[arg-type]
+            ctx=make_ctx(),
+            event={"type": EventType.SKIP},
+        )
+        self.assertEqual(cmd.goto, "worked_example")
+        self.assertTrue(cmd.update["explain_done"])
+        self.assertEqual(cmd.update["explain_index"], 2)
+        self.assertIsNone(cmd.update["pending_question"])
+
+    def test_skip_outside_explain_raises(self) -> None:
+        for last_node in ("practice", "grade", "worked_example", "review", "review_feedback"):
+            with self.subTest(last_node=last_node):
+                with self.assertRaises(ValueError):
+                    student_turn(
+                        make_state(last_node),  # type: ignore[arg-type]
+                        repos=None,  # type: ignore[arg-type]
+                        ctx=make_ctx(),
+                        event={"type": EventType.SKIP},
+                    )
+
     def test_practice_does_not_allow_retry_before_submit(self) -> None:
         with self.assertRaises(ValueError):
             student_turn(

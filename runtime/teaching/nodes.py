@@ -2020,6 +2020,19 @@ def student_turn(
             update={"pending_question": text},
         )
 
+    if event_type is EventType.SKIP:
+        if last_node != "explain_kp":
+            raise ValueError("只有 explain_kp 闸门允许 skip（例题由 worked_example 处理）")
+        segments = state.get("explain_segments") or []
+        return Command(
+            goto="worked_example",
+            update={
+                "explain_done": True,
+                "explain_index": len(segments),
+                "pending_question": None,
+            },
+        )
+
     if event_type is EventType.RETRY:
         if last_node != "grade" or attempt_no >= MAX_ATTEMPTS:
             raise ValueError("只有 grade feedback 且未超过 MAX_ATTEMPTS 才允许 retry")

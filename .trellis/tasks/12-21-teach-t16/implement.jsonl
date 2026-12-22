@@ -2,3 +2,5 @@
 {"file": "docs/teaching-diagnosis.md", "reason": "审查证据与风险"}
 {"file": "docs/contracts.md", "reason": "数据与状态契约"}
 {"file": "docs/frontend-api.md", "reason": "前端动作与事件"}
+{"file": "docs/frontend-contract/types.ts", "reason": "前端视图契约类型（PromptActionId/ActionType/FeedbackPrompt）"}
+{"file": "prompts/followup/base.md", "reason": "追问（含换种讲法/检查一步）提示词边界"}

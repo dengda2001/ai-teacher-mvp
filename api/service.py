@@ -56,6 +56,17 @@ from .view import (
 COOKIE_NAME = "ait_session"
 CHAPTER_ALIASES = {"ch23": CHAPTER_CODE}
 
+# T16 学生节奏辅助动作：复用既有 question 事件路径，不新增图事件类型。
+REPHRASE_REQUEST_TEXT = (
+    "请用更简单、换一种讲法再讲一遍这一段，帮我理解，先不要直接给出答案。"
+)
+CHECK_STEP_GENERIC_TEXT = "请提示我这道题第一步从哪里开始，先不要给完整答案。"
+CHECK_STEP_DRAFT_TEMPLATE = (
+    "我想检查这一步做得对不对：{draft}。"
+    "请只检查当前这一步，指出问题并给一点提示，先不要给完整答案。"
+)
+CHECK_STEP_DRAFT_MAX_CHARS = 1000
+
 _REQUIRED_TABLES = {
     "tenant", "app_user", "subject", "chapter", "knowledge_point",
     "equation", "lesson_block", "visual", "item", "item_version",
@@ -1437,7 +1448,15 @@ class BffService:
     ) -> None:
         action_type = action.get("type")
         if not isinstance(action_type, str) or action_type not in (
-            "start", "submit", "question", "hint", "continue", "retry", "skip"
+            "start",
+            "submit",
+            "question",
+            "hint",
+            "continue",
+            "retry",
+            "skip",
+            "rephrase",
+            "check_step",
         ):
             raise errs.action_not_allowed()
         prompt = snapshot.get("prompt")
@@ -1480,6 +1499,23 @@ class BffService:
             if not isinstance(text, str) or not text.strip():
                 raise errs.invalid_input("问题不能为空。", field="text")
             return {"type": "question", "text": text.strip()}
+        if action_type == "rephrase":
+            return {"type": "question", "text": REPHRASE_REQUEST_TEXT}
+        if action_type == "check_step":
+            draft = action.get("draft")
+            summary = ""
+            if draft is not None:
+                if not isinstance(draft, str):
+                    raise errs.invalid_input("draft 必须是字符串。", field="draft")
+                if len(draft) > CHECK_STEP_DRAFT_MAX_CHARS:
+                    raise errs.invalid_input("draft 不能超过 1000 字。", field="draft")
+                summary = draft.strip()
+            text = (
+                CHECK_STEP_DRAFT_TEMPLATE.format(draft=summary)
+                if summary
+                else CHECK_STEP_GENERIC_TEXT
+            )
+            return {"type": "question", "text": text}
         if action_type == "submit":
             prompt = snapshot.get("prompt")
             if not isinstance(prompt, dict) or prompt.get("kind") != "question":

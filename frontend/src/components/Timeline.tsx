@@ -238,7 +238,9 @@ function GradedBlock({ entry }: { entry: PracticeEntry | ReviewEntry }) {
           <span className={`badge ${vm.badge}`}>{vm.label}</span>
           {attemptBadge}
           {isPractice && entry.verdict === 'correct' ? (
-            <span className="badge neutral">{supportLabels[entry.support ?? 'unknown']}</span>
+            <span className="badge neutral">
+              {supportLabels[entry.support ?? 'unknown'] ?? supportLabels.unknown}
+            </span>
           ) : null}
           {isPractice && hintLevel > 0 ? (
             <span className="badge neutral">用过 {hintLevel} 级提示</span>

@@ -36,7 +36,9 @@ export type ActionType =
   | 'hint' // 要下一级提示（仅 practice）
   | 'continue' // 继续下一步 / 下一段
   | 'retry' // 再做一次当前练习题（仅反馈后且 actions 含 retry；attempt < MAX_ATTEMPTS）
-  | 'skip'; // 跳过例题直接看解答（仅 example）
+  | 'skip' // 跳过例题直接看解答（example）；讲解停顿处跳过剩余讲解进入例题/练习（explain）
+  | 'rephrase' // 请老师换种讲法重讲当前段（仅 explain ContinuePrompt，服务端映射为 question 固定文本）
+  | 'check_step'; // 请老师只检查当前一步草稿（仅 practice/example QuestionPrompt，服务端映射为 question）
 
 export interface ActionBase {
   /** 客户端生成的幂等键（UUID，推荐 crypto.randomUUID()）；同一逻辑操作重试必须复用同一个值。 */
@@ -59,7 +61,13 @@ export type StudentAction =
   | (ActionBase & { type: 'hint' })
   | (ActionBase & { type: 'continue' })
   | (ActionBase & { type: 'retry' })
-  | (ActionBase & { type: 'skip' });
+  | (ActionBase & { type: 'skip' })
+  | (ActionBase & { type: 'rephrase' })
+  | (ActionBase & {
+      type: 'check_step';
+      /** 前端由当前题目草稿组成的单步描述（可选，≤1000 字）；省略/空由服务端使用通用第一步检查文本。 */
+      draft?: string;
+    });
 
 // ---------------------------------------------------------------------------
 // 2. 学生输入（提交值）与输入规格（题目描述）
@@ -225,7 +233,9 @@ export type PromptActionId =
   | 'hint'
   | 'continue'
   | 'retry'
-  | 'skip';
+  | 'skip'
+  | 'rephrase'
+  | 'check_step';
 
 /** 服务端明确下发的可用按钮；前端只渲染这里列出的动作，顺序即展示顺序。 */
 export interface PromptAction {
@@ -244,9 +254,9 @@ export interface Deadline {
 /**
  * 题目类 prompt（复习 / 例题 / 练习题共用）。
  * stage 决定呈现差异：
- * - review：有 progress 与 deadline，无 hint，无 skip；
- * - example：有 skip；提交只看自检结果，不计掌握度；无 progress；
- * - practice：有 progress 与 hint；提交后进入判分反馈。
+ * - review：有 progress 与 deadline，无 hint，无 skip，无 check_step；
+ * - example：有 skip 与 check_step；提交只看自检结果，不计掌握度；无 progress；
+ * - practice：有 progress、hint 与 check_step；提交后进入判分反馈。
  */
 export interface QuestionPrompt {
   kind: 'question';
@@ -336,6 +346,10 @@ export interface FeedbackPrompt {
   mastery?: MasteryView;
   /** 仅 stage:"review" 提供的 1-based 题目进度（第几题 / 共几题）。 */
   progress?: { index: number; total: number };
+  /** 学生已会/已经完成的 1–2 条短句（服务端确定性生成，不含阈值/证据数值）；旧快照可缺省。 */
+  known?: string[];
+  /** 明确的学生下一步动作（与当前 actions 一致，不含阈值/证据数值）；旧快照可缺省。 */
+  next_step?: string;
   actions: PromptAction[];
 }
 
@@ -628,7 +642,7 @@ export interface TurnStartedEvent extends TurnEventBase {
   /**
    * 新执行 turn 的首个动作类型：
    * - 首轮由前端自动发送 `start` 动作（POST /api/lessons 返回 prompt:null 后）；
-   * - 其余为 submit/question/hint/continue/retry/skip。
+   * - 其余为 submit/question/hint/continue/retry/skip/rephrase/check_step。
    */
   action_type: ActionType;
   expected_version: number;

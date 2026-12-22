@@ -202,8 +202,8 @@ POST /api/lessons/les_xxx/turn { action:{ type:"start", action_id:"…", expecte
    - 未找到记录 → 新动作，继续步骤 4。
 4. **single-flight**：同一 lesson 有**另一个** `action_id` 的 turn 正在执行 → **409** JSON `{ error:{code:"turn_in_progress", retryable:true, retry_after_ms:400} }`。
 5. **`expected_version` 乐观锁**：`expected_version != snapshot.version` → **409** JSON `{ error:{code:"version_conflict", retryable:false, message:"页面不是最新状态，已为你刷新。"}, snapshot }`。
-6. **动作合法性**：动作不在当前 prompt 的 `actions` 中（例如 review 发 hint、review feedback 发 retry、在非 example 发 skip、非 feedback 发 retry）；或 `start` 在不满足 `status=="active" && prompt==null && in_progress_turn_id==null` 时发送 → **400** JSON `{ error:{code:"action_not_allowed", retryable:false} }`。
-7. **输入校验**（仅 submit）：`kind` 不匹配当前 prompt input；numeric `values` 缺数值键、含未知键或数值字段为空、无法完整解析、单位不兼容；short_text `text` 非字符串或 trim 后为空 → **400** JSON `{ error:{code:"invalid_input", retryable:false, details:{field:"R"} } }`。字段值非法时返回 400 `invalid_input`，`details.field` 指明字段，不扣作答机会。未知 `input.kind` → 400 `invalid_input`（或 `action_not_allowed`）。
+6. **动作合法性**：动作不在当前 prompt 的 `actions` 中（例如 review 发 hint/check_step、review feedback 发 retry、在非 example 且非 explain ContinuePrompt 时发 skip、在非 explain ContinuePrompt 时发 rephrase、非 feedback 发 retry）；或 `start` 在不满足 `status=="active" && prompt==null && in_progress_turn_id==null` 时发送 → **400** JSON `{ error:{code:"action_not_allowed", retryable:false} }`。
+7. **输入校验**（submit / check_step）：submit 的 `kind` 不匹配当前 prompt input；numeric `values` 缺数值键、含未知键或数值字段为空、无法完整解析、单位不兼容；short_text `text` 非字符串或 trim 后为空；check_step 的 `draft` 非字符串或超过 1000 字 → **400** JSON `{ error:{code:"invalid_input", retryable:false, details:{field:"R"} } }`。字段值非法时返回 400 `invalid_input`，`details.field` 指明字段，不扣作答机会。未知 `input.kind` → 400 `invalid_input`（或 `action_not_allowed`）。
 8. 限流：→ **429** JSON `{ error:{code:"rate_limited", retryable:true, retry_after_ms} }`。
 
 > 明确：**`action_id` 幂等查找先于 `expected_version` 校验**——网络重试一个已成功应用的动作即使携带旧 `expected_version`，也得到 200 回放流而非 409 `version_conflict`。`turn_failed` 流内错误按 §8 处理（`retryable` 视情况为 true；失败 turn 版本不变，重试同一 `action_id` 时按步骤 3 的 failed 规则回放或重执行）。
@@ -301,7 +301,9 @@ data: {"type":"stream_delta","turn_id":"t_004","seq":42,"at_ms":1765960030500,"s
 | `hint` | 仅 `practice` prompt | — | 生成下一级提示（非流式）；不改答案、不判分、不消耗作答次数；后端没有固定上限 |
 | `continue` | `ContinuePrompt`、`FeedbackPrompt`（含 review feedback）；到点结算时任何 prompt | — | 按 `last_node` 推进：讲解下一段/例题/判分后 decide/复习反馈门继续下一题或 `review_end`；到点时由守卫直接进 summary 或跳过剩余复习；review 截止前收到 `continue` 安全重停原题 |
 | `retry` | 仅 `FeedbackPrompt(stage:"practice")` 且 `actions` 含 retry（`attempt < MAX_ATTEMPTS=2`）；**无论 verdict（含 `needs_judge`/`error`）只要服务端下发即可用**；review feedback 从不含 retry | — | 同一题重新作答，`answer_attempt+1`，提示等级清零；重试会重新判分，非首次作答不计 evidence（needs_judge/error 本就不计）；前端保留已输入值、清空提示区 |
-| `skip` | 仅 `example` 题目 prompt | — | 跳过自检，直接展示例题解答，随后进入 practice |
+| `skip` | `example` 题目 prompt；以及 explain 阶段 `ContinuePrompt`（`actions` 含 skip，对应「我想自己试」） | — | example：跳过自检，直接展示例题解答，随后进入 practice；explain：跳过剩余讲解，图从 `student_turn(last_node="explain_kp")` 直接进 `worked_example`（无例题时继续进 practice），`explain_done=true`、`explain_index=len(explain_segments)`。其它阶段非法 |
+| `rephrase` | 仅 explain 阶段 `ContinuePrompt` 且 `actions` 含 rephrase | — | API 适配层映射为图 `question` 固定讲解请求文本，复用 follow-up 讲解期路径；`explain_index` 不变，不写 answer/mastery；不清表单与 `askDraft` |
+| `check_step` | 仅 practice / example 题目 prompt 且 `actions` 含 check_step（review 不含） | `draft?`（可选字符串，≤1000 字；前端由当前题目草稿组成） | API 适配层映射为图 `question`（单步检查文本；`draft` 空/缺少走通用第一步检查文本）；复用原题追问路径，回答完回到同一题并保留已填值；不提交、不判分、不消耗作答机会、不清空表单与 `askDraft` |
 
 ### 3.1 `StudentAction` → 图 resume dict 映射（适配层职责）
 
@@ -316,7 +318,9 @@ data: {"type":"stream_delta","turn_id":"t_004","seq":42,"at_ms":1765960030500,"s
 | `hint` | `{ "type": "hint" }` | 仅当前 `actions` 含 `hint` 且 stage=practice |
 | `continue` | `{ "type": "continue" }` | 仅当前 prompt 允许（或到点结算场景的服务端守卫处理；review 截止前重停原题、到点后进入 `review_end`） |
 | `retry` | `{ "type": "retry" }` | 仅当前 `FeedbackPrompt(stage:"practice")` 的 `actions` 含 `retry`（与 verdict 无关；review feedback 无 retry） |
-| `skip` | `{ "type": "skip" }` | 仅 example question prompt |
+| `skip` | `{ "type": "skip" }` | 仅当前 prompt 的 `actions` 含 `skip`（example 题目提示；explain `ContinuePrompt`） |
+| `rephrase` | `{ "type": "question", "text": "<固定换种讲法请求>" }` | 仅 explain 阶段 `ContinuePrompt` 的 `actions` 含 `rephrase`；复用 follow-up 讲解期路径，不写 answer/mastery |
+| `check_step` | `{ "type": "question", "text": "<单步检查请求>" }` | 仅 practice / example 题目 prompt 的 `actions` 含 `check_step`；`draft` 必须是字符串且 ≤1000 字（否则 400 `invalid_input`，`details.field="draft"`），空/缺少用通用第一步检查文本；不提交、不判分、不消耗作答机会 |
 | 公共字段 | **不传** `action_id` / `expected_version` | 这两个字段由 BFF 用于幂等与乐观锁；不要塞进 resume dict（`think_s` 可保留用于 grade 记录） |
 
 适配层必须在 resume 前按 §2.3 的顺序校验：`action_id` 幂等后校验 `expected_version`；动作类型在当前 `prompt.actions` 中（`start` 是首轮特例）；`submit.input.kind` 与当前 prompt `input.kind` 匹配；numeric 的 `values` 必须包含所有数值键 `fields[].key`，可附带 `written[].key`；short_text 的 `text` 是字符串且非纯空白；未知 `input.kind` 返回 `invalid_input`（或 `action_not_allowed`）。numeric 按 P6 校验每个字段。`feedback` 重试与 review 规则见 §3 表。
@@ -354,11 +358,11 @@ data: {"type":"stream_delta","turn_id":"t_004","seq":42,"at_ms":1765960030500,"s
 
 | kind | 来源（图） | 关键字段 | 前端渲染 |
 |---|---|---|---|
-| `question` + `stage:"review"` | `review` interrupt `review_question` | `stem`, `input`, `progress`（1-based 展示序号）, `deadline`（review 截止）, `actions:[submit, question]`, `hint:null`, 无 skip | 复习题卡 + 复习卡内倒计时；无 hint；提交后进入 `FeedbackPrompt(stage:"review")` |
-| `question` + `stage:"example"` | `worked_example` interrupt `example_question` | `stem`, `input`, `actions:[submit, skip, question]`, `hint:null`, **无 `progress`** | 例题卡，解答隐藏；提交或跳过后的新 turn timeline 出现 `example` 条目（含自检结果/跳过标记与解答）；若为 explanation_only 且有例题，同 turn 可能直接流式进入下一 KP 讲解 |
-| `question` + `stage:"practice"` | `practice` interrupt `practice_question` | `stem`, `input`, `progress`, `hint`, `hints`, `attempt:{current,max}`, `actions:[submit, hint, question]` | 练习题卡 + 多字段输入 + 提示区；hint 不设前端封顶；提交后进入 `FeedbackPrompt(stage:"practice")` |
-| `continue` | `student_turn` 且 `last_node="explain_kp"` | `prompt_id`, `stage:"explain"`, `kp_id`, `label`（服务端给主按钮文案）, `actions:[continue, question]` | 讲解结束后的继续按钮 + 问老师入口 |
-| `feedback` | `student_turn` 且 `last_node="grade"`（practice）或 `last_node="review_feedback"`（review） | **`stage`（必填：`"practice"\|"review"`）**, `question_id`, `verdict`, `detail?`, `feedback`, `mastery?`, `progress?`（review 1-based）, `actions` | 反馈面板（全部 6 种 verdict 样式）+ `actions`（按服务端顺序/文案）。practice：`mastery` 有值，`actions` 可为 continue / retry? / question（**若 actions 含 retry 就显示，含 needs_judge/error 后**）；review：省略 `mastery`，`actions` 仅 continue（primary）+ question（ghost），无 retry/hint，可带 `progress`；显示 verdict/feedback（及 detail 如有） |
+| `question` + `stage:"review"` | `review` interrupt `review_question` | `stem`, `input`, `progress`（1-based 展示序号）, `deadline`（review 截止）, `actions:[submit, question]`, `hint:null`, 无 skip/check_step | 复习题卡 + 复习卡内倒计时；无 hint/辅助；提交后进入 `FeedbackPrompt(stage:"review")` |
+| `question` + `stage:"example"` | `worked_example` interrupt `example_question` | `stem`, `input`, `actions:[submit, skip, check_step, question]`, `hint:null`, **无 `progress`** | 例题卡，解答隐藏；提交或跳过后的新 turn timeline 出现 `example` 条目（含自检结果/跳过标记与解答）；`check_step` 将已填草稿组成单步请求发给老师，回答后回本题保留草稿；若为 explanation_only 且有例题，同 turn 可能直接流式进入下一 KP 讲解 |
+| `question` + `stage:"practice"` | `practice` interrupt `practice_question` | `stem`, `input`, `progress`, `hint`, `hints`, `attempt:{current,max}`, `actions:[submit, hint, check_step, question]` | 练习题卡 + 多字段输入 + 提示区；hint 不设前端封顶；`check_step` 将已填草稿组成单步请求（numeric `label=value 单位`、multi_part 已填小问、short_text 原文；全空时发通用第一步请求），不清表单/askDraft、不提交；提交后进入 `FeedbackPrompt(stage:"practice")` |
+| `continue` | `student_turn` 且 `last_node="explain_kp"` | `prompt_id`, `stage:"explain"`, `kp_id`, `label`（服务端给主按钮文案）, `actions:[continue, rephrase, skip, question]` | 讲解停顿：继续 + 换种讲法（`rephrase`）+ 我想自己试（`skip`，跳剩余讲解进例题/练习）+ 问老师；切换辅助不清表单与 `askDraft` |
+| `feedback` | `student_turn` 且 `last_node="grade"`（practice）或 `last_node="review_feedback"`（review） | **`stage`（必填：`"practice"\|"review"`）**, `question_id`, `verdict`, `detail?`, `feedback`, `mastery?`, `progress?`（review 1-based）, `known?`, `next_step?`, `actions` | 反馈面板（全部 6 种 verdict 样式）+ `actions`（按服务端顺序/文案）。practice：`mastery` 有值，`actions` 可为 continue / retry? / question（**若 actions 含 retry 就显示，含 needs_judge/error 后**）；review：省略 `mastery`，`actions` 仅 continue（primary）+ question（ghost），无 retry/hint，可带 `progress`；`known`/`next_step` 为服务端确定性生成的学生可读「已会内容」与「下一步」（不含阈值/证据数值），旧快照缺省时回退原 support 文案；显示 verdict/feedback（及 detail 如有） |
 | `summary` | `summary` 节点（或过期结算的时间盒守卫返回） | `chapter_complete`, `text`, `covered_kp_ids`, `weak_kp_ids`, `mastered_kp_ids`, `unverified_kp_ids`, `chapter_progress`, `lesson_status:"ended"`, `next`, `actions:[]` | 目录与总结共享开课资格。刷新时重新计算 next，保留原总结正文。 |
 
 通用约定：
@@ -369,7 +373,7 @@ data: {"type":"stream_delta","turn_id":"t_004","seq":42,"at_ms":1765960030500,"s
   - 新题（`question_id` 变化）→ 清空输入与提示，初始化空表单；
   - `retry`（同一 `question_id`、`attempt.current` 增加）→ **保留已输入值**（学生直接修改错项）、**清空提示显示/提示历史**（对应图 `hint_level=0` / `hint_text=None`）；`attempt` 必须如实透出以便前端区分 epoch。
   - `retry` 之后重新提交是新的逻辑提交（新 `action_id`，`expected_version` 取最新反馈后的快照 version）。
-- `actions`：前端**只**渲染数组里的按钮，**按服务端数组顺序**决定展示顺序；`variant` 决定主/次/幽灵样式（视觉优先级映射）；`label` 直接展示。不要按 `kind` 硬编码重复按钮（例如 `question` 已由服务端下发在 `actions` 中时不要再硬编码一个按钮）。未知 `PromptActionId` 忽略或渲染禁用占位，不崩溃。
+- `actions`：前端**只**渲染数组里的按钮，**按服务端数组顺序**决定展示顺序；`variant` 决定主/次/幽灵样式（视觉优先级映射）；`label` 直接展示。不要按 `kind` 硬编码重复按钮（例如 `question` 已由服务端下发在 `actions` 中时不要再硬编码一个按钮）。未知 `PromptActionId` 忽略或渲染禁用占位，不崩溃；当前已知动作含 `submit`、`question`、`hint`、`continue`、`retry`、`skip`、`rephrase`、`check_step`。发送 `rephrase`/`check_step`/`skip` 不清空表单 `values`、`askDraft`，也不改变 `askOpen`；只有发送 `question` 走现有 `ASK_SENT` 清空 `askDraft`。移动端（320/390px）动作按钮换行且保持可点击。
 - 「问老师」入口：折叠设计——点击 `question` 动作按钮后在当前卡片内展开单行/多行输入条，发送 `question` 动作；流式期间输入控件可打字但发送禁用（D5），且流式期间**不要禁用答案输入框**（学生可继续编辑草稿，符合 D5）。`actions` 含 `question` 才显示入口。
 - 输入控件按 `input.kind` 渲染：
   - `numeric` 每个字段一行，显示 `label`、文本输入框（`inputmode="text"`）和 `unit` 后缀。任一必填字段 trim 后为空时禁用提交。
@@ -522,6 +526,11 @@ idle(ContinuePrompt) --continue--> SSE: turn_started → stream_started(explain,
 任意时刻在 ContinuePrompt 点「问老师」→ 展开输入条 → 输入问题点发送
   → SSE: turn_started(action_type:"question") → stream_started(followup) → deltas → stream_ended
   → prompt(ContinuePrompt，label 同前) → turn_completed(snapshot timeline 追加 followup 条目)
+
+在 ContinuePrompt 点「换种讲法」（rephrase）→ 同追问路径：适配层映射为固定讲解请求 question，
+  explain_index 不变、不写 answer/mastery，回答后回到同一 ContinuePrompt；
+点「我想自己试」（skip）→ turn_started(action_type:"skip")，无流式；图 student_turn(last_node="explain_kp")
+  直接进 worked_example（无例题时继续进 practice），explain_done=true、explain_index=len(explain_segments)。
 ```
 
 注：讲解段流式期间不能发送；学生可先打字，流结束拿到 ContinuePrompt 后发送按钮恢复。
@@ -530,17 +539,17 @@ idle(ContinuePrompt) --continue--> SSE: turn_started → stream_started(explain,
 
 **例题（stage:"example"）**：
 
-- 进入时展示题干 + `input`（短答 textarea 或 numeric 字段）+ 按钮由 `actions` 决定（`提交自检` primary、`看解答` skip secondary、`问老师` ghost）；无 `progress`。
+- 进入时展示题干 + `input`（短答 textarea 或 numeric 字段）+ 按钮由 `actions` 决定（`提交自检` primary、`看解答` skip secondary、`检查一步` check_step secondary、`问老师` ghost）；无 `progress`。
 - `submit` → 新 turn：无流式；`turn_completed` 快照 timeline 追加 `example` 条目（`submitted` 为结构化输入、`skipped:false`、`self_check` 自检结果 + `solution`）。普通 KP 的新 prompt 是 `practice`（同 turn 图从 `example_solution` 自动进入 `practice`）；explanation_only 且有例题（KP3 grid）则 practice 无题 → 同 turn 继续 `finish_kp -> next_kp -> explain_kp` 流式讲解下一 KP。
 - `skip` → 同上但 `submitted:null`、`skipped:true`、`self_check:null`；UI 必须显示“已看解答/已跳过”而不是自检结果。
 - 追问后（图修复后）：`prompt` 仍是同一 `example` 题目 prompt（`question_id` 不变、新 `prompt_id`），已填内容按 `question_id` 保留。
 
 **练习（stage:"practice"）**：
 
-- 展示题干、多字段 numeric 输入（key/label/unit）、`progress`（1-based，如第 1/2 题）、`hint` 区（若已用过提示）、按钮由 `actions` 决定（提交答案 / 给点提示 / 问老师）。
+- 展示题干、多字段 numeric 输入（key/label/unit）、`progress`（1-based，如第 1/2 题）、`hint` 区（若已用过提示）、按钮由 `actions` 决定（提交答案 / 给点提示 / 检查一步 / 问老师）。`check_step` 将已填草稿组成单步请求（全空时通用第一步请求），不清表单与 `askDraft`、不提交、不消耗机会。
 - `hint` → 新 turn：无流式；返回同一题的新 prompt（新 `prompt_id`、原 `question_id`），`hint:{level,text}` 为最新一级，`hints` 为完整历史（服务端只有最新 `hint_text`，历史由 turn 日志/提示事件补全）；按 `question_id` **不清空已填答案**。后端没有提示上限，前端不应硬编码 “最多 2 级” 禁用态；是否继续显示 hint 按钮由服务端 `actions` 决定；提示按钮文案可由服务端下发（如「再给一点提示」）。
 - `submit` → 新 turn：`prompt(FeedbackPrompt stage:"practice")` + timeline 追加 `practice` 条目（含 `submitted`, `verdict`, `detail`, `feedback`, `hint_level`, `hints`, `attempt`）。
-- `feedback`（practice）：固定交互区显示 verdict 徽标 + `feedback` 文本（有 `detail` 时一并展示）+ `actions`（继续 / 再试一次? / 问老师），按 verdict 6 种映射分别样式；显示 mastery `evidence_n`。若 `verdict` 为 `needs_judge`/`error`：中性提示「已记录、不计分」，并说明重试会重新判分；**若服务端 `actions` 含 `retry` 就显示**（P2：图在 `attempt<MAX_ATTEMPTS` 时无论 verdict 都可下发 retry）；重试不计 evidence（`needs_judge`/`error` 本就不是 evidence）。前端只按服务端 `actions` 渲染。
+- `feedback`（practice）：固定交互区显示 verdict 徽标 + `feedback` 文本（有 `detail` 时一并展示）+ `actions`（继续 / 再试一次? / 问老师），按 verdict 6 种映射分别样式；显示服务端确定性生成的 `known`（已会内容）与 `next_step`（下一步），不含阈值/证据数值或「阈值/次数」术语；旧快照缺省时回退 support 文案。若 `verdict` 为 `needs_judge`/`error`：中性提示「已记录、不计分」，并说明重试会重新判分；**若服务端 `actions` 含 `retry` 就显示**（P2：图在 `attempt<MAX_ATTEMPTS` 时无论 verdict 都可下发 retry）；重试不计 evidence（`needs_judge`/`error` 本就不是 evidence）。前端只按服务端 `actions` 渲染。
 - `继续` 之后由 `decide` 决定，可能结果（均在同一 turn 内）：换讲法重讲（`explain` 流式）、下一题（practice prompt）、完成本 KP 后进入下一 KP（`explain` 流式）、或 `summary`。
 - `retry`：同一题再答（`answer_attempt+1`，`hint_level` 清零）；重试会重新判分，非首次作答不计入 mastery evidence（服务端保证）。表单策略（P5）：**保留已输入值**（学生直接修改错项），**清空提示显示/提示历史**（`hint:null`、`hints:[]`），仍停在同一 `question_id` 的练习 prompt。
 
@@ -551,8 +560,8 @@ idle(ContinuePrompt) --continue--> SSE: turn_started → stream_started(explain,
 
 **复习（stage:"review"，P1 反馈门）**：
 
-- 与练习相同输入/判分流程，但 `actions` 只有 `submit`/`question`（无 hint、无 skip），`deadline` 为 5 分钟复习截止，`hint:null`，`progress` 1-based；判分不计 mastery。
-- `submit` → 新 turn：无流式；timeline 追加 `review` 条目（含 `submitted`/`verdict`/`detail`/`feedback`/`attempt`）；prompt 为 `FeedbackPrompt(stage:"review")`（含 verdict/detail/feedback、1-based `progress`；省略 `mastery`；`actions` 仅 `continue` primary + `question` ghost，无 retry/hint）。
+- 与练习相同输入/判分流程，但 `actions` 只有 `submit`/`question`（无 hint、无 skip、无 check_step），`deadline` 为 5 分钟复习截止，`hint:null`，`progress` 1-based；判分不计 mastery。
+- `submit` → 新 turn：无流式；timeline 追加 `review` 条目（含 `submitted`/`verdict`/`detail`/`feedback`/`attempt`）；prompt 为 `FeedbackPrompt(stage:"review")`（含 verdict/detail/feedback、1-based `progress`、`known`/`next_step`；省略 `mastery`；`actions` 仅 `continue` primary + `question` ghost，无 retry/hint）。
 - 反馈门：
   - `question`：展开问老师 → `followup` 流（stage="feedback"，反馈后可见性，可讨论答案/错因）→ 返回同一 `FeedbackPrompt` 门；
   - `continue`：若还有下一道复习题 → 同 turn 立即出下一道 `QuestionPrompt(stage:"review")`（`progress` 递增，新的 `question_id` 清空输入）；若为最后一题 → 图进入 `review_end` → `explain_kp` 在同 turn 内流式输出讲解 → `ContinuePrompt`。
@@ -614,11 +623,11 @@ idle(ContinuePrompt) --continue--> SSE: turn_started → stream_started(explain,
 | 图信号（`runtime/teaching/nodes.py`） | 适配层输出 |
 |---|---|
 | `interrupt({type:"review_question", q_id, stem, answer_type, fields, index, total, deadline_ms})` | `QuestionPrompt(stage:"review", question_id=encode(q_id), input=from(answer_type,fields), progress:{index:index+1,total}, deadline:{kind:"review", at_ms:deadline_ms}, hint:null, actions:[submit,question])`；`index` 图为 0-based，必须 +1；提交后不再直接出下一题，而是停在 `review_feedback` 门 |
-| `interrupt({type:"example_question", q_id, stem, answer_type, fields})` | `QuestionPrompt(stage:"example", question_id=encode(q_id), input=…, hint:null, 无 progress, actions:[submit,skip,question])` |
-| `interrupt({type:"practice_question", q_id, stem, answer_type, fields, index, total, hint_level, hint})` | `QuestionPrompt(stage:"practice", question_id=encode(q_id), input=…, progress:{index,total}（图已 1-based）, hint = hint ? {level:hint_level,text:hint} : null, hints=完整历史提示, attempt={current:state.answer_attempt, max:2}（若 payload 未带 attempt，适配层从 state.answer_attempt 读取）, actions:[submit, hint, question])` |
-| `interrupt({type:"student_turn", last_node:"explain_kp", options:[continue,question]})` | `ContinuePrompt(label 根据 next segment/example/practice 动态生成，actions from options)`；同一 turn 还可能先有 explain 流 |
-| `interrupt({type:"student_turn", last_node:"grade", options:[continue,question,(retry)]})` | `FeedbackPrompt(stage:"practice", question_id=encode(q_id), verdict=map(state.last_verdict), detail 可省略（TeachingState 没有 last_detail；如需明细由适配层从 turn log 捕获的判分结果补）, feedback=state.last_feedback, mastery=from(kp_progress), actions from options)`；图在 `attempt<MAX_ATTEMPTS=2` 时无论 verdict（含 needs_judge/error）都可给 retry，适配层原样透出 options |
-| `interrupt({type:"student_turn", last_node:"review_feedback", options:[continue,question]})` | `FeedbackPrompt(stage:"review", question_id=encode(q_id), verdict=map(state.review_result.verdict / state.last_verdict), detail=state.review_result.detail（空串可省略）, feedback=state.review_result.feedback（回退 state.last_feedback）, progress:{index:review_result.index+1,total}, attempt 固定 {current:1,max:1}（review 无 retry、attempt_no=1，不要用 2）, mastery 省略（undefined）, actions from options（仅 continue primary + question ghost，无 retry/hint）)`；`q_id` 取自 `state.review_result.item_version_id`（回退 `state.current_item_version_id`）；`TeachingState` 没有 `last_detail`，detail 只来自 `review_result.detail`；`review_result.score` 前端契约不使用（不输出）；图 `review_result.index` 为 0-based，适配层必须 +1；timeline 对应 `ReviewEntry`（含 verdict/detail/feedback/attempt={current:1,max:1}）；同 turn 若 `review_result.has_more` 为真，continue 立即出下一道 review_question，否则进入 review_end → explain_kp；反馈门 `continue` 会清 `current_item_version_id`，后续 explain 阶段追问不会把旧复习题注入 `current_item` |
+| `interrupt({type:"example_question", q_id, stem, answer_type, fields})` | `QuestionPrompt(stage:"example", question_id=encode(q_id), input=…, hint:null, 无 progress, actions:[submit,skip,check_step,question])` |
+| `interrupt({type:"practice_question", q_id, stem, answer_type, fields, index, total, hint_level, hint})` | `QuestionPrompt(stage:"practice", question_id=encode(q_id), input=…, progress:{index,total}（图已 1-based）, hint = hint ? {level:hint_level,text:hint} : null, hints=完整历史提示, attempt={current:state.answer_attempt, max:2}（若 payload 未带 attempt，适配层从 state.answer_attempt 读取）, actions:[submit, hint, check_step, question])` |
+| `interrupt({type:"student_turn", last_node:"explain_kp", options:[continue,question]})` | `ContinuePrompt(label 根据 next segment/example/practice 动态生成，actions 固定顺序 continue(primary) → rephrase(secondary，换种讲法) → skip(secondary，我想自己试) → question(ghost))`；rephrase 映射为固定讲解请求 `question`（explain_index 不变），skip 映射为 `skip`（图进 worked_example）；同一 turn 还可能先有 explain 流 |
+| `interrupt({type:"student_turn", last_node:"grade", options:[continue,question,(retry)]})` | `FeedbackPrompt(stage:"practice", question_id=encode(q_id), verdict=map(state.last_verdict), detail 可省略（TeachingState 没有 last_detail；如需明细由适配层从 turn log 捕获的判分结果补）, feedback=state.last_feedback, mastery=from(kp_progress), known/next_step 由适配层按 verdict/support/actions 确定性生成, actions from options)`；图在 `attempt<MAX_ATTEMPTS=2` 时无论 verdict（含 needs_judge/error）都可给 retry，适配层原样透出 options |
+| `interrupt({type:"student_turn", last_node:"review_feedback", options:[continue,question]})` | `FeedbackPrompt(stage:"review", question_id=encode(q_id), verdict=map(state.review_result.verdict / state.last_verdict), detail=state.review_result.detail（空串可省略）, feedback=state.review_result.feedback（回退 state.last_feedback）, progress:{index:review_result.index+1,total}, attempt 固定 {current:1,max:1}（review 无 retry、attempt_no=1，不要用 2）, mastery 省略（undefined）, known/next_step 确定性生成, actions from options（仅 continue primary + question ghost，无 retry/hint）)`；`q_id` 取自 `state.review_result.item_version_id`（回退 `state.current_item_version_id`）；`TeachingState` 没有 `last_detail`，detail 只来自 `review_result.detail`；`review_result.score` 前端契约不使用（不输出）；图 `review_result.index` 为 0-based，适配层必须 +1；timeline 对应 `ReviewEntry`（含 verdict/detail/feedback/attempt={current:1,max:1}）；同 turn 若 `review_result.has_more` 为真，continue 立即出下一道 review_question，否则进入 review_end → explain_kp；反馈门 `continue` 会清 `current_item_version_id`，后续 explain 阶段追问不会把旧复习题注入 `current_item` |
 | `summary` 节点返回（含过期时间盒守卫触发） | `SummaryPrompt(text=最后一条 AIMessage 内容（原始整数 KP id 需适配层渲染为标题或后处理）, chapter_complete, covered_kp_ids/weak_kp_ids 取自 lesson_summary memory.structured 或重算, lesson_status:"ended", next = 按当前开课资格映射)`；同时 `snapshot.status="ended"`。若是 lesson 时间盒超时触发：`lesson.ended_reason="timeout"`，写 `lesson_timeout` 事件 + `lesson_summary` memory |
 | `get_stream_writer()` → `{type:"explain_chunk", segment_index, segment_id, text}` | 每个流一个 `StreamHeader{kind:"explain", stream_id, entry_id, kp_id, kp_title, segment:{id,index:segment_index+1,total,title,goal}, visuals, equations}` + 该流自己的 `stream_delta`；`entry_id` 每段唯一；一个 turn 可有多个 explain 流（如 continuation 到下一 KP） |
 | `get_stream_writer()` → `{type:"followup_chunk", last_node, text}` | 每个流一个 `StreamHeader{kind:"followup", stream_id, entry_id, question:<来自 action 或 turn 日志>, stage:map(last_node)}`（`last_node` 为 `review_feedback` 时映射 `stage:"feedback"`，反馈后可见性可讨论答案）+ `stream_delta`；若追问后同 turn 又进入 explain_kp，则后一个 `stream_started(explain)` 有新的 `stream_id`/`entry_id` |
@@ -784,16 +793,16 @@ M1a 按方案 1 实现，§1.1 接缝可复用，但升级到持久 SSE **不只
 |---|---|
 | `docs/frontend-api.md` | 本文档：决策、契约、交互流程、后端映射 |
 | `docs/frontend-contract/types.ts` | TypeScript 契约类型（v2：`StudentAction` 含 `start`、`FeedbackPrompt.stage`、`OpenLessonResponse`、`MeResponse`、`TurnEvent`（无 `lesson_opened`）、`ReviewEntry.attempt`、`ApiError`，含 `SymbolicInput*` 预留与未知类型兜底约定） |
-| `docs/frontend-contract/fixtures/01-open-lesson-explain.jsonl` | 独立课次：开课 JSON 响应后的首轮 `start` SSE 流（`turn_started action_type:"start"` seq 1）→ 首段讲解流 → ContinuePrompt（完整累计 timeline） |
-| `docs/frontend-contract/fixtures/02-example-skip-to-practice.jsonl` | 独立课次：两段讲解 → 例题 prompt → skip 看解答 → practice prompt |
-| `docs/frontend-contract/fixtures/03-practice-submit-feedback.jsonl` | 独立课次：到达练习 → 提交（partial）→ `FeedbackPrompt(stage:"practice")`（含 retry）→ 尾部 `turn_completed{replayed:true}` 回放示例（seq 续增、version 不变） |
+| `docs/frontend-contract/fixtures/01-open-lesson-explain.jsonl` | 独立课次：开课 JSON 响应后的首轮 `start` SSE 流（`turn_started action_type:"start"` seq 1）→ 首段讲解流 → ContinuePrompt（`continue/rephrase/skip/question`，完整累计 timeline） |
+| `docs/frontend-contract/fixtures/02-example-skip-to-practice.jsonl` | 独立课次：两段讲解 → 例题 prompt（`submit/skip/check_step/question`）→ skip 看解答 → practice prompt（`submit/hint/check_step/question`） |
+| `docs/frontend-contract/fixtures/03-practice-submit-feedback.jsonl` | 独立课次：到达练习 → 提交（partial）→ `FeedbackPrompt(stage:"practice")`（含 retry、`known`/`next_step`）→ 尾部 `turn_completed{replayed:true}` 回放示例（seq 续增、version 不变） |
 | `docs/frontend-contract/fixtures/04-followup-during-practice.jsonl` | 独立课次：练习中追问流式回答 → 回到原题 prompt（question_id 不变、新 prompt_id） |
 | `docs/frontend-contract/fixtures/05-hint.jsonl` | 独立课次：练习请求提示 → 同题新 prompt 带 hint level 1 + 提示历史 |
 | `docs/frontend-contract/fixtures/06-error-retryable.jsonl` | 独立课次：提交遇可重试流内错误（`turn_failed` retryable:true）→ 版本不变、保留原 prompt/timeline，`replayed` 省略 |
 | `docs/frontend-contract/fixtures/07-review-question.jsonl` | 独立课次：首轮停在复习题 prompt，deadlines 含 lesson+review，progress.index=1（1-based） |
 | `docs/frontend-contract/fixtures/08-example-submit-self-check.jsonl` | 独立课次：例题提交自检（skipped:false + self_check）→ practice prompt |
 | `docs/frontend-contract/fixtures/09-chapter-complete-summary.jsonl` | 独立课次：章节完成 summary prompt（next.kind=chapter_complete，actions=[]） |
-| `docs/frontend-contract/fixtures/10-review-submit-feedback.jsonl` | 独立课次：两道复习题 → 提交 1/2 → `FeedbackPrompt(stage:"review")`（进度 1/2、无 mastery）→ 反馈门追问流式回答回同门 → continue → 下一道复习题 2/2 → 提交 → 反馈门 → continue → `review_end -> explain_kp` 同 turn 流式讲解 → ContinuePrompt（完整累计 timeline） |
+| `docs/frontend-contract/fixtures/10-review-submit-feedback.jsonl` | 独立课次：两道复习题 → 提交 1/2 → `FeedbackPrompt(stage:"review")`（进度 1/2、无 mastery、含 `known`/`next_step`）→ 反馈门追问流式回答回同门 → continue → 下一道复习题 2/2 → 提交 → 反馈门 → continue → `review_end -> explain_kp` 同 turn 流式讲解 → ContinuePrompt（`continue/rephrase/skip/question`，完整累计 timeline） |
 | `docs/prototypes/student-interaction.html` | 可交互高保真原型（场景切换，模拟流式、输入、提示、追问、复习反馈门、倒计时、过期态、章节完成态；retry 保留输入/清提示、空表单禁用提交；含移动端进度条与无障碍） |
 | `docs/prototypes/screens/01-explain-streaming.png` | 讲解流式进行中（可打字、发送禁用） |
 | `docs/prototypes/screens/02-continue.png` | 讲解段结束，等待继续 / 问老师 |
@@ -812,7 +821,7 @@ M1a 按方案 1 实现，§1.1 接缝可复用，但升级到持久 SSE **不只
 
 ### 事件样例说明
 
-`fixtures/*.jsonl` 每一行是一条 SSE `data:` 的 JSON，均为 `TurnEvent`（无 `lesson_opened`；`POST /api/lessons` 的纯 JSON 响应见 §2.2）。每个 fixture 是**自洽独立的课次片段**：唯一 `lesson_id`、`seq` 从 1 连续递增（跨 turn 单调，回放事件也占用新 seq）；隐式开课快照 version=1，首个 `turn_started` 的 `expected_version=1`（`action_type:"start"`），首个成功 turn 结束 version=2；每个 `turn_completed.snapshot.timeline` 都是**完整累计历史**（不裁剪），`prompt` 事件与终帧 `snapshot.prompt` 深相等；动作对当前 prompt 合法（`skip` 只在 example prompt、`hint` 只在 practice、`submit` 在对应题目 prompt、`start` 只在初始 active+prompt:null+in_progress:null）；所有 `FeedbackPrompt` 必带 `stage`（review 无 `mastery`、仅 continue/question）；回放流只含一条 `turn_completed{replayed:true,snapshot}`（豁免 `turn_started`，version 不变，不发送 `replayed:false`，见 fixture 03 尾部）。fixtures 也用于前端 mock transport 与后端输出快照测试。
+`fixtures/*.jsonl` 每一行是一条 SSE `data:` 的 JSON，均为 `TurnEvent`（无 `lesson_opened`；`POST /api/lessons` 的纯 JSON 响应见 §2.2）。每个 fixture 是**自洽独立的课次片段**：唯一 `lesson_id`、`seq` 从 1 连续递增（跨 turn 单调，回放事件也占用新 seq）；隐式开课快照 version=1，首个 `turn_started` 的 `expected_version=1`（`action_type:"start"`），首个成功 turn 结束 version=2；每个 `turn_completed.snapshot.timeline` 都是**完整累计历史**（不裁剪），`prompt` 事件与终帧 `snapshot.prompt` 深相等；动作对当前 prompt 合法（`skip` 只在 example 或 explain ContinuePrompt、`rephrase` 只在 explain ContinuePrompt、`check_step` 只在 practice/example、`hint` 只在 practice、`submit` 在对应题目 prompt、`start` 只在初始 active+prompt:null+in_progress:null）；所有 `FeedbackPrompt` 必带 `stage`（review 无 `mastery`、仅 continue/question；新 fixture 带 `known`/`next_step`，旧快照可缺省）；回放流只含一条 `turn_completed{replayed:true,snapshot}`（豁免 `turn_started`，version 不变，不发送 `replayed:false`，见 fixture 03 尾部）。fixtures 也用于前端 mock transport 与后端输出快照测试。
 
 ### 原型使用
 

@@ -777,6 +777,7 @@ class SnapshotBuilder:
             prompt["actions"] = [
                 _action("submit", "提交自检", "primary"),
                 _action("skip", "看解答", "secondary"),
+                _action("check_step", "检查一步", "secondary"),
                 _action("question", "问老师", "ghost"),
             ]
         else:
@@ -818,6 +819,7 @@ class SnapshotBuilder:
             prompt["actions"] = [
                 _action("submit", "提交答案", "primary"),
                 _action("hint", hint_label, "secondary"),
+                _action("check_step", "检查一步", "secondary"),
                 _action("question", "问老师", "ghost"),
             ]
         return prompt, meta
@@ -860,10 +862,23 @@ class SnapshotBuilder:
                 else:
                     label = "继续学习"
         options = payload.get("options") or ["continue", "question"]
+        # Explain-stage ContinuePrompt always offers stage helpers in server order:
+        # continue(primary) -> rephrase(secondary) -> skip(secondary) -> question(ghost).
+        explain_options = list(options)
+        for helper in ("rephrase", "skip"):
+            if helper not in explain_options:
+                explain_options.append(helper)
+        ordered = [
+            opt
+            for opt in ("continue", "rephrase", "skip", "question")
+            if opt in explain_options
+        ]
         actions = _actions_from_options(
-            options,
+            ordered,
             {
                 "continue": (label, "primary"),
+                "rephrase": ("换种讲法", "secondary"),
+                "skip": ("我想自己试", "secondary"),
                 "question": ("问老师", "ghost"),
             },
         )
@@ -879,11 +894,20 @@ class SnapshotBuilder:
         prompt["actions"] = actions
         return prompt, {}
 
+    def _kp_progress_row(self, state: dict[str, Any]) -> dict[str, Any] | None:
+        kp_id_int = kp_internal(state.get("kp_id"))
+        if kp_id_int is None:
+            return None
+        try:
+            return self.store.repos.progress.get(self.student_id, kp_id_int)
+        except Exception:
+            return None
+
     def _kp_mastery(self, state: dict[str, Any]) -> dict[str, Any] | None:
         kp_id_int = kp_internal(state.get("kp_id"))
         if kp_id_int is None:
             return None
-        row = self.store.repos.progress.get(self.student_id, kp_id_int)
+        row = self._kp_progress_row(state)
         kp_row = self.kp_row(kp_id_int)
         if row is None:
             return None
@@ -894,6 +918,67 @@ class SnapshotBuilder:
             ),
             "evidence_n": int(row.get("evidence_n") or 0),
         }
+
+    def _practice_feedback_guidance(
+        self,
+        verdict: str,
+        prompt: dict[str, Any],
+        state: dict[str, Any],
+    ) -> tuple[list[str], str]:
+        """确定性生成学生可读反馈（不暴露阈值/证据次数等数值或术语）。"""
+        action_ids = [
+            a.get("id")
+            for a in prompt.get("actions") or []
+            if isinstance(a, dict)
+        ]
+        support = prompt.get("support")
+        mastery = prompt.get("mastery") or {}
+        progress = self._kp_progress_row(state) or {}
+        known: list[str] = []
+        if verdict == "correct":
+            known.append(
+                {
+                    "independent": "这道题你独立答对了。",
+                    "hint": "你在提示的帮助下答对了，说明方法已经会了。",
+                    "question": "你提问后自己答对了。",
+                    "repeat": "这次重做你答对了。",
+                    "unknown": "这道题你答对了，做得不错。",
+                }.get(str(support) if support else "unknown", "这道题你答对了，做得不错。")
+            )
+            try:
+                level = float(mastery.get("level") or 0.0)
+                threshold = float(mastery.get("threshold") or 0.0)
+            except (TypeError, ValueError):
+                level = 0.0
+                threshold = 0.0
+            if threshold > 0 and level >= threshold:
+                known.append("这个知识点已经达到通过标准。")
+            if "continue" in action_ids:
+                next_step = "点「继续」进入下一步。"
+            else:
+                next_step = "看看上面的反馈，再选择下一步操作。"
+        elif verdict in ("incorrect", "partial"):
+            known.append("这次作答已经保存，不会扣掉你之前的正确记录。")
+            try:
+                correct_n = int(progress.get("correct_n") or 0)
+            except (TypeError, ValueError):
+                correct_n = 0
+            if correct_n > 0:
+                known.append("这个知识点你已经有过答对记录。")
+            if "retry" in action_ids:
+                next_step = (
+                    "先看上面的反馈，改好后点「再试一次」；"
+                    "也可以点「检查一步」或「问老师」。"
+                )
+            else:
+                next_step = "先看反馈确认哪一步出错，再点「继续」；也可以「问老师」。"
+        else:
+            known.append("这次作答已经保存，不计分也不算答错。")
+            if "retry" in action_ids:
+                next_step = "点「再试一次」重新判分。"
+            else:
+                next_step = "点「继续」，老师之后会复核。"
+        return known, next_step
 
     def _build_practice_feedback_prompt(
         self,
@@ -947,6 +1032,13 @@ class SnapshotBuilder:
         if "question" in options:
             actions.append(_action("question", "问老师", "ghost"))
         prompt["actions"] = actions
+        known, next_step = self._practice_feedback_guidance(
+            str(prompt.get("verdict") or "not_graded"), prompt, state
+        )
+        if known:
+            prompt["known"] = known
+        if next_step:
+            prompt["next_step"] = next_step
         return prompt, {}
 
     def _build_review_feedback_prompt(
@@ -988,6 +1080,10 @@ class SnapshotBuilder:
             _action("continue", "继续下一题" if has_more else "继续", "primary"),
             _action("question", "问老师", "ghost"),
         ]
+        prompt["known"] = ["这道复习题不计入本章的掌握记录。"]
+        prompt["next_step"] = (
+            "点「继续下一题」。" if has_more else "点「继续」回到讲解/学习。"
+        )
         meta: dict[str, Any] = {}
         try:
             deadline_ms = int(state.get("review_deadline_ms") or 0)

@@ -166,6 +166,11 @@ const HINT_TEXTS = [
   '把已知量代入公式，逐项计算并写上单位：R = V / I，P = VI，W = Pt（t 用秒）。',
 ]
 
+const REPHRASE_REQUEST_TEXT = '请用更简单、换一种讲法再讲一遍这一段，帮我理解，先不要直接给出答案。'
+const CHECK_STEP_GENERIC_TEXT = '请提示我这道题第一步从哪里开始，先不要给完整答案。'
+const CHECK_STEP_DRAFT_TEMPLATE =
+  '我想检查这一步做得对不对：{draft}。请只检查当前这一步，指出问题并给一点提示，先不要给完整答案。'
+
 const MOCK_ME: MeResponse = { student_id: 'demo-student', display_name: 'Demo Student' }
 const STORAGE_KEY = 'ait:mock:v1'
 const LESSON_KEY_PREFIX = 'ait:lesson:'
@@ -519,6 +524,7 @@ function createLesson(previous: MockLesson | null): MockLesson {
     prompt.hints = []
     prompt.actions = [
       { id: 'submit', label: '提交答案', variant: 'primary' },
+      { id: 'check_step', label: '检查一步', variant: 'secondary' },
       { id: 'question', label: '问老师', variant: 'ghost' },
     ]
     lesson.snapshot.prompt = prompt
@@ -867,6 +873,7 @@ function exampleToPracticePlan(
   practice.actions = [
     { id: 'submit', label: '提交答案', variant: 'primary' },
     { id: 'hint', label: '给点提示', variant: 'secondary' },
+    { id: 'check_step', label: '检查一步', variant: 'secondary' },
     { id: 'question', label: '问老师', variant: 'ghost' },
   ]
   lesson.hints = []
@@ -899,6 +906,46 @@ function hintPlan(lesson: MockLesson, prompt: QuestionPrompt): SuccessPlan {
     timelineAdd: [],
     versionBump: true,
   }
+}
+
+function practiceGuidance(
+  verdict: Verdict,
+  support: string,
+  mastery: { level: number; threshold: number } | undefined,
+  hasCorrectRecord: boolean,
+  actionIds: string[],
+): { known: string[]; next_step: string } {
+  const known: string[] = []
+  let nextStep: string
+  if (verdict === 'correct') {
+    known.push(
+      {
+        independent: '这道题你独立答对了。',
+        hint: '你在提示的帮助下答对了，说明方法已经会了。',
+        question: '你提问后自己答对了。',
+        repeat: '这次重做你答对了。',
+        unknown: '这道题你答对了，做得不错。',
+      }[support] ?? '这道题你答对了，做得不错。'
+    )
+    if (mastery && mastery.threshold > 0 && mastery.level >= mastery.threshold) {
+      known.push('这个知识点已经达到通过标准。')
+    }
+    nextStep = actionIds.includes('continue')
+      ? '点「继续」进入下一步。'
+      : '看看上面的反馈，再选择下一步操作。'
+  } else if (verdict === 'incorrect' || verdict === 'partial') {
+    known.push('这次作答已经保存，不会扣掉你之前的正确记录。')
+    if (hasCorrectRecord) known.push('这个知识点你已经有过答对记录。')
+    nextStep = actionIds.includes('retry')
+      ? '先看上面的反馈，改好后点「再试一次」；也可以点「检查一步」或「问老师」。'
+      : '先看反馈确认哪一步出错，再点「继续」；也可以「问老师」。'
+  } else {
+    known.push('这次作答已经保存，不计分也不算答错。')
+    nextStep = actionIds.includes('retry')
+      ? '点「再试一次」重新判分。'
+      : '点「继续」，老师之后会复核。'
+  }
+  return { known, next_step: nextStep }
 }
 
 function practiceFeedbackPlan(
@@ -978,6 +1025,21 @@ function practiceFeedbackPlan(
         { id: 'continue', label: '继续', variant: 'primary' },
         { id: 'question', label: '问老师', variant: 'ghost' },
       ]
+  const support = attempt > 1 ? 'repeat' : hints.length > 0 ? 'hint' : 'independent'
+  const mastery = {
+    level: kp ? kp.mastery : 0,
+    threshold: kp ? kp.threshold : 0.75,
+    evidence_n: kp ? kp.evidence_n : 0,
+    status: kp?.status,
+  }
+  const hasCorrectRecord = Object.values(kp?.correct_by_support ?? {}).some((count) => (count ?? 0) > 0)
+  const guidance = practiceGuidance(
+    verdict,
+    support,
+    mastery,
+    hasCorrectRecord,
+    actions.map((a) => a.id),
+  )
   const feedbackPrompt: FeedbackPrompt = {
     kind: 'feedback',
     prompt_id: `pr_fb_${lesson.turnCounter + 1}`,
@@ -986,12 +1048,10 @@ function practiceFeedbackPlan(
     verdict,
     ...(detail ? { detail } : {}),
     feedback,
-    mastery: {
-      level: kp ? kp.mastery : 0,
-      threshold: kp ? kp.threshold : 0.75,
-      evidence_n: kp ? kp.evidence_n : 0,
-      status: kp?.status,
-    },
+    support,
+    mastery,
+    known: guidance.known,
+    next_step: guidance.next_step,
     actions,
   }
   return {
@@ -1019,6 +1079,7 @@ function retryPlan(lesson: MockLesson, prompt: FeedbackPrompt): SuccessPlan {
   next.actions = [
     { id: 'submit', label: '提交答案', variant: 'primary' },
     { id: 'hint', label: '给点提示', variant: 'secondary' },
+    { id: 'check_step', label: '检查一步', variant: 'secondary' },
     { id: 'question', label: '问老师', variant: 'ghost' },
   ]
   return {
@@ -1044,13 +1105,12 @@ function practiceSummaryPlan(lesson: MockLesson): SuccessPlan {
   }
 }
 
-function questionPlan(
+function followupPlan(
   lesson: MockLesson,
   prompt: Prompt,
-  action: Extract<StudentAction, { type: 'question' }>,
+  question: string,
 ): SuccessPlan {
   const now = Date.now()
-  const question = action.text.trim()
   const stream = addFollowupStream(lesson, prompt, question, now)
   const next = clone(prompt) as Prompt
   next.prompt_id = `${prompt.prompt_id}_q${lesson.turnCounter + 1}`
@@ -1061,6 +1121,14 @@ function questionPlan(
     timelineAdd: [stream.entry],
     versionBump: true,
   }
+}
+
+function questionPlan(
+  lesson: MockLesson,
+  prompt: Prompt,
+  action: Extract<StudentAction, { type: 'question' }>,
+): SuccessPlan {
+  return followupPlan(lesson, prompt, action.text.trim())
 }
 
 function reviewFeedbackPlan(
@@ -1110,6 +1178,7 @@ function reviewFeedbackPlan(
     feedback,
     attempt: { current: 1, max: 1 },
   }
+  const hasMore = progress.index < progress.total
   const feedbackPrompt: FeedbackPrompt = {
     kind: 'feedback',
     prompt_id: `pr_rfb_${progress.index}_${lesson.turnCounter + 1}`,
@@ -1119,8 +1188,10 @@ function reviewFeedbackPlan(
     detail,
     feedback,
     progress,
+    known: ['这道复习题不计入本章的掌握记录。'],
+    next_step: hasMore ? '点「继续下一题」。' : '点「继续」回到讲解/学习。',
     actions: [
-      { id: 'continue', label: progress.index < progress.total ? '继续下一题' : '继续', variant: 'primary' },
+      { id: 'continue', label: hasMore ? '继续下一题' : '继续', variant: 'primary' },
       { id: 'question', label: '问老师', variant: 'ghost' },
     ],
   }
@@ -1203,6 +1274,24 @@ function buildPlan(lesson: MockLesson, action: StudentAction): TurnPlan {
     return questionPlan(lesson, prompt, action)
   }
 
+  if (action.type === 'rephrase') {
+    if (prompt.kind !== 'continue' || !prompt.actions.some((a) => a.id === 'rephrase')) {
+      throw actionNotAllowed()
+    }
+    return followupPlan(lesson, prompt, REPHRASE_REQUEST_TEXT)
+  }
+
+  if (action.type === 'check_step') {
+    if (prompt.kind !== 'question' || !prompt.actions.some((a) => a.id === 'check_step')) {
+      throw actionNotAllowed()
+    }
+    const draft = action.draft?.trim() ?? ''
+    const text = draft
+      ? CHECK_STEP_DRAFT_TEMPLATE.replace('{draft}', draft)
+      : CHECK_STEP_GENERIC_TEXT
+    return followupPlan(lesson, prompt, text)
+  }
+
   if (prompt.kind === 'continue') {
     if (action.type !== 'continue') throw actionNotAllowed()
     if (lesson.reviewEnded) {
@@ -1266,7 +1355,9 @@ function isReviewExpiredNow(lesson: MockLesson): boolean {
 function validateAction(lesson: MockLesson, action: StudentAction): void {
   const snapshot = lesson.snapshot
   const prompt = snapshot.prompt
-  const knownTypes: ActionType[] = ['start', 'submit', 'question', 'hint', 'continue', 'retry', 'skip']
+  const knownTypes: ActionType[] = [
+    'start', 'submit', 'question', 'hint', 'continue', 'retry', 'skip', 'rephrase', 'check_step',
+  ]
   if (!knownTypes.includes(action.type)) throw actionNotAllowed()
 
   if (action.type === 'start') {
@@ -1300,6 +1391,17 @@ function validateAction(lesson: MockLesson, action: StudentAction): void {
     }
     return
   }
+
+  if (action.type === 'check_step') {
+    const draft = (action as { draft?: unknown }).draft
+    if (draft !== undefined && draft !== null) {
+      if (typeof draft !== 'string') throw invalidInput('draft 必须是字符串。', 'draft')
+      if (draft.length > 1000) throw invalidInput('draft 不能超过 1000 字。', 'draft')
+    }
+    return
+  }
+
+  if (action.type === 'rephrase') return
 
   if (action.type !== 'submit') return
 

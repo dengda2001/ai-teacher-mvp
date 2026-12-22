@@ -10,11 +10,13 @@ import unittest
 import uuid
 from contextlib import closing
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 from fastapi.testclient import TestClient
 
 from api.app import create_app
+from api.view import SnapshotBuilder
 from app.seed import CHAPTER_CODE, seed_ch23
 from runtime.teaching.contracts import Explanation, GradeResult
 
@@ -836,10 +838,15 @@ class TurnFlowApiTest(ApiTestBase):
         self.assertEqual(snapshot["prompt"]["stage"], "explain")
         self.assertEqual(snapshot["prompt"]["kp_id"], "kp_1")
         self.assertEqual(
-            [a["id"] for a in snapshot["prompt"]["actions"]], ["continue", "question"]
+            [a["id"] for a in snapshot["prompt"]["actions"]],
+            ["continue", "rephrase", "skip", "question"],
         )
         self.assertEqual(snapshot["prompt"]["actions"][0]["variant"], "primary")
-        self.assertEqual(snapshot["prompt"]["actions"][1]["variant"], "ghost")
+        self.assertEqual(snapshot["prompt"]["actions"][1]["variant"], "secondary")
+        self.assertEqual(snapshot["prompt"]["actions"][1]["label"], "换种讲法")
+        self.assertEqual(snapshot["prompt"]["actions"][2]["variant"], "secondary")
+        self.assertEqual(snapshot["prompt"]["actions"][2]["label"], "我想自己试")
+        self.assertEqual(snapshot["prompt"]["actions"][3]["variant"], "ghost")
         self.assertEqual(snapshot["prompt"]["label"], snapshot["prompt"]["actions"][0]["label"])
         self.assertEqual(len(snapshot["timeline"]), 1)
         entry = snapshot["timeline"][0]
@@ -928,9 +935,11 @@ class TurnFlowApiTest(ApiTestBase):
         self.assertIsNone(prompt["hint"])
         self.assertEqual(prompt["input"]["kind"], "short_text")
         self.assertEqual(
-            [a["id"] for a in prompt["actions"]], ["submit", "skip", "question"]
+            [a["id"] for a in prompt["actions"]],
+            ["submit", "skip", "check_step", "question"],
         )
         self.assertEqual(prompt["actions"][1]["label"], "看解答")
+        self.assertEqual(prompt["actions"][2]["label"], "检查一步")
         question_id = prompt["question_id"]
 
         # skip
@@ -952,9 +961,11 @@ class TurnFlowApiTest(ApiTestBase):
             self.assertNotIn("value", field)
             self.assertNotIn("tolerance", field)
         self.assertEqual(
-            [a["id"] for a in practice_prompt["actions"]], ["submit", "hint", "question"]
+            [a["id"] for a in practice_prompt["actions"]],
+            ["submit", "hint", "check_step", "question"],
         )
         self.assertEqual(practice_prompt["actions"][1]["label"], "给点提示")
+        self.assertEqual(practice_prompt["actions"][2]["label"], "检查一步")
         example_entry = snapshot["timeline"][-1]
         self.assertEqual(example_entry["kind"], "example")
         self.assertEqual(example_entry["question_id"], question_id)
@@ -1023,6 +1034,17 @@ class TurnFlowApiTest(ApiTestBase):
         self.assertEqual(feedback["verdict"], "partial")
         self.assertEqual(feedback["detail"], "需检查字段：R")
         self.assertEqual(feedback["support"], "hint")
+        self.assertEqual(
+            feedback["known"],
+            ["这次作答已经保存，不会扣掉你之前的正确记录。"],
+        )
+        self.assertEqual(
+            feedback["next_step"],
+            "先看上面的反馈，改好后点「再试一次」；也可以点「检查一步」或「问老师」。",
+        )
+        guidance_text = "".join(feedback["known"]) + feedback["next_step"]
+        self.assertNotIn("阈值", guidance_text)
+        self.assertNotIn("次数", guidance_text)
         self.assertEqual(feedback["clarification"], "你是怎么算出电阻的？")
         self.assertNotIn("diagnosis", feedback)
         self.assertEqual(feedback["feedback"], "老师反馈：继续加油。")
@@ -1160,8 +1182,8 @@ class TurnFlowApiTest(ApiTestBase):
         self.assertEqual(response.json()["error"]["code"], "invalid_input")
         self.assertEqual(response.json()["error"]["details"]["field"], "text")
 
-        # 动作不合法（continue prompt 不支持 hint/skip/retry/start）
-        for action_type in ("hint", "skip", "retry"):
+        # 动作不合法（continue prompt 不支持 hint/check_step/retry；skip/rephrase 支持）
+        for action_type in ("hint", "check_step", "retry"):
             response = self.turn(
                 client,
                 lesson_id,
@@ -1192,6 +1214,226 @@ class TurnFlowApiTest(ApiTestBase):
         )
         self.assertEqual(response.json()["error"]["code"], "version_conflict")
         self.assertIn("snapshot", response.json())
+
+    def test_explain_rephrase_maps_to_followup_and_keeps_state(self) -> None:
+        db = self.make_db()
+        teacher = FakeTeacher()
+        grader = FakeGrader()
+        app = self.make_app(db, teacher=teacher, grader=grader)
+        client = TestClient(app)
+        self.login(client)
+        lesson_id = self.open_lesson(client)["lesson_id"]
+
+        events = self.turn(client, lesson_id, self.action("start", 1))
+        snapshot = events[-1]["snapshot"]
+        version = snapshot["version"]
+        self.assertEqual(
+            [a["id"] for a in snapshot["prompt"]["actions"]],
+            ["continue", "rephrase", "skip", "question"],
+        )
+        self.assertEqual(
+            [t for t in snapshot["timeline"] if t["kind"] == "explain"][0][
+                "segment_index"
+            ],
+            1,
+        )
+
+        events = self.turn(client, lesson_id, self.action("rephrase", version))
+        header = next(
+            e["stream"] for e in events if e["type"] == "stream_started"
+        )
+        self.assertEqual(header["kind"], "followup")
+        self.assertEqual(header["stage"], "explain")
+        self.assertIn("换一种讲法", header["question"])
+        snapshot = events[-1]["snapshot"]
+        version = snapshot["version"]
+        self.assertEqual(snapshot["prompt"]["kind"], "continue")
+        self.assertEqual(
+            [a["id"] for a in snapshot["prompt"]["actions"]],
+            ["continue", "rephrase", "skip", "question"],
+        )
+        explain_entries = [t for t in snapshot["timeline"] if t["kind"] == "explain"]
+        self.assertEqual(len(explain_entries), 1)
+        followup = snapshot["timeline"][-1]
+        self.assertEqual(followup["kind"], "followup")
+        self.assertEqual(followup["stage"], "explain")
+        self.assertEqual(followup["question"], header["question"])
+        self.assertEqual(snapshot["progress"]["kps"][0]["evidence_n"], 0)
+        self.assertEqual(teacher.calls.count("answer_stream"), 1)
+        self.assertEqual(grader.calls, [])
+
+        # explain_index 不变：继续后进入下一段讲解
+        events = self.turn(client, lesson_id, self.action("continue", version))
+        header = next(
+            e["stream"] for e in events if e["type"] == "stream_started"
+        )
+        self.assertEqual(header["kind"], "explain")
+        self.assertEqual(header["segment"]["index"], 2)
+        snapshot = events[-1]["snapshot"]
+        self.assertEqual(snapshot["prompt"]["kind"], "continue")
+        self.assertEqual(
+            len([t for t in snapshot["timeline"] if t["kind"] == "explain"]), 2
+        )
+
+    def test_explain_skip_jumps_to_worked_example_and_skips_remaining_segments(self) -> None:
+        db = self.make_db()
+        teacher = FakeTeacher()
+        grader = FakeGrader()
+        app = self.make_app(db, teacher=teacher, grader=grader)
+        client = TestClient(app)
+        self.login(client)
+        lesson_id = self.open_lesson(client)["lesson_id"]
+
+        events = self.turn(client, lesson_id, self.action("start", 1))
+        snapshot = events[-1]["snapshot"]
+        version = snapshot["version"]
+        self.assertIn("skip", [a["id"] for a in snapshot["prompt"]["actions"]])
+        self.assertEqual(teacher.calls.count("explain_stream"), 1)
+
+        # skip 剩余讲解 → 直接到例题，不再新增讲解流
+        events = self.turn(client, lesson_id, self.action("skip", version))
+        types = [e["type"] for e in events]
+        self.assertNotIn("stream_started", types)
+        snapshot = events[-1]["snapshot"]
+        version = snapshot["version"]
+        prompt = snapshot["prompt"]
+        self.assertEqual(prompt["kind"], "question")
+        self.assertEqual(prompt["stage"], "example")
+        self.assertEqual(
+            [a["id"] for a in prompt["actions"]],
+            ["submit", "skip", "check_step", "question"],
+        )
+        self.assertEqual(
+            len([t for t in snapshot["timeline"] if t["kind"] == "explain"]), 1
+        )
+        self.assertEqual(teacher.calls.count("explain_stream"), 1)
+        self.assertEqual(grader.calls, [])
+        self.assertEqual(snapshot["progress"]["kps"][0]["evidence_n"], 0)
+
+        # 例题 skip → practice，仍未补讲剩余段
+        events = self.turn(client, lesson_id, self.action("skip", version))
+        snapshot = events[-1]["snapshot"]
+        prompt = snapshot["prompt"]
+        self.assertEqual(prompt["kind"], "question")
+        self.assertEqual(prompt["stage"], "practice")
+        self.assertEqual(
+            [t["kind"] for t in snapshot["timeline"]],
+            ["explain", "example"],
+        )
+        self.assertTrue(snapshot["timeline"][-1]["skipped"])
+        self.assertEqual(teacher.calls.count("explain_stream"), 1)
+        self.assertEqual(snapshot["progress"]["kps"][0]["evidence_n"], 0)
+
+        # practice 上 skip / rephrase 不合法
+        version = snapshot["version"]
+        for action_type in ("skip", "rephrase"):
+            response = self.turn(
+                client,
+                lesson_id,
+                self.action(action_type, version),
+                expected_status=400,
+            )
+            self.assertEqual(response.json()["error"]["code"], "action_not_allowed")
+
+    def test_check_step_validation_mapping_and_draft_preservation(self) -> None:
+        db = self.make_db()
+        teacher = FakeTeacher()
+        grader = FakeGrader()
+        app = self.make_app(db, teacher=teacher, grader=grader)
+        client = TestClient(app)
+        self.login(client)
+        lesson_id = self.open_lesson(client)["lesson_id"]
+
+        state, _ = self.advance_until(
+            client,
+            lesson_id,
+            lambda p, s: p["kind"] == "question" and p.get("stage") == "example",
+        )
+        version = state["version"]
+        example_qid = state["prompt"]["question_id"]
+        self.assertIn(
+            "check_step", [a["id"] for a in state["prompt"]["actions"]]
+        )
+        # rephrase 只在 explain ContinuePrompt 合法
+        response = self.turn(
+            client, lesson_id, self.action("rephrase", version), expected_status=400
+        )
+        self.assertEqual(response.json()["error"]["code"], "action_not_allowed")
+
+        # draft 校验：非字符串 / 超 1000 字
+        for bad_draft in ("字" * 1001, 123):
+            response = self.turn(
+                client,
+                lesson_id,
+                self.action("check_step", version, draft=bad_draft),
+                expected_status=400,
+            )
+            self.assertEqual(response.json()["error"]["code"], "invalid_input")
+            self.assertEqual(response.json()["error"]["details"]["field"], "draft")
+
+        # 空/缺少 draft → 通用第一步检查文本
+        for extra in ({"draft": ""}, {}):
+            events = self.turn(
+                client, lesson_id, self.action("check_step", version, **extra)
+            )
+            header = next(
+                e["stream"] for e in events if e["type"] == "stream_started"
+            )
+            self.assertEqual(header["kind"], "followup")
+            self.assertEqual(header["stage"], "example")
+            self.assertIn("第一步从哪里开始", header["question"])
+            self.assertIn("先不要给完整答案", header["question"])
+            snapshot = events[-1]["snapshot"]
+            version = snapshot["version"]
+            self.assertEqual(snapshot["prompt"]["kind"], "question")
+            self.assertEqual(snapshot["prompt"]["stage"], "example")
+            self.assertEqual(snapshot["prompt"]["question_id"], example_qid)
+            self.assertEqual(snapshot["timeline"][-1]["kind"], "followup")
+            self.assertEqual(snapshot["timeline"][-1]["stage"], "example")
+            self.assertEqual(grader.calls, [])
+
+        # 带草稿 → 草稿文本进入 question，回答后回同一例题
+        draft = "我写出 I = U / R"
+        events = self.turn(
+            client, lesson_id, self.action("check_step", version, draft=draft)
+        )
+        header = next(
+            e["stream"] for e in events if e["type"] == "stream_started"
+        )
+        self.assertIn(draft, header["question"])
+        snapshot = events[-1]["snapshot"]
+        version = snapshot["version"]
+        self.assertEqual(snapshot["prompt"]["question_id"], example_qid)
+        self.assertEqual(snapshot["timeline"][-1]["question"], header["question"])
+
+        # 进入 practice 后 check_step 不提交、不消耗机会、不写 answer
+        events = self.turn(client, lesson_id, self.action("skip", version))
+        snapshot = events[-1]["snapshot"]
+        version = snapshot["version"]
+        practice = snapshot["prompt"]
+        self.assertEqual(practice["stage"], "practice")
+        self.assertIn("check_step", [a["id"] for a in practice["actions"]])
+        practice_qid = practice["question_id"]
+        events = self.turn(
+            client,
+            lesson_id,
+            self.action("check_step", version, draft="Resistance=4 Ω"),
+        )
+        header = next(
+            e["stream"] for e in events if e["type"] == "stream_started"
+        )
+        self.assertEqual(header["kind"], "followup")
+        self.assertEqual(header["stage"], "practice")
+        self.assertIn("Resistance=4 Ω", header["question"])
+        snapshot = events[-1]["snapshot"]
+        self.assertEqual(snapshot["prompt"]["kind"], "question")
+        self.assertEqual(snapshot["prompt"]["question_id"], practice_qid)
+        self.assertEqual(snapshot["prompt"]["attempt"], {"current": 1, "max": 2})
+        self.assertIsNone(snapshot["prompt"]["hint"])
+        self.assertFalse(
+            any(t["kind"] == "practice" for t in snapshot["timeline"])
+        )
+        self.assertEqual(grader.calls, [])
 
     def test_p6_input_validation(self) -> None:
         db = self.make_db()
@@ -1401,6 +1643,10 @@ class TurnFlowApiTest(ApiTestBase):
         prompt = snapshot["prompt"]
         self.assertEqual(prompt["verdict"], "needs_judge")
         self.assertIn("retry", [a["id"] for a in prompt["actions"]])
+        self.assertEqual(
+            prompt["known"], ["这次作答已经保存，不计分也不算答错。"]
+        )
+        self.assertEqual(prompt["next_step"], "点「再试一次」重新判分。")
         self.assertEqual(prompt["mastery"]["evidence_n"], 0)
         self.assertEqual(snapshot["timeline"][-1]["verdict"], "needs_judge")
 
@@ -1462,8 +1708,20 @@ class ReviewApiTest(ApiTestBase):
         )
         self.assertEqual(review_deadline, self.clock[0] + 5 * 60 * 1000)
 
-        # 截止前 continue：安全重停同一题（不推进、无 timeline）
+        # 复习题不提供 check_step / rephrase / skip 辅助
         version = snapshot["version"]
+        for action_type in ("check_step", "rephrase", "skip"):
+            response = self.turn(
+                client,
+                lesson_id,
+                self.action(action_type, version),
+                expected_status=400,
+            )
+            self.assertEqual(
+                response.json()["error"]["code"], "action_not_allowed"
+            )
+
+        # 截止前 continue：安全重停同一题（不推进、无 timeline）
         qid = review_prompt["question_id"]
         events = self.turn(client, lesson_id, self.action("continue", version))
         snapshot = events[-1]["snapshot"]
@@ -1493,6 +1751,10 @@ class ReviewApiTest(ApiTestBase):
         self.assertNotIn("mastery", feedback)
         self.assertNotIn("hint", feedback)
         self.assertEqual(feedback["progress"], {"index": 1, "total": 2})
+        self.assertEqual(
+            feedback["known"], ["这道复习题不计入本章的掌握记录。"]
+        )
+        self.assertEqual(feedback["next_step"], "点「继续下一题」。")
         self.assertEqual(
             [(a["id"], a["variant"], a["label"]) for a in feedback["actions"]],
             [("continue", "primary", "继续下一题"), ("question", "ghost", "问老师")],
@@ -1559,6 +1821,10 @@ class ReviewApiTest(ApiTestBase):
         feedback2 = snapshot["prompt"]
         self.assertEqual(feedback2["stage"], "review")
         self.assertEqual(feedback2["progress"], {"index": 2, "total": 2})
+        self.assertEqual(
+            feedback2["known"], ["这道复习题不计入本章的掌握记录。"]
+        )
+        self.assertEqual(feedback2["next_step"], "点「继续」回到讲解/学习。")
         self.assertEqual(feedback2["actions"][0]["label"], "继续")
         self.assertNotIn("retry", [a["id"] for a in feedback2["actions"]])
         self.assertEqual(snapshot["timeline"][-1]["attempt"], {"current": 1, "max": 1})
@@ -2150,6 +2416,100 @@ class IdempotencyFailureApiTest(ApiTestBase):
         self.assertEqual(state["version"], version + 1)
         self.assertEqual(state["prompt"]["kind"], "feedback")
         self.assertEqual(state["timeline"][-1]["kind"], "practice")
+
+
+class FeedbackGuidanceViewTest(unittest.TestCase):
+    """view._practice_feedback_guidance 确定性规则单测（不经过图/LLM）。"""
+
+    def _guidance(
+        self,
+        verdict: str,
+        prompt: dict[str, Any],
+        *,
+        progress_row: dict[str, Any] | None = None,
+    ) -> tuple[list[str], str]:
+        builder = object.__new__(SnapshotBuilder)
+        builder.student_id = 2
+        builder.store = SimpleNamespace(
+            repos=SimpleNamespace(
+                progress=SimpleNamespace(
+                    get=lambda student_id, kp_id: progress_row
+                )
+            )
+        )
+        return builder._practice_feedback_guidance(
+            verdict, prompt, {"kp_id": "kp_1"}
+        )
+
+    def test_correct_support_messages_and_pass_conclusion(self) -> None:
+        prompt = {
+            "actions": [
+                {"id": "continue"},
+                {"id": "question"},
+            ],
+            "support": "independent",
+            "mastery": {"level": 0.75, "threshold": 0.75, "evidence_n": 2},
+        }
+        known, next_step = self._guidance("correct", prompt)
+        self.assertEqual(
+            known, ["这道题你独立答对了。", "这个知识点已经达到通过标准。"]
+        )
+        self.assertEqual(next_step, "点「继续」进入下一步。")
+        self.assertNotIn("0.75", "".join(known) + next_step)
+
+        prompt["support"] = "hint"
+        prompt["mastery"] = {"level": 0.5, "threshold": 0.75, "evidence_n": 2}
+        known, _ = self._guidance("correct", prompt)
+        self.assertEqual(known, ["你在提示的帮助下答对了，说明方法已经会了。"])
+
+        prompt["support"] = "unknown"
+        prompt["mastery"] = {"level": 0.0, "threshold": 0.0, "evidence_n": 0}
+        known, _ = self._guidance("correct", prompt)
+        self.assertEqual(known, ["这道题你答对了，做得不错。"])
+
+    def test_incorrect_and_partial_mention_saved_answer_and_retry(self) -> None:
+        prompt = {
+            "actions": [
+                {"id": "continue"},
+                {"id": "retry"},
+                {"id": "question"},
+            ],
+            "mastery": {"level": 0.3333, "threshold": 0.75, "evidence_n": 1},
+        }
+        known, next_step = self._guidance(
+            "partial", prompt, progress_row={"correct_n": 1}
+        )
+        self.assertEqual(
+            known,
+            [
+                "这次作答已经保存，不会扣掉你之前的正确记录。",
+                "这个知识点你已经有过答对记录。",
+            ],
+        )
+        self.assertIn("再试一次", next_step)
+        self.assertIn("检查一步", next_step)
+
+        prompt["actions"] = [{"id": "continue"}, {"id": "question"}]
+        known, next_step = self._guidance(
+            "incorrect", prompt, progress_row={"correct_n": 0}
+        )
+        self.assertEqual(known, ["这次作答已经保存，不会扣掉你之前的正确记录。"])
+        self.assertIn("继续", next_step)
+        self.assertNotIn("再试一次", next_step)
+
+    def test_needs_judge_and_error_guidance(self) -> None:
+        prompt = {"actions": [{"id": "continue"}, {"id": "retry"}, {"id": "question"}]}
+        known, next_step = self._guidance("needs_judge", prompt)
+        self.assertEqual(known, ["这次作答已经保存，不计分也不算答错。"])
+        self.assertEqual(next_step, "点「再试一次」重新判分。")
+
+        prompt["actions"] = [{"id": "continue"}, {"id": "question"}]
+        known, next_step = self._guidance("error", prompt)
+        self.assertEqual(known, ["这次作答已经保存，不计分也不算答错。"])
+        self.assertEqual(next_step, "点「继续」，老师之后会复核。")
+        for text in known + [next_step]:
+            self.assertNotIn("阈值", text)
+            self.assertNotIn("次数", text)
 
 
 if __name__ == "__main__":

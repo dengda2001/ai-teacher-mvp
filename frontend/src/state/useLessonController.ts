@@ -1,4 +1,4 @@
-import { buildStudentInput } from './studentInput'
+import { buildCheckStepDraft, buildStudentInput } from './studentInput'
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import type {
   ApiError,
@@ -685,6 +685,33 @@ export function useLessonController(): LessonController {
         expected_version: snapshot.version,
         input,
         ...(thinkS !== undefined ? { think_s: thinkS } : {}),
+      }
+      void runAction(action)
+      return
+    }
+
+    if (actionId === 'check_step') {
+      if (prompt.kind !== 'question') return
+      const allowed = Array.isArray(prompt.actions) && prompt.actions.some((a) => a.id === 'check_step')
+      if (!allowed) return
+      const draft = buildCheckStepDraft(prompt, s.form.values)
+      const action: StudentAction = {
+        type: 'check_step',
+        action_id: newActionId(),
+        expected_version: snapshot.version,
+        ...(draft !== undefined ? { draft } : {}),
+      }
+      void runAction(action)
+      return
+    }
+
+    if (actionId === 'rephrase') {
+      const allowed = Array.isArray(prompt.actions) && prompt.actions.some((a) => a.id === 'rephrase')
+      if (!allowed) return
+      const action: StudentAction = {
+        type: 'rephrase',
+        action_id: newActionId(),
+        expected_version: snapshot.version,
       }
       void runAction(action)
       return

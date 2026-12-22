@@ -465,6 +465,20 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .feedback-box .fb-text { font-size: 14.5px; line-height: 1.65; }
 .feedback-box .fb-title { font-weight: 700; font-size: 13px; margin-bottom: 2px; display: flex; gap: 6px; align-items: center; }
 .mastery-line { font-size: 12px; color: var(--muted); margin-top: 6px; font-variant-numeric: tabular-nums; }
+.feedback-guidance {
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px dashed rgba(30, 38, 51, .14);
+  display: grid;
+  gap: 7px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.guidance-block { min-width: 0; }
+.guidance-label { font-size: 11px; font-weight: 700; letter-spacing: .06em; color: var(--muted); margin-bottom: 2px; }
+.guidance-block.next .guidance-label { color: var(--accent); }
+.guidance-list { margin: 0; padding-left: 1.2em; color: var(--ink-2); overflow-wrap: anywhere; }
+.guidance-step { color: var(--ink); overflow-wrap: anywhere; }
 
 .expired-banner {
   display: flex;
@@ -672,6 +686,11 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   .screen { padding: 18px 14px 36px; gap: 20px; }
   .screen-card { padding: 22px 18px 20px; }
   .screen-title { font-size: 24px; }
+}
+@media (max-width: 480px) {
+  .actions { gap: 6px 8px; }
+  .actions .btn { padding: 8px 11px; font-size: 13px; max-width: 100%; }
+  .feedback-guidance { font-size: 12.5px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .cursor { animation: none; }

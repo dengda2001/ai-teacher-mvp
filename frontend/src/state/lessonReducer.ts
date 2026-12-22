@@ -486,9 +486,15 @@ export function lessonReducer(state: LessonState, action: LessonAction): LessonS
           const prevPrompt = state.snapshot?.prompt ?? null
           const nextSnapshot = event.snapshot
           const hadError = state.turnHadError
+          // T16 helpers must not toggle the ask composer or clear drafts.
+          const helperAction =
+            state.inFlightAction?.type === 'rephrase' ||
+            state.inFlightAction?.type === 'check_step' ||
+            state.inFlightAction?.type === 'skip'
           let form = reconcileForm(state.form, prevPrompt, nextSnapshot.prompt)
           if (
             !hadError &&
+            !helperAction &&
             form.askDraft.trim().length > 0 &&
             hasQuestionAction(nextSnapshot.prompt) &&
             !form.askOpen

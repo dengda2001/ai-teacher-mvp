@@ -15,7 +15,16 @@ import { formatCountdown } from '../state/timing'
 import type { LessonController } from '../state/useLessonController'
 import type { LessonState } from '../state/lessonReducer'
 
-const KNOWN_ACTION_IDS = new Set(['submit', 'question', 'hint', 'continue', 'retry', 'skip'])
+const KNOWN_ACTION_IDS = new Set([
+  'submit',
+  'question',
+  'hint',
+  'continue',
+  'retry',
+  'skip',
+  'rephrase',
+  'check_step',
+])
 
 function hasQuestionAction(prompt: Prompt | null): boolean {
   if (!prompt || prompt.kind === 'summary') return false
@@ -42,7 +51,13 @@ function isSupportedInput(prompt: QuestionPrompt): boolean {
 
 function isStreamingFollowup(state: LessonState): boolean {
   if (state.busy !== 'streaming') return false
-  if (state.inFlightAction?.type === 'question') return true
+  if (
+    state.inFlightAction?.type === 'question' ||
+    state.inFlightAction?.type === 'rephrase' ||
+    state.inFlightAction?.type === 'check_step'
+  ) {
+    return true
+  }
   return Object.values(state.streams).some((record) => record.header.kind === 'followup')
 }
 
@@ -386,7 +401,26 @@ function FeedbackBody({ prompt }: { prompt: FeedbackPrompt }) {
           {prompt.clarification ? (
             <p className="ask-hint">{prompt.clarification}</p>
           ) : null}
-          {prompt.mastery && prompt.verdict === 'correct' && prompt.support ? (
+          {prompt.known?.length || prompt.next_step ? (
+            <div className="feedback-guidance">
+              {prompt.known?.length ? (
+                <div className="guidance-block">
+                  <div className="guidance-label">已会内容</div>
+                  <ul className="guidance-list">
+                    {prompt.known.map((item, idx) => (
+                      <li key={idx}>{item}</li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+              {prompt.next_step ? (
+                <div className="guidance-block next">
+                  <div className="guidance-label">下一步</div>
+                  <div className="guidance-step">{prompt.next_step}</div>
+                </div>
+              ) : null}
+            </div>
+          ) : prompt.mastery && prompt.verdict === 'correct' && prompt.support ? (
             <div className="mastery-line">
               {{
                 independent: '这道题你首次作答就独立答对了。',
@@ -734,6 +768,7 @@ export function Dock({ controller }: { controller: LessonController }) {
       </div>
     )
   } else if (prompt.kind === 'continue') {
+    const followupStreaming = isStreamingFollowup(state)
     const showAsk = hasQuestionAction(prompt) && (state.form.askOpen || streaming)
     content = (
       <div className={streaming ? 'streaming-dock' : undefined}>
@@ -742,11 +777,15 @@ export function Dock({ controller }: { controller: LessonController }) {
           timing={timing}
           kpLabel={kpLabel}
           kickerOverride={streaming ? '正在讲解' : undefined}
-          progressOverride={streaming ? '可先写下问题' : undefined}
+          progressOverride={
+            followupStreaming ? '老师正在回答你的追问…' : streaming ? '可先写下问题' : undefined
+          }
         />
         {streaming ? (
           <p className="streaming-note">
-            老师正在讲解这一段。你可以先打字，流式结束后发送按钮会恢复；现在不能提交。
+            {followupStreaming
+              ? '老师正在回答你的追问；草稿会保留，回答完会回到这一段。'
+              : '老师正在讲解这一段。你可以先打字，流式结束后发送按钮会恢复；现在不能提交。'}
           </p>
         ) : null}
         <h2 className="dock-stem">这一段讲完了。继续下一段？</h2>

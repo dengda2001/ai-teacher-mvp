@@ -277,6 +277,55 @@ class FollowupGraphTest(unittest.TestCase):
         self.assertEqual(teacher.answer_calls[0]["last_node"], "explain_kp")
         self.assertTrue(teacher.answer_calls[0]["before_answer"])
 
+    def test_explain_skip_goes_to_worked_example_then_practice_without_extra_explain(self) -> None:
+        teacher = FakeTeacher()
+        graph, config, _ = self._make_graph(teacher=teacher)
+        _, first = self._reach_interrupt(graph, config, "student_turn")
+        self.assertEqual(first["last_node"], "explain_kp")
+        state_before = graph.get_state(config).values
+        segment_count = len(state_before["explain_segments"])
+        self.assertGreater(segment_count, 1)
+        self.assertEqual(len(teacher.explain_materials), 1)
+        snapshot_before = self._snapshot()
+
+        # explain skip → worked_example interrupt，跳过剩余讲解，不新增讲解流或证据
+        out = graph.invoke(Command(resume={"type": "skip"}), config=config)
+        payload = self._payload(out)
+        self.assertEqual(payload["type"], "example_question")
+        state = graph.get_state(config).values
+        self.assertTrue(state["explain_done"])
+        self.assertEqual(state["explain_index"], segment_count)
+        self.assertIsNone(state["pending_question"])
+        self.assertEqual(state["last_node"], "explain_kp")
+        self.assertEqual(len(teacher.explain_materials), 1)
+        self.assertEqual(self._snapshot(), snapshot_before)
+
+        # 跳过例题 → practice；仍不再进入 explain
+        out = graph.invoke(Command(resume={"type": "skip"}), config=config)
+        payload = self._payload(out)
+        self.assertEqual(payload["type"], "practice_question")
+        state = graph.get_state(config).values
+        self.assertTrue(state["explain_done"])
+        self.assertEqual(state["explain_index"], segment_count)
+        self.assertEqual(len(teacher.explain_materials), 1)
+        self.assertEqual(self._snapshot(), snapshot_before)
+        q_id = int(payload["q_id"])
+
+        # 跳过后练习追问仍回同一题、保留 state/证据不变
+        out = graph.invoke(
+            Command(resume={"type": "question", "text": "第一步怎么开始?"}),
+            config=config,
+        )
+        payload = self._payload(out)
+        self.assertEqual(payload["type"], "practice_question")
+        self.assertEqual(int(payload["q_id"]), q_id)
+        state = graph.get_state(config).values
+        self.assertEqual(state["last_node"], "practice")
+        self.assertIsNone(state["pending_question"])
+        self.assertEqual(self._snapshot(), snapshot_before)
+        self.assertEqual(teacher.answer_calls[-1]["last_node"], "practice")
+        self.assertTrue(teacher.answer_calls[-1]["before_answer"])
+
     def test_worked_example_question_returns_to_same_example(self) -> None:
         teacher = FakeTeacher()
         graph, config, _ = self._make_graph(teacher=teacher)
