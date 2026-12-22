@@ -61,7 +61,7 @@
 | P5 | retry 表单/提示 | 表单身份以 `question_id`（+ form epoch）为键；`prompt_id` 仅实例标识，绝不作表单 key。新 `question_id` 清空输入与提示；hint/followup 保留两者；`retry` **保留已输入值、清空提示显示/历史**（对应图 `hint_level=0`/`hint_text=None`）。 |
 | P6 | 输入校验 | numeric 必须包含所有数值键 `fields[].key`，可附带 `written[].key`，每个数值字段都必须是非空白字符串，整段可解析为数值或算式，可带兼容单位。服务端记录原始字符串。字段值非法时返回 400 `invalid_input`，`details.field` 指明字段，不扣作答机会。缺数值键、含未知键或 short_text 纯空白也返回 400 `invalid_input`。任一必填字段 trim 后为空时禁用提交。 |
 | P7 | 认证 | 同源 BFF 使用 HttpOnly + SameSite=Lax session cookie；M1a 提供 dev-only `POST /api/auth/dev-login` 设置 demo-student cookie；`GET /api/me` 返回 `{student_id, display_name}`；POST 端点校验 Origin/Referer（CSRF 防护），M1a 无独立 CSRF token。401 清空内存态并引导 dev 登录/开课页；403 显示无权限提示。`localStorage` key `ait:lesson:{student_id}`；logout 清本地存储。方案 2 原生 EventSource 可携同源 cookie。 |
-| P8 | M1a 无试听 | M1a `POST /api/lessons` 恒用 `single_40min`（扣 1 课时，`credit_txn.reason=lesson_use/2`，每 `lesson_session` 唯一），无 trial 逻辑；`trial_40min` 延后 M1b（PRD M1a「学生可试听」验收偏差记录）。开课顺序：auth → chapter 检查（完成 409 `chapter_complete`；`NEEDS_REVIEW` 或无可用可教学 KP 409 `chapter_not_available`）→ active 复用（不扣费；含过期 active 原样返回）→ 余额检查（不足 402 `insufficient_credit`）→ 原子创建 session + 扣 1 课时 + `lesson_started`/`credit_used` 事件 → 返回 v1 快照（`prompt:null`）。 |
+| P8 | 续课与开课 | 优先免费复用 active。新课使用 single_40min，按产品 credit_cost 原子扣费。专项巩固须确认。 |
 | P9 | 持久化 | 见 P3：幂等记录与 turn/timeline 日志由适配层表 `turn_idempotency` / `turn_log` 持久化在主 SQLite DB（见 `docs/contracts.md` §13），不再有“内存可先/M1b 再持久化”的临时方案。 |
 
 ---
@@ -135,6 +135,8 @@
 
 `chapter_id` 可省略，默认取目录中第一章。多章客户端应显式发送所选章节编号。ID 编码与别名规则见 §7.2（真实种子章节 code 为 `ch23-heating-effect-of-an-electric-current`；接受 `ch23` 别名并映射到同一章；对外响应中的 `chapter.id` 统一用不透明字符串，fixture 使用完整 code）。
 
+目录 chapter.next 包含 kind（resume、completed、normal、remedial、unavailable）、targets（标题数组）和 credit_cost。开课请求可带布尔字段 resume_only 或 remedial，不能同时为 true。续课传 resume_only:true，确认专项巩固后传 remedial:true，普通课程可省略两项。
+
 响应：**HTTP 200 JSON**（不是 SSE），类型 `OpenLessonResponse`：
 
 ```json
@@ -146,14 +148,11 @@
 处理顺序（P8 定稿）：
 
 1. **认证**：未登录 → 401 `unauthorized`。
-2. **章节检查**：
-   - 章节已完成（mastered）→ 409 `chapter_complete`（附 `snapshot` 如有）；
-   - 章节处于 `NEEDS_REVIEW` 或没有可用的可教学 KP → 409 `chapter_not_available`。
-3. **active 课次复用（不扣费）**：
-   - 存在 active 课次（**包括已过 `ends_at` 但尚未结算的过期 active**，见 P4a/§6.5）→ 不建新课次、不扣课时，返回 `{ lesson_id, created:false, snapshot }`。过期课次的 snapshot 仍为 `status:"active"`、lesson deadline 为过去时刻（前端显示过期态）；其后任何动作/晚到 resume 由时间盒守卫结算为 summary(timeout)。只有 summary 结束该课次后，下一次开课才会创建新节。
+2. **复用课次**。已存在 active 时直接返回原课次，created 为 false，不扣费。包括已过期但尚未结算的课次，后续动作触发超时结算。
+3. **校验新课资格**。原课已结束且请求仅续课、开课类型变化或无可用内容均返回 409 chapter_not_available。已完成章节返回 409 chapter_complete。优先继续未学完的内容，仅余待补救点时检查可评分题量。
 4. **余额检查**：课时余额不足 → 402 `insufficient_credit`。
-5. **开课事务（原子）**：创建 `lesson_session`（`single_40min`，40 分钟）并显式把 `version` 置 `1`（schema 默认 0，见 §7.2 开课接缝）、扣 1 课时（`credit_txn`，`reason=lesson_use/2`，每个 `lesson_session` 唯一）、写 `lesson_started` 与 `credit_used` 事件、**并在提交 v1 快照前 seed `kp_progress`**（首个可教学 KP 置 `current`，保证 `snapshot.progress.current_kp_id` 非 null；见 §7.2 开课接缝）→ 返回 `{ lesson_id, created:true, snapshot(v1, prompt:null, timeline:[], progress seeded) }`。
-6. **M1a 无试听（P8）**：`POST /api/lessons` 恒使用 `single_40min` 并扣 1 课时；**M1a 不实现 trial/试用逻辑**，`trial_40min` 延后到 M1b（与 PRD M1a「学生可试听」验收的偏差见 §0 D27 与决策记录）。
+5. **开课事务（原子）**：创建 `lesson_session`（`single_40min`，40 分钟）并显式把 `version` 置 `1`（schema 默认 0，见 §7.2 开课接缝）、按产品配置扣课时（`credit_txn`，`reason=lesson_use/2`，每个 `lesson_session` 唯一）、写 `lesson_started` 与 `credit_used` 事件、**并在提交 v1 快照前 seed `kp_progress`**（首个可教学 KP 置 `current`，保证 `snapshot.progress.current_kp_id` 非 null；见 §7.2 开课接缝）→ 返回 `{ lesson_id, created:true, snapshot(v1, prompt:null, timeline:[], progress seeded) }`。
+6. **M1a 无试听（P8）**：`POST /api/lessons` 新建课次使用 `single_40min` 并按配置扣费；**M1a 不实现 trial/试用逻辑**，`trial_40min` 延后到 M1b（与 PRD M1a「学生可试听」验收的偏差见 §0 D27 与决策记录）。
 
 > 开课响应不含首轮讲解/复习题；首轮由前端在收到 `prompt==null && in_progress_turn_id==null && status=="active"` 的快照后，立即对 `/turn` 发送 `start` 动作驱动（§6.1）。首轮 SSE 流时序：
 
@@ -360,7 +359,7 @@ data: {"type":"stream_delta","turn_id":"t_004","seq":42,"at_ms":1765960030500,"s
 | `question` + `stage:"practice"` | `practice` interrupt `practice_question` | `stem`, `input`, `progress`, `hint`, `hints`, `attempt:{current,max}`, `actions:[submit, hint, question]` | 练习题卡 + 多字段输入 + 提示区；hint 不设前端封顶；提交后进入 `FeedbackPrompt(stage:"practice")` |
 | `continue` | `student_turn` 且 `last_node="explain_kp"` | `prompt_id`, `stage:"explain"`, `kp_id`, `label`（服务端给主按钮文案）, `actions:[continue, question]` | 讲解结束后的继续按钮 + 问老师入口 |
 | `feedback` | `student_turn` 且 `last_node="grade"`（practice）或 `last_node="review_feedback"`（review） | **`stage`（必填：`"practice"\|"review"`）**, `question_id`, `verdict`, `detail?`, `feedback`, `mastery?`, `progress?`（review 1-based）, `actions` | 反馈面板（全部 6 种 verdict 样式）+ `actions`（按服务端顺序/文案）。practice：`mastery` 有值，`actions` 可为 continue / retry? / question（**若 actions 含 retry 就显示，含 needs_judge/error 后**）；review：省略 `mastery`，`actions` 仅 continue（primary）+ question（ghost），无 retry/hint，可带 `progress`；显示 verdict/feedback（及 detail 如有） |
-| `summary` | `summary` 节点（或过期结算的时间盒守卫返回） | `chapter_complete`, `text`, `covered_kp_ids`, `weak_kp_ids`, `lesson_status:"ended"`, `next`, `actions:[]` | 本节总结 + 下一节/本章完成态；`next.kind="next_lesson"` 调用 `POST /api/lessons`（不是 turn 动作）；`next.kind="chapter_complete"` 显示完成态/禁用动作，不发 POST；`next:null` 只展示总结不渲染主按钮 |
+| `summary` | `summary` 节点（或过期结算的时间盒守卫返回） | `chapter_complete`, `text`, `covered_kp_ids`, `weak_kp_ids`, `lesson_status:"ended"`, `next`, `actions:[]` | 目录与总结共享开课资格。刷新时重新计算 next，保留原总结正文。 |
 
 通用约定：
 
@@ -477,6 +476,8 @@ idle（有 prompt）
  ├─ 流式期间：可打字（答案与追问草稿都可编辑），发送禁用
  └─ 计时到 0 ──▶ 派生过期提示态（不自动发动作；输入禁用、显示结算按钮）
 ended（summary prompt）
+ ├─ next.kind="resume" → 免费续课
+ ├─ next.kind="remedial" → 展示目标和费用，确认后开课
  ├─ next.kind="next_lesson" ──▶ 点击后 POST /api/lessons（纯 JSON）→ 新 snapshot
  ├─ next.kind="chapter_complete" ──▶ 完成态/禁用，不 POST
  └─ next=null ──▶ 仅展示总结
@@ -618,7 +619,7 @@ idle(ContinuePrompt) --continue--> SSE: turn_started → stream_started(explain,
 | `interrupt({type:"student_turn", last_node:"explain_kp", options:[continue,question]})` | `ContinuePrompt(label 根据 next segment/example/practice 动态生成，actions from options)`；同一 turn 还可能先有 explain 流 |
 | `interrupt({type:"student_turn", last_node:"grade", options:[continue,question,(retry)]})` | `FeedbackPrompt(stage:"practice", question_id=encode(q_id), verdict=map(state.last_verdict), detail 可省略（TeachingState 没有 last_detail；如需明细由适配层从 turn log 捕获的判分结果补）, feedback=state.last_feedback, mastery=from(kp_progress), actions from options)`；图在 `attempt<MAX_ATTEMPTS=2` 时无论 verdict（含 needs_judge/error）都可给 retry，适配层原样透出 options |
 | `interrupt({type:"student_turn", last_node:"review_feedback", options:[continue,question]})` | `FeedbackPrompt(stage:"review", question_id=encode(q_id), verdict=map(state.review_result.verdict / state.last_verdict), detail=state.review_result.detail（空串可省略）, feedback=state.review_result.feedback（回退 state.last_feedback）, progress:{index:review_result.index+1,total}, attempt 固定 {current:1,max:1}（review 无 retry、attempt_no=1，不要用 2）, mastery 省略（undefined）, actions from options（仅 continue primary + question ghost，无 retry/hint）)`；`q_id` 取自 `state.review_result.item_version_id`（回退 `state.current_item_version_id`）；`TeachingState` 没有 `last_detail`，detail 只来自 `review_result.detail`；`review_result.score` 前端契约不使用（不输出）；图 `review_result.index` 为 0-based，适配层必须 +1；timeline 对应 `ReviewEntry`（含 verdict/detail/feedback/attempt={current:1,max:1}）；同 turn 若 `review_result.has_more` 为真，continue 立即出下一道 review_question，否则进入 review_end → explain_kp；反馈门 `continue` 会清 `current_item_version_id`，后续 explain 阶段追问不会把旧复习题注入 `current_item` |
-| `summary` 节点返回（含过期时间盒守卫触发） | `SummaryPrompt(text=最后一条 AIMessage 内容（原始整数 KP id 需适配层渲染为标题或后处理）, chapter_complete, covered_kp_ids/weak_kp_ids 取自 lesson_summary memory.structured 或重算, lesson_status:"ended", next = chapter_complete ? {kind:"chapter_complete",...} : {kind:"next_lesson",...}（无下一节时可 null）)`；同时 `snapshot.status="ended"`。若是 lesson 时间盒超时触发：`lesson.ended_reason="timeout"`，写 `lesson_timeout` 事件 + `lesson_summary` memory |
+| `summary` 节点返回（含过期时间盒守卫触发） | `SummaryPrompt(text=最后一条 AIMessage 内容（原始整数 KP id 需适配层渲染为标题或后处理）, chapter_complete, covered_kp_ids/weak_kp_ids 取自 lesson_summary memory.structured 或重算, lesson_status:"ended", next = 按当前开课资格映射)`；同时 `snapshot.status="ended"`。若是 lesson 时间盒超时触发：`lesson.ended_reason="timeout"`，写 `lesson_timeout` 事件 + `lesson_summary` memory |
 | `get_stream_writer()` → `{type:"explain_chunk", segment_index, segment_id, text}` | 每个流一个 `StreamHeader{kind:"explain", stream_id, entry_id, kp_id, kp_title, segment:{id,index:segment_index+1,total,title,goal}, visuals, equations}` + 该流自己的 `stream_delta`；`entry_id` 每段唯一；一个 turn 可有多个 explain 流（如 continuation 到下一 KP） |
 | `get_stream_writer()` → `{type:"followup_chunk", last_node, text}` | 每个流一个 `StreamHeader{kind:"followup", stream_id, entry_id, question:<来自 action 或 turn 日志>, stage:map(last_node)}`（`last_node` 为 `review_feedback` 时映射 `stage:"feedback"`，反馈后可见性可讨论答案）+ `stream_delta`；若追问后同 turn 又进入 explain_kp，则后一个 `stream_started(explain)` 有新的 `stream_id`/`entry_id` |
 | `state.messages` 的 `AIMessage.response_metadata.meta`（`kind=explain/followup/summary/**solution**`） | timeline 的 `explain` / `followup` / `summary` / `example` 条目（需结合 turn 日志与 repos 数据补全） |
@@ -670,7 +671,7 @@ idle(ContinuePrompt) --continue--> SSE: turn_started → stream_started(explain,
    - `chapter.id`：真实种子章节 code 为 `ch23-heating-effect-of-an-electric-current`；`POST /api/lessons` 接受别名 `ch23` 并映射到同一章；快照/fixture 统一返回完整 code。
    - 示例映射：内部 `chapter.id=23` ↔ 外部 `ch23-heating-effect-of-an-electric-current`（别名 `ch23`）；`knowledge_point.id=1` ↔ `kp_1`（fixture 示例）；`item_version.id=101` ↔ `iv_1`；`lesson_session.id=42` ↔ `les_<opaque>`；`prompt_id`/`entry_id`/`stream_id`/`turn_id` 由适配层生成不透明唯一值（如 UUID/ULID 或 `lesson_id:seq` 派生），不保证可逆。
    - PRD “10 KP” 包含 1 个非教学公式表（`is_teachable=0`），`progress.kps` 只返回 9 个可教学大纲节点（见 §4.2）。
-10. **章节完整性**：chapter_complete 时 `SummaryPrompt.next.kind="chapter_complete"`，前端显示完成态/禁用动作，不调用 `POST /api/lessons`；`chapter_complete=false` 时 `next.kind="next_lesson"`。
+10. **章节完整性**。优先恢复进行中的课次，已完成且无进行中课次时禁用开课。
 11. **开课事务与计费（P8）**：`POST /api/lessons` 为纯 JSON；严格按 §2.2 顺序处理（auth → chapter 检查 → active 复用含过期 active → 余额 → 事务创建 + 扣 1 课时 `single_40min`/`credit_txn.reason=lesson_use/2` + `lesson_started`/`credit_used` 事件 + seed `kp_progress`）。**`lesson_session.version` schema 默认 0，开课事务必须显式把它置为 `1`**（并在同一事务写入/返回 v1 快照），否则首个 `start` 动作的 `expected_version=1` 会被乐观锁拒绝；`last_seq` 从 0 开始，首个事件 `seq=1`。无 trial 逻辑（`trial_40min` 延后 M1b）；重复 POST / 过期 active 复用不重复扣费；返回 v1 快照（`prompt:null`），首轮由前端 `start` 动作驱动。
 
 ### 7.3 图规则与前端契约的对应检查表
@@ -684,7 +685,7 @@ idle(ContinuePrompt) --continue--> SSE: turn_started → stream_started(explain,
 | `partial` 按错计 mastery | verdict `partial` 显示「部分正确（按未通过计）」；progress.mastery 来自服务端 |
 | example 不算 mastery | 时间线 example 卡不显示掌握度变化；`skipped` 与 `self_check` 区分展示 |
 | review 提交/追问/到期（P1） | 提交 → `FeedbackPrompt(stage:"review")`（无 mastery、仅 continue/question）→ 反馈后可追问回同门；continue → 下一题或最后一道 `review_end -> explain_kp` 同 turn 流式；未提交到点无反馈门直接 `review_end`；追问期间到期同 turn followup + explain 双流；截止前 `continue` 安全重停原题 |
-| `summary` 结束本节、章节可能 in_progress | `chapter_complete` 决定 `next.kind`：true → `chapter_complete`（完成态/禁用，不 POST）；false → `next_lesson`（点击 `POST /api/lessons`）；`next:null` 安全处理 |
+| 总结下一步 | resume 续课，next_lesson 普通新课，remedial 确认巩固，chapter_complete 完成，null 隐藏按钮 |
 | 40 分钟时间盒 / 复习 5 分钟截止 | 顶栏 lesson 倒计时 + 复习卡 review 倒计时（可共存/相等）；动态过期态 + `continue` 结算；过期 active（含 >60s grace）不自动过期，任意动作/晚到 resume 触发 summary(timeout)；lesson 与 review 截止相等时 lesson 超时优先（P4a） |
 | 输入校验（P6） | numeric 必须包含所有数值键 `fields[].key`，可附带 `written[].key`，每个数值字段都必须是非空白字符串，整段可解析为数值或算式，可带兼容单位。short_text 不可纯空白。任一必填字段为空时禁用提交。字段值非法时返回 400 `invalid_input`，`details.field` 指明字段，不扣作答机会。 |
 | 开课首轮（P4b） | `POST /api/lessons` 纯 JSON 返回 v1（prompt:null）；前端自动 POST `/turn` 发送 `start`；`start` 仅在 active + prompt==null + in_progress_turn_id==null 时合法 |

@@ -348,6 +348,20 @@ def _actions_from_options(
 # SnapshotBuilder
 # ---------------------------------------------------------------------------
 
+def lesson_offer(bff: Any, student_id: int, chapter_id: int, *,
+                 ignore_session_id: int | None = None) -> dict[str, Any]:
+    decision = bff.lesson_eligibility(student_id, chapter_id, ignore_session_id=ignore_session_id)
+    kind = decision["kind"]
+    cost = 0
+    if kind in ("normal", "remedial"):
+        product = bff.get_product("single_40min")
+        if not product or product["status"] != 0:
+            kind = "unavailable"
+        else:
+            cost = int(product["credit_cost"])
+    return {"kind": kind, "targets": decision["targets"], "credit_cost": cost}
+
+
 class SnapshotBuilder:
     def __init__(self, store: Any, session: dict[str, Any], now_ms: int) -> None:
         self.store = store
@@ -361,6 +375,17 @@ class SnapshotBuilder:
         self.chapter = self.bff.get_chapter(self.chapter_id) or {}
         subject = store.repos.content.subject(self.chapter_id) or {}
         self.subject = subject
+
+    def summary_next(self) -> dict[str, Any] | None:
+        offer = lesson_offer(self.bff, self.student_id, self.chapter_id,
+                             ignore_session_id=self.session_id)
+        if offer["kind"] == "completed":
+            return {"kind": "chapter_complete", "label": "本章已完成"}
+        labels = {"normal": "开始下一节", "remedial": "开始专项巩固", "resume": "继续学习"}
+        if offer["kind"] not in labels:
+            return None
+        return {**offer, "kind": "next_lesson" if offer["kind"] == "normal" else offer["kind"],
+                "label": labels[offer["kind"]]}
 
     # ------------------------------------------------------------ 基础查询
     def item_row(self, item_version_id: Any) -> dict[str, Any] | None:
@@ -560,6 +585,9 @@ class SnapshotBuilder:
                 timeline.append(clean)
         if prompt is _UNSET:
             prompt_obj, latest_meta = self.latest_prompt_from_logs(log_rows)
+            # Keep historical summary text, but refresh actions after another lesson opens.
+            if prompt_obj and prompt_obj.get("kind") == "summary":
+                prompt_obj["next"] = self.summary_next()
             if prompt_meta is None:
                 prompt_meta = latest_meta
         else:
@@ -1061,11 +1089,7 @@ class SnapshotBuilder:
             "text": text,
             "covered_kp_ids": covered_ext,
             "weak_kp_ids": weak_ext,
-            "next": (
-                {"kind": "chapter_complete", "label": "本章已完成"}
-                if chapter_complete
-                else {"kind": "next_lesson", "label": "开始下一节"}
-            ),
+            "next": self.summary_next(),
             "actions": [],
         }
         entry: dict[str, Any] = {

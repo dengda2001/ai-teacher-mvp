@@ -156,8 +156,8 @@ export interface LessonController {
   logout: () => void
   retryBoot: () => void
   getChapters: () => Promise<ChaptersResponse>
-  openLesson: (id: string) => void
-  nextLesson: () => void
+  openLesson: (id: string, mode?: 'resume' | 'remedial') => void
+  nextLesson: (mode?: 'resume' | 'remedial') => void
   performAction: (actionId: string) => void
   settleExpired: () => void
   sendAsk: () => void
@@ -551,7 +551,7 @@ export function useLessonController(): LessonController {
     dispatch({ type: 'AUTH_REQUIRED' })
   }
 
-  async function openLessonInternal(isNext: boolean, chapterId?: string): Promise<void> {
+  async function openLessonInternal(isNext: boolean, chapterId?: string, mode?: 'resume' | 'remedial'): Promise<void> {
     if (busyRef.current) return
     const s = stateRef.current
     if (isNext && s.openingNext) return
@@ -561,7 +561,11 @@ export function useLessonController(): LessonController {
     let lessonId = ''
     let snapshot: Snapshot | null = null
     try {
-      const res = await transport.openLesson({ chapter_id: isNext ? s.snapshot?.chapter.id : chapterId })
+      const res = await transport.openLesson({
+        chapter_id: isNext ? s.snapshot?.chapter.id : chapterId,
+        ...(mode === 'resume' && { resume_only: true }),
+        ...(mode === 'remedial' && { remedial: true }),
+      })
       if (unmountedRef.current) return
       lessonId = res.lesson_id
       snapshot = res.snapshot
@@ -572,7 +576,7 @@ export function useLessonController(): LessonController {
         lessonId,
         snapshot,
         perf: performance.now(),
-        toast: isNext ? '已开始下一节' : undefined,
+        toast: isNext && res.created ? '已开始下一节' : undefined,
       })
     } catch (raw) {
       if (unmountedRef.current) return
@@ -768,8 +772,8 @@ export function useLessonController(): LessonController {
     logout: () => void logout(),
     retryBoot: () => void boot(),
     getChapters: transport.getChapters,
-    openLesson: id => void openLessonInternal(false, id),
-    nextLesson: () => void openLessonInternal(true),
+    openLesson: (id, mode) => void openLessonInternal(false, id, mode),
+    nextLesson: mode => void openLessonInternal(true, undefined, mode),
     performAction,
     settleExpired,
     sendAsk,

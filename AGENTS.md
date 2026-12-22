@@ -24,3 +24,9 @@ Managed by Trellis. Edits outside this block are preserved; edits inside may be 
 
 - dd's personal wiki index: `/Users/dd/wiki/INDEX.md`. Read it on demand when a task needs career, learning, or personal constraints.
 - The wiki is private. Do not copy family, finance, performance, health, or other sensitive details into this repository, commits, external services, or generated docs; keep this pointer only.
+
+## 开发与测试分工
+
+- 功能实现按批次进行，开发子代理使用 GPT-6.3 Astra low，同时最多两个。
+- 测试范围、用例设计、测试代码编写和失败分析由开发方负责。测试环节仅将已确定的测试命令执行与结果回报交给 GPT-5.6 Luna medium。
+- 简单文档及任务整理用 GPT-5.6 Luna。用户要求的提交和 Trellis finish 收尾使用 GPT-5.6 Luna medium。

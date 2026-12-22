@@ -760,7 +760,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .answer-part > label { display: block; padding: 5px 0; }
 .answer-part > label input { margin-right: 8px; }
 
-.chapter-row { display: flex; align-items: center; gap: 16px; justify-content: space-between; padding: 16px 0; border-top: 1px solid var(--line); }
+.chapter-row { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; justify-content: space-between; padding: 16px 0; border-top: 1px solid var(--line); }
+.chapter-row > div { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
 .chapter-row h2 { margin: 4px 0 0; font-size: 17px; overflow-wrap: anywhere; }
 .chapter-row small { color: var(--muted); }
 .chapter-row .btn { flex-shrink: 0; }

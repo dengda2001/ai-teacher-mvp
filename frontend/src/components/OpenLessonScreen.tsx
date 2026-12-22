@@ -1,3 +1,4 @@
+import { LessonAction } from './LessonAction'
 import { useEffect, useState } from 'react'
 import type { ApiError, MeResponse, Snapshot, ChaptersResponse, ChapterSummary } from '../api/contract'
 import { kpTitleOf } from '../format'
@@ -7,7 +8,7 @@ interface OpenLessonScreenProps {
   busy: boolean
   openError: ApiError | null
   openCompleteSnapshot: Snapshot | null
-  onOpen: (id: string) => void
+  onOpen: (id: string, mode?: 'resume' | 'remedial') => void
   getChapters: () => Promise<ChaptersResponse>
   onLogout: () => void
 }
@@ -30,7 +31,7 @@ export function OpenLessonScreen({
       if (active) setChapters(result.chapters)
     }).catch(() => { if (active) setFailed(true) })
     return () => { active = false }
-  }, [getChapters, request])
+  }, [getChapters, request, openError])
   const isComplete = Boolean(chapters?.length === 1 && openCompleteSnapshot)
   const summaryPrompt =
     openCompleteSnapshot?.prompt?.kind === 'summary' ? openCompleteSnapshot.prompt : null
@@ -88,16 +89,25 @@ export function OpenLessonScreen({
           {openError && <p role="alert">{openError.message}</p>}
           {chapters?.map(chapter => (
             <div className="chapter-row" key={chapter.chapter_id}>
-              <div><small>{chapter.subject}</small><h2>{chapter.title}</h2></div>
-              <button type="button" className="btn primary"
-                disabled={busy || chapter.status === 'completed' || chapter.status === 'review'}
-                onClick={() => onOpen(chapter.chapter_id)}>
-                {{ available: '开始学习', active: '继续学习', completed: '已完成', review: '待复习' }[chapter.status]}
-              </button>
+              <div>
+                <small>{chapter.subject}</small>
+                <h2>{chapter.title}</h2>
+                {chapter.next?.targets?.length ? <p>需要复习：{chapter.next.targets.join('、')}</p> : null}
+              </div>
+              {chapter.next ? (
+                <LessonAction next={chapter.next} busy={busy} onOpen={mode => onOpen(chapter.chapter_id, mode)} />
+              ) : chapter.status === 'completed' || chapter.status === 'review' ? (
+                <span>{chapter.status === 'completed' ? '已完成' : '待复习'}</span>
+              ) : (
+                <button type="button" className="btn primary" disabled={busy}
+                  onClick={() => onOpen(chapter.chapter_id, chapter.status === 'active' ? 'resume' : undefined)}>
+                  {chapter.status === 'active' ? '继续学习（免费）' : '开始学习'}
+                </button>
+              )}
             </div>
           ))}
           <p className="screen-note">
-            新课 40 分钟，开始时扣 1 课时。继续已有课堂不重复扣费，切换章节时原课堂继续计时。
+            新课 40 分钟，开始时扣除课时。继续已有课堂不重复扣费，切换章节时原课堂继续计时。
           </p>
         </div>
       )}

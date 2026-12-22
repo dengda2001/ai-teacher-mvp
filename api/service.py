@@ -41,6 +41,7 @@ from .view import (
     iv_internal,
     kp_ext,
     kp_internal,
+    lesson_offer,
     lesson_ext,
     lesson_internal,
     map_equations,
@@ -1323,17 +1324,18 @@ class BffService:
 
     # ------------------------------------------------------------ open lesson
     def chapters(self, student_id: int) -> dict[str, Any]:
-        with self._store() as store:
-            rows = store.bff.teachable_chapters(student_id)
         chapters = []
-        for row in rows:
-            status = {2: "completed", 3: "review"}.get(
-                row["progress_status"], "active" if row["active_session"] else "available"
-            )
-            chapters.append({
-                "chapter_id": row["code"], "title": row["title"],
-                "subject": row["subject"], "status": status,
-            })
+        with self._store() as store:
+            store.conn.execute("BEGIN")
+            for row in store.bff.teachable_chapters(student_id):
+                offer = lesson_offer(store.bff, student_id, row["id"])
+                status = {"resume": "active", "completed": "completed", "normal": "available"}.get(
+                    offer["kind"], "review"
+                )
+                chapters.append({
+                    "chapter_id": row["code"], "title": row["title"],
+                    "subject": row["subject"], "status": status, "next": offer,
+                })
         return {"chapters": chapters}
 
     @staticmethod
@@ -1345,7 +1347,15 @@ class BffService:
         text = value.strip()
         return CHAPTER_ALIASES.get(text, text)
 
-    def open_lesson(self, student_id: int, chapter_id_raw: Any = None) -> dict[str, Any]:
+    def open_lesson(
+        self, student_id: int, chapter_id_raw: Any = None, *,
+        remedial: bool = False, resume_only: bool = False,
+    ) -> dict[str, Any]:
+        for name, value in (("remedial", remedial), ("resume_only", resume_only)):
+            if not isinstance(value, bool):
+                raise errs.invalid_input("开课选项必须是布尔值。", field=name)
+        if remedial and resume_only:
+            raise errs.invalid_input("不能同时选择续课和新开巩固课。", field="remedial")
         chapter_code = self._normalize_chapter(chapter_id_raw)
         with self.open_lock:
             with self._store() as store:
@@ -1360,29 +1370,28 @@ class BffService:
                 if chapter is None:
                     raise errs.chapter_not_available("未找到可教学的章节。")
                 chapter_id = int(chapter["id"])
-                if chapter["progress_status"] == 2:
-                    raise errs.chapter_complete()
-                if chapter["progress_status"] == 3:
-                    raise errs.chapter_not_available("章节有待复习的知识点，暂不可开课。")
-                active = store.repos.sessions.get_active(student_id, chapter_id)
                 now = int(self.now_fn())
-                if active is not None:
+                offer = lesson_offer(store.bff, student_id, chapter_id)
+                if offer["kind"] == "resume":
+                    active = store.repos.sessions.get_active(student_id, chapter_id)
+                    if not active:
+                        raise errs.chapter_not_available("课次已结束，请刷新章节目录。")
                     snapshot = self._build_snapshot_for_session(store, active, now)
-                    return {
-                        "lesson_id": snapshot["lesson_id"],
-                        "created": False,
-                        "snapshot": snapshot,
-                    }
-                product = store.bff.get_product("single_40min")
-                if product is None:
-                    raise errs.internal_error("缺少 lesson_product=single_40min。")
-                if store.bff.balance(student_id) < int(product.get("credit_cost", 1) or 1):
-                    raise errs.insufficient_credit()
+                    return {"lesson_id": snapshot["lesson_id"], "created": False, "snapshot": snapshot}
+                if resume_only:
+                    raise errs.chapter_not_available("原课次已结束，请重新选择课程。")
+                if offer["kind"] == "completed":
+                    raise errs.chapter_complete()
+                if offer["kind"] == "unavailable":
+                    raise errs.chapter_not_available()
+                if (offer["kind"] == "remedial") != remedial:
+                    raise errs.chapter_not_available("学习进度已变化，请返回目录确认开课类型。")
                 outcome, session = store.bff.open_lesson_atomic(
                     student_id=student_id,
                     chapter_id=chapter_id,
                     product_code="single_40min",
                     now_ms=now,
+                    remedial=remedial,
                 )
                 if outcome == "insufficient_credit":
                     raise errs.insufficient_credit()

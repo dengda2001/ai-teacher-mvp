@@ -2,7 +2,7 @@
  * Scripted mock transport for the student frontend.
  *
  * Enabled with `VITE_API_MODE=mock` or `?mock=1` (add `&reset=1` to clear persisted mock state,
- * `&scenario=review|complete|error|expired|review-expired|unsupported` to pick a flow).
+ * `&scenario=remedial|review|complete|error|expired|review-expired|unsupported` to pick a flow).
  *
  * The mock is driven by copies of the finalized JSONL fixtures under `src/mocks/fixtures/`,
  * simulates the pure-JSON open-lesson response, SSE turn streams (with chunked deltas),
@@ -465,6 +465,9 @@ function scenarioForNewLesson(previous: MockLesson | null, queryScenario: Scenar
   if (!previous) {
     return { scenario: queryScenario, finalChapterComplete: false }
   }
+  if (previous.snapshot.prompt?.kind === 'summary' && previous.snapshot.prompt.next?.kind === 'remedial') {
+    return { scenario: 'full', finalChapterComplete: false }
+  }
   if (previous.scenario === 'full' || previous.scenario === 'error') {
     return { scenario: 'review', finalChapterComplete: true }
   }
@@ -708,7 +711,9 @@ function summarize(
   const now = Date.now()
   const next = chapterComplete
     ? { kind: 'chapter_complete' as const, label: '本章已完成' }
-    : { kind: 'next_lesson' as const, label: '开始下一节' }
+    : weak.length && searchParams().get('scenario') === 'remedial'
+      ? { kind: 'remedial' as const, label: '开始补救', credit_cost: 1, targets: weak.map(id => kpTitle(id)) }
+      : { kind: 'next_lesson' as const, label: '开始下一节', credit_cost: 1 }
   const prompt: SummaryPrompt = {
     kind: 'summary',
     prompt_id: `pr_sum_${lesson.turnCounter + 1}`,
@@ -1544,11 +1549,23 @@ export function createMockTransport(): LessonTransport {
     },
 
     async getChapters() {
+      syncFromStorage()
+      const snapshot = mockData.lesson?.snapshot
+      const next = snapshot?.prompt?.kind === 'summary' ? snapshot.prompt.next : null
+      const active = snapshot?.status === 'active'
+      const complete = next?.kind === 'chapter_complete'
+      const remedial = next?.kind === 'remedial'
+
       return { chapters: [{
         chapter_id: BASE_CHAPTER.id,
         title: BASE_CHAPTER.title,
         subject: BASE_CHAPTER.subject ?? 'Physics',
-        status: 'available',
+        status: active ? 'active' : complete ? 'completed' : remedial ? 'review' : 'available',
+        next: {
+          kind: active ? 'resume' : complete ? 'completed' : remedial ? 'remedial' : 'normal',
+          targets: next?.targets ?? [],
+          credit_cost: active || complete ? 0 : 1,
+        },
       }] }
     },
 
@@ -1597,7 +1614,6 @@ export function createMockTransport(): LessonTransport {
           status: 409,
         })
       }
-      void request
 
       const existing = mockData.lesson
       if (existing && existing.snapshot.status === 'active') {
@@ -1606,6 +1622,17 @@ export function createMockTransport(): LessonTransport {
           created: false,
           snapshot: currentSnapshot(existing),
         }
+      }
+      const prompt = existing?.snapshot.prompt
+      const next = prompt?.kind === 'summary' ? prompt.next : null
+      if (request.resume_only || next?.kind === 'chapter_complete' ||
+          (next?.kind === 'remedial') !== Boolean(request.remedial)) {
+        throw new HttpApiError({
+          code: 'chapter_not_available',
+          message: '开课条件已变化，请返回目录。',
+          retryable: false,
+          status: 409,
+        })
       }
       const lesson = createLesson(existing)
       mockData.lesson = lesson

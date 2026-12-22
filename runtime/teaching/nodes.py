@@ -13,6 +13,7 @@ import json
 import time
 from typing import Any
 
+from domain.lesson_cycles import MAX_CYCLES, ROUND_SIZE
 from domain.enums import (
     AnswerSource,
     AssessmentMode,
@@ -44,7 +45,6 @@ from .events import EventType, get_event_type
 from .hints import fallback_hint, generate_hint
 
 # M1a 边界：3 种讲法（default/worked_example/step_by_step）对应 cycle 0/1/2。
-MAX_CYCLES = 2
 # 每题首次 + 1 次 retry。
 MAX_ATTEMPTS = 2
 # cycle 推进时 strategy 的固定映射；不要用 strategy+1（1+1=2 是没实现的 analogy）。
@@ -519,17 +519,14 @@ def prepare(
     memory_entries = repos.memory.load_pack(student_id, selected_kp_id)
 
     # 6. 同一个 KP 的重讲保留 strategy/cycle；跨课次继续 current KP 时从 DB 恢复；
-    #    新 KP 或首次进入重置为 0。
+    #    补救轮次的 pending 也有独立 cycle，首次进入普通 KP 才默认 0。
     same_kp = state.get("kp_id") == selected_kp_id
     if same_kp and "strategy" in state:
         strategy = int(state["strategy"])
         cycle = int(state.get("cycle", 0))
-    elif selected_row.get("status") == KPStatus.CURRENT:
+    else:
         strategy = int(selected_row.get("strategy", 0) or 0)
         cycle = int(selected_row.get("cycle", 0) or 0)
-    else:
-        strategy = 0
-        cycle = 0
 
     context_pack: dict[str, Any] = {
         "subject": subject,
@@ -613,8 +610,8 @@ def review_prev(
             "review_deadline_ms": 0,
         }
 
-    # 本节已经复习过（换 KP/重讲）：不再复习，直接走 join。
-    if state.get("review_done", False):
+    # 补救轮次直接练习目标知识点，避免先重复上一课的诊断题。
+    if state.get("review_done", False) or int(state.get("cycle") or 0) >= ROUND_SIZE:
         return skip()
 
     # 1. 取最近的 lesson_summary（kind=3）。
@@ -2310,7 +2307,7 @@ def decide(
     def go_replan() -> Command | None:
         """换讲法重讲；cycle/strategy 都还有下一档才返回 Command。"""
         next_strategy = NEXT_STRATEGY.get(strategy)
-        if next_strategy is None or cycle >= MAX_CYCLES:
+        if next_strategy is None or cycle % ROUND_SIZE >= MAX_CYCLES:
             return None
         # 投影及时写入新 cycle/strategy，跨 lesson 恢复时 prepare 才能读到。
         if repos.progress is not None:
@@ -2477,8 +2474,8 @@ def next_kp(
         goto="prepare",
         update={
             "kp_id": next_kp_id,
-            "strategy": 0,
-            "cycle": 0,
+            "strategy": int(next_row.get("strategy") or 0),
+            "cycle": int(next_row.get("cycle") or 0),
             "kp_outcome": None,
             "current_item_version_id": None,
             "submission": None,

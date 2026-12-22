@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from infra.item_rules import supplement_legacy_item
+from domain.lesson_cycles import next_round
 from domain.enums import KPStatus, LessonStatus, Verdict
 from domain.repositories import Repos, Row
 
@@ -1178,6 +1179,65 @@ class SqliteBffRepo:
             raise
 
     # ------------------------------------------------------------ 开课事务
+    def lesson_eligibility(
+        self, student_id: int, chapter_id: int, *, ignore_session_id: int | None = None
+    ) -> Row:
+        active = self.conn.execute(
+            "SELECT 1 FROM lesson_session WHERE student_id=? AND chapter_id=? "
+            "AND status=1 AND id IS NOT ?",
+            (student_id, chapter_id, ignore_session_id),
+        ).fetchone()
+        if active:
+            return {"kind": "resume", "targets": []}
+        kind, targets = self._new_lesson_targets(student_id, chapter_id)
+        return {"kind": kind, "targets": [row["title"] for row in targets]}
+
+    def _new_lesson_targets(
+        self, student_id: int, chapter_id: int
+    ) -> tuple[str, list[sqlite3.Row]]:
+        rows = self.conn.execute(
+            """SELECT k.*, COALESCE(p.status, 0) AS progress_status, p.cycle
+               FROM knowledge_point k
+               JOIN chapter c ON c.id=k.chapter_id AND c.status=1
+               JOIN subject s ON s.id=c.subject_id AND s.status=0
+               LEFT JOIN kp_progress p ON p.kp_id=k.id AND p.student_id=?
+               WHERE k.chapter_id=? AND k.is_teachable=1 ORDER BY k.ordinal,k.id""",
+            (student_id, chapter_id),
+        ).fetchall()
+        required = [r for r in rows if r["is_required"]]
+        if required and all(r["progress_status"] == KPStatus.PASSED for r in required):
+            return "completed", []
+        if any(r["progress_status"] in (KPStatus.PENDING, KPStatus.CURRENT) for r in rows):
+            return "normal", []
+
+        items = SqliteItemRepo(self.conn)
+        targets = []
+        for row in rows:
+            if row["progress_status"] != KPStatus.ABANDONED or row["assessment_mode"] != 0:
+                continue
+            practice = items.approved_for_kp(row["id"], purpose=1)
+            count = sum(item["gradeable"] > 0 for item in practice)
+            if count >= row["min_evidence"] and (1 + count) / (2 + count) >= row["threshold"]:
+                targets.append(row)
+        return ("remedial", targets) if targets else ("unavailable", [])
+
+    def _restart_target(self, student_id: int, target: sqlite3.Row, now_ms: int) -> None:
+        last_cycle = self.conn.execute(
+            """SELECT MAX(a.cycle) FROM answer a
+               JOIN item_version v ON v.id=a.item_version_id
+               JOIN item i ON i.id=v.item_id
+               WHERE a.student_id=? AND i.knowledge_point_id=?""",
+            (student_id, target["id"]),
+        ).fetchone()[0]
+        cycle = next_round(max(target["cycle"], last_cycle or 0))
+        self.conn.execute(
+            """UPDATE kp_progress SET status=0, cycle=?, strategy=0, current_item_id=NULL,
+               phase=0, attempts=0, replans=0, correct_n=0, wrong_n=0, evidence_n=0,
+               level=0, state_version=state_version+1, updated_at=?
+               WHERE student_id=? AND kp_id=? AND status=3""",
+            (cycle, now_ms, student_id, target["id"]),
+        )
+
     def open_lesson_atomic(
         self,
         *,
@@ -1185,6 +1245,7 @@ class SqliteBffRepo:
         chapter_id: int,
         product_code: str,
         now_ms: int,
+        remedial: bool = False,
     ) -> tuple[str, Row | None]:
         """BEGIN IMMEDIATE 内检查 active/余额并建课次+扣费+事件+seed 进度。
 
@@ -1213,8 +1274,13 @@ class SqliteBffRepo:
                 conn.commit()
                 return "active", dict(active)
 
+            kind, targets = self._new_lesson_targets(student_id, chapter_id)
+            if kind != ("remedial" if remedial else "normal"):
+                conn.rollback()
+                return "chapter_not_available", None
+
             product = conn.execute(
-                "SELECT * FROM lesson_product WHERE code=?", (product_code,)
+                "SELECT * FROM lesson_product WHERE code=? AND status=0", (product_code,)
             ).fetchone()
             if product is None:
                 conn.rollback()
@@ -1291,6 +1357,8 @@ class SqliteBffRepo:
                             "lesson_session_id": session_id,
                             "chapter_id": chapter_id,
                             "product": product_code,
+                            "remedial": remedial,
+                            "target_kp_ids": [row["id"] for row in targets],
                         },
                         ensure_ascii=False,
                     ),
@@ -1324,6 +1392,9 @@ class SqliteBffRepo:
                     ") VALUES (?,?,?,?,?,?,?,NULL,?)",
                     event,
                 )
+
+            for target in targets:
+                self._restart_target(student_id, target, now_ms)
 
             # seed kp_progress：为所有可教学 KP 建 pending；确保首个可用 KP 置 current。
             for kp in kps:

@@ -216,7 +216,10 @@ def create_app(
         if not isinstance(body, dict):
             raise errs.invalid_input("请求体必须是 JSON 对象。")
         chapter_id = body.get("chapter_id")
-        result = service.open_lesson(student_id, chapter_id)
+        result = service.open_lesson(
+            student_id, chapter_id, remedial=body.get("remedial", False),
+            resume_only=body.get("resume_only", False),
+        )
         return JSONResponse(content=result)
 
     @app.post("/api/lessons/{lesson_id}/turn")

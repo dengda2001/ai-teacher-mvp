@@ -1,3 +1,4 @@
+import { LessonAction } from './LessonAction'
 import { buildStudentInput, partKey, partValues } from '../state/studentInput'
 import type { ReactNode } from 'react'
 import type {
@@ -578,39 +579,6 @@ function SummaryDock({
   const weak = (prompt.weak_kp_ids ?? []).map((id) => kpTitleOf(kps, id)).join('、') || '无'
   const busy = state.busy !== 'idle'
   const opening = state.openingNext
-  let nextHtml: ReactNode = null
-  if (prompt.next && prompt.next.kind === 'chapter_complete') {
-    nextHtml = (
-      <>
-        <div className="actions">
-          <span className="spacer" />
-          <button type="button" className="btn primary" disabled>
-            {prompt.next.label}
-          </button>
-        </div>
-        <div className="ask-hint" style={{ textAlign: 'right' }}>
-          本章已完成，无需再开新节。
-        </div>
-      </>
-    )
-  } else if (prompt.next && prompt.next.kind === 'next_lesson') {
-    nextHtml = (
-      <div className="actions">
-        <span className="spacer" />
-        <button
-          type="button"
-          className="btn primary"
-          data-action="next_lesson"
-          onClick={controller.nextLesson}
-          disabled={busy || opening}
-        >
-          {opening ? '正在开始下一节…' : prompt.next.label}
-        </button>
-      </div>
-    )
-  } else {
-    nextHtml = <div className="ask-hint">本节已结束。</div>
-  }
   return (
     <>
       <DockMeta
@@ -629,10 +597,16 @@ function SummaryDock({
         </div>
         <div className="summary-cell">
           <div className="k">需要复习</div>
-          <div className="v">{weak}</div>
+          <div className="v">{prompt.next?.targets?.join('、') || weak}</div>
         </div>
       </div>
-      {nextHtml}
+      <div className="actions">
+        <button type="button" className="btn ghost" disabled={busy || opening} onClick={controller.returnToOpenScreen}>
+          {prompt.next?.kind === 'remedial' ? '稍后再学' : '返回目录'}
+        </button>
+        <span className="spacer" />
+        <LessonAction next={prompt.next} busy={busy || opening} onOpen={controller.nextLesson} />
+      </div>
     </>
   )
 }

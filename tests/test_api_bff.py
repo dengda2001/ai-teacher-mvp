@@ -669,6 +669,98 @@ class OpenLessonApiTest(ApiTestBase):
         self.assertEqual(response.status_code, 409)
         self.assertEqual(response.json()["error"]["code"], "chapter_not_available")
 
+    def test_resume_wins_and_stale_resume_cannot_charge(self):
+        db = self.make_db(credits=1)
+        client = TestClient(self.make_app(db))
+        self.login(client)
+        self.assertEqual(client.post("/api/lessons", json={"resume_only": True}).status_code, 409)
+        for bad in ({"remedial": "true"}, {"resume_only": 1},
+                    {"remedial": True, "resume_only": True}):
+            self.assertEqual(client.post("/api/lessons", json=bad).status_code, 400)
+        lesson = self.open_lesson(client)
+        with closing(sqlite3.connect(db)) as conn, conn:
+            conn.execute("UPDATE kp_progress SET status=3 WHERE kp_id=2")
+        chapter = client.get("/api/chapters").json()["chapters"][0]
+        self.assertEqual(chapter["status"], "active")
+        self.assertEqual(chapter["next"], {"kind": "resume", "targets": [], "credit_cost": 0})
+        for payload in ({"resume_only": True}, {}, {"remedial": True}):
+            res = client.post("/api/lessons", json=payload).json()
+            self.assertEqual(res["lesson_id"], lesson["lesson_id"])
+            self.assertFalse(res["created"])
+        with closing(sqlite3.connect(db)) as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM credit_txn WHERE delta<0").fetchone()[0], 1)
+
+    def test_remedial_only_with_available_content(self):
+        db = self.make_db()
+        self._seed_all_progress(db, {2: 3})
+        client = TestClient(self.make_app(db))
+        self.login(client)
+        offer = client.get("/api/chapters").json()["chapters"][0]["next"]
+        self.assertEqual(offer["kind"], "remedial")
+        with closing(sqlite3.connect(db)) as conn, conn:
+            conn.execute("UPDATE item SET status=1 WHERE knowledge_point_id=2 AND purpose=1")
+        offer = client.get("/api/chapters").json()["chapters"][0]["next"]
+        self.assertEqual(offer["kind"], "unavailable")
+        self.assertEqual(client.post("/api/lessons", json={"remedial": True}).status_code, 409)
+        with closing(sqlite3.connect(db)) as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM lesson_session").fetchone()[0], 0)
+
+    def test_remedial_after_repeated_errors_to_completion(self):
+        db = self.make_db(credits=2)
+        self._seed_all_progress(db, {2: 0})
+        grader = FakeGrader(verdict=0, score=0.0, detail="请检查电阻")
+        client = TestClient(self.make_app(db, grader=grader))
+        self.login(client)
+        original = self.open_lesson(client)
+        lesson = original["lesson_id"]
+        state = original["snapshot"]
+        wrong = {"kind": "numeric", "values": {"R1": "0", "R2": "0"}}
+        for _ in range(45):
+            prompt = state["prompt"]
+            if not prompt:
+                action = self.action("start", state["version"])
+            elif prompt["kind"] == "summary":
+                break
+            elif prompt["kind"] == "question":
+                if prompt["stage"] == "example":
+                    action = self.action("skip", state["version"])
+                else:
+                    action = self.action("submit", state["version"], input=wrong)
+            else:
+                action = self.action("continue", state["version"])
+            state = self.turn(client, lesson, action)[-1]["snapshot"]
+        self.assertEqual(len(grader.calls), 3)
+        self.assertEqual(state["prompt"]["kind"], "summary")
+        offer = state["prompt"]["next"]
+        self.assertEqual(offer["kind"], "remedial")
+        self.assertEqual(offer["credit_cost"], 1)
+        self.assertEqual(len(offer["targets"]), 1)
+        self.assertEqual(client.post("/api/lessons", json={}).status_code, 409)
+        self.assertEqual(client.post("/api/lessons", json={"resume_only": True}).status_code, 409)
+        self.assertEqual(self.state(client, lesson)["prompt"]["next"], offer)
+        with closing(sqlite3.connect(db)) as conn:
+            self.assertEqual(conn.execute("SELECT SUM(delta) FROM credit_txn").fetchone()[0], 1)
+        response = client.post("/api/lessons", json={"chapter_id": CHAPTER_CODE, "remedial": True})
+        self.assertEqual(response.status_code, 200, response.text)
+        new_id = response.json()["lesson_id"]
+        self.assertNotEqual(new_id, lesson)
+        self.assertEqual(self.state(client, lesson)["prompt"]["next"]["kind"], "resume")
+        current, _ = self.advance_until(client, new_id, lambda p, _: p.get("stage") == "practice")
+        self.assertEqual(self.state(client, new_id)["prompt"], current["prompt"])
+        self.assertEqual(self.open_lesson(client)["lesson_id"], new_id)
+        grader.verdict, grader.score, grader.detail = 1, 1.0, "正确"
+        correct = {"kind": "numeric", "values": {
+            "R1": "1.5/0.03", "R2": "3/0.045", "explanation": "温度上升，电阻增加，斜率变小"}}
+        feedback = self.turn(client, new_id, self.action("submit", current["version"], input=correct))[-1]["snapshot"]
+        self.assertEqual(feedback["prompt"]["support"], "repeat")
+        end = self.turn(client, new_id, self.action("continue", feedback["version"]))[-1]["snapshot"]
+        self.assertEqual(end["prompt"]["next"]["kind"], "chapter_complete")
+        self.assertEqual(self.state(client, lesson)["prompt"]["next"]["kind"], "chapter_complete")
+        with closing(sqlite3.connect(db)) as conn:
+            self.assertEqual(conn.execute("SELECT cycle,verdict FROM answer ORDER BY id").fetchall(),
+                             [(0, 0), (1, 0), (2, 0), (3, 1)])
+            self.assertEqual(conn.execute("SELECT SUM(delta) FROM credit_txn").fetchone()[0], 0)
+
     def test_unknown_chapter(self) -> None:
         app = self.make_app(self.make_db())
         client = TestClient(app)

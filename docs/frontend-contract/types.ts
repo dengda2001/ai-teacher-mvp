@@ -355,11 +355,14 @@ export interface SummaryPrompt {
   weak_kp_ids: string[];
   /**
    * 下一步提示：前端按钮调用 POST /api/lessons（不是本课次 turn 动作）。
-   * - chapter_complete=false → { kind:"next_lesson", ... }
-   * - chapter_complete=true → { kind:"chapter_complete", ... }（前端显示完成态/禁用，不调用 POST）
-   * - null 时前端仅展示总结，不渲染下一步主按钮。
+   * 只有 next_lesson、resume、remedial 可开课，targets 是知识点标题。
    */
-  next: { kind: 'next_lesson' | 'chapter_complete'; label: string } | null;
+  next: {
+    kind: 'next_lesson' | 'chapter_complete' | 'resume' | 'remedial';
+    label: string;
+    targets?: string[];
+    credit_cost?: number;
+  } | null;
   actions: [];
 }
 
@@ -702,6 +705,11 @@ export interface ErrorResponse {
 
 /** GET /api/chapters */
 export interface ChapterSummary {
+  next?: {
+    kind: 'resume' | 'completed' | 'remedial' | 'normal' | 'unavailable';
+    targets: string[];
+    credit_cost: number;
+  };
   chapter_id: string;
   title: string;
   subject: string;
@@ -716,6 +724,8 @@ export interface ChaptersResponse {
 export interface OpenLessonRequest {
   /** 可选：指定章节（不透明 id；省略时按目录顺序选首章）。 */
   chapter_id?: string;
+  remedial?: boolean;
+  resume_only?: boolean;
 }
 
 /**
