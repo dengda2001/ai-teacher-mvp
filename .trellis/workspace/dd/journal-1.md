@@ -394,3 +394,42 @@
 ### Next Steps
 
 - 后续需真实教师试用；当前未进行。
+
+
+## Session 12: 教师工作台与 T10 自动通过、讲解分段修复
+<!-- trellis-session: v=2 fp=afa0633aae8ec4d7 -->
+
+**Date**: 2026-12-23
+**Task**: 教师工作台与 T10 自动通过、讲解分段修复
+**Branch**: `feat/m1a-data-llm`
+
+### Summary
+
+T10 自动通过+例外队列、教师工作台（审核/学生/内容库/AI占位）、讲解分段与提示词修复；T10 待教师审核例外后归档。
+
+### Main Changes
+
+- T10 自动通过与例外队列；教师工作台审核写回、学生总览、内容库与原教材沙箱预览。
+- 讲解分段合并薄段、图随所属段；禁止编造题干；修复 followup token 预算。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `71f4535` | feat: auto-approve textbook imports and queue review exceptions |
+| `14ef4ea` | fix: merge thin explanation segments and stop inventing example numbers |
+| `1685557` | fix: keep large lead segments from swallowing short trailing segments |
+| `8eea22b` | feat: add teacher workbench for review, students, content, and AI stub |
+| `41bd4b5` | docs: record T11 question bank gap audit |
+
+### Testing
+
+- [OK] 488 项 unittest 通过；离线 eval 33/33；前端 lint/build 与浏览器回放通过。
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 在 /teacher 审核 ch23 的 8 道例外题后归档 T10；下一步 T22 或 T26。
