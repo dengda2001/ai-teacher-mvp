@@ -68,7 +68,7 @@ class FakeTeacher:
 class FakePlanner:
     def plan_segments(self, kp, material, state, strategy):
         blocks = material.get("blocks") or []
-        groups = [blocks[i : i + 3] for i in range(0, len(blocks), 3)]
+        groups = [blocks[i : i + 2] for i in range(0, len(blocks), 2)]
         return [
             {
                 "segment_id": f"seg:{index}",

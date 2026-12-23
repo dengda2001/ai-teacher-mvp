@@ -1110,6 +1110,65 @@ def review_grade(
     return Command(goto="student_turn", update=update)
 
 
+def _merge_thin_segments(
+    segments: list[dict[str, Any]], material: dict[str, Any]
+) -> list[dict[str, Any]]:
+    """把只有标题/一两句话的过薄讲解段并入相邻段，避免“标题段”单独成段。
+
+    仅当 blocks 带有文本信息时生效（单测里只给 id 的轻量 blocks 保持原样）。
+    """
+    texts: dict[int, str] = {}
+    for block in material.get("blocks") or []:
+        if not isinstance(block, dict) or block.get("id") is None:
+            continue
+        if "text" not in block:
+            continue
+        try:
+            texts[int(block["id"])] = str(block.get("text") or "")
+        except (TypeError, ValueError):
+            continue
+    if not texts:
+        return segments
+
+    def is_thin(segment: dict[str, Any]) -> bool:
+        seg_texts = []
+        for value in segment.get("block_ids") or []:
+            try:
+                seg_texts.append(texts.get(int(value), ""))
+            except (TypeError, ValueError):
+                continue
+        if not seg_texts:
+            return False
+        longest = max(len(text) for text in seg_texts)
+        total = sum(len(text) for text in seg_texts)
+        return longest < 120 and total < 220
+
+    cleaned = [dict(segment) for segment in segments if isinstance(segment, dict)]
+    while len(cleaned) > 1:
+        thin_index = next(
+            (index for index, seg in enumerate(cleaned) if is_thin(seg)),
+            None,
+        )
+        if thin_index is None:
+            break
+        thin = cleaned[thin_index]
+        if thin_index + 1 < len(cleaned):
+            nxt = cleaned[thin_index + 1]
+            merged = dict(nxt)
+            merged["block_ids"] = list(thin.get("block_ids") or []) + list(
+                nxt.get("block_ids") or []
+            )
+            cleaned[thin_index : thin_index + 2] = [merged]
+        else:
+            prev = cleaned[thin_index - 1]
+            merged = dict(prev)
+            merged["block_ids"] = list(prev.get("block_ids") or []) + list(
+                thin.get("block_ids") or []
+            )
+            cleaned[thin_index - 1 : thin_index + 1] = [merged]
+    return cleaned
+
+
 def explain_plan(
     state: TeachingState,
     *,
@@ -1151,6 +1210,7 @@ def explain_plan(
     segments = _valid_segments(raw, allowed_block_ids)
     if segments is None:
         segments = _fallback_segments(material)
+    segments = _merge_thin_segments(segments, material)
 
     return {
         "explain_segments": segments,

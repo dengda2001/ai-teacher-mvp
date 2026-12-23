@@ -129,6 +129,60 @@ class ExplainPlanTest(unittest.TestCase):
         self.assertEqual(len(out["explain_segments"]), 1)
         self.assertEqual(out["explain_segments"][0]["block_ids"], [])
 
+    def test_thin_plan_segments_merge_with_adjacent_content(self) -> None:
+        state = make_state()
+        state["context_pack"]["blocks"] = [
+            {"id": 1, "title": "Part 03", "text": "Part 03"},
+            {"id": 2, "title": "Heading", "text": "Current, voltage, and a hot filament"},
+            {"id": 3, "title": "Statement", "text": "Temperature changes the resistance of a metal filament."},
+            {"id": 4, "title": "Bullets", "text": "An ohmic conductor obeys Ohm's law at constant temperature. " * 8},
+            {"id": 5, "title": "Experiment", "text": "Experiment: measure the bulb’s current and voltage"},
+            {"id": 6, "title": "Safety", "text": "Safety: Use a low-voltage supply and stay within the bulb rating. Let the bulb cool before you touch it."},
+            {"id": 7, "title": "Steps", "text": "With the switch open, connect the fixed low-voltage DC supply, switch, rheostat, ammeter and filament bulb in series. " * 6},
+        ]
+        planner = FakePlanner(
+            [
+                {"segment_id": "2:s1", "title": "引入", "block_ids": [1, 2, 3]},
+                {"segment_id": "2:s2", "title": "伏安特性", "block_ids": [4]},
+                {"segment_id": "2:s3", "title": "实验要点", "block_ids": [5, 6]},
+                {"segment_id": "2:s4", "title": "接线步骤", "block_ids": [7]},
+            ]
+        )
+        out = explain_plan(
+            state,  # type: ignore[arg-type]
+            repos=None,  # type: ignore[arg-type]
+            ctx=make_ctx(),
+            planner=planner,  # type: ignore[arg-type]
+        )
+        segments = out["explain_segments"]
+        self.assertEqual(len(segments), 2)
+        self.assertEqual(segments[0]["block_ids"], [1, 2, 3, 4])
+        self.assertEqual(segments[1]["block_ids"], [5, 6, 7])
+        self.assertEqual(segments[0]["segment_id"], "2:s2")
+        self.assertEqual(segments[1]["segment_id"], "2:s4")
+
+    def test_thin_last_segment_merges_into_previous(self) -> None:
+        state = make_state()
+        state["context_pack"]["blocks"] = [
+            {"id": 1, "text": "A substantial teaching block with enough content to stand alone. " * 5},
+            {"id": 2, "text": "Short closing line."},
+        ]
+        planner = FakePlanner(
+            [
+                {"segment_id": "s1", "title": "主体", "block_ids": [1]},
+                {"segment_id": "s2", "title": "结尾", "block_ids": [2]},
+            ]
+        )
+        out = explain_plan(
+            state,  # type: ignore[arg-type]
+            repos=None,  # type: ignore[arg-type]
+            ctx=make_ctx(),
+            planner=planner,  # type: ignore[arg-type]
+        )
+        self.assertEqual(len(out["explain_segments"]), 1)
+        self.assertEqual(out["explain_segments"][0]["block_ids"], [1, 2])
+        self.assertEqual(out["explain_segments"][0]["segment_id"], "s1")
+
 
 if __name__ == "__main__":
     unittest.main()
