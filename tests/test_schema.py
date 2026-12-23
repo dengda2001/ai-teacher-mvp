@@ -1,6 +1,6 @@
 """M1a schema tests (stdlib unittest, zero third-party deps).
 
-覆盖：19 表 + 1 视图；核心 CHECK / partial unique / FK；
+覆盖：21 表 + 1 视图；核心 CHECK / partial unique / FK；
       v_chapter_progress、账本余额、current item 查询；
       turn_idempotency / turn_log（P9 适配层持久化表）。
 
@@ -74,7 +74,7 @@ class SchemaTest(unittest.TestCase):
     # ---------------------------------------------------------------- objects
 
     def test_objects(self):
-        self.assertEqual(self._count("table"), 20)
+        self.assertEqual(self._count("table"), 21)
         self.assertEqual(self._count("view"), 1)
         self.assertEqual(
             self.con.execute("PRAGMA user_version").fetchone()[0], 2
@@ -89,7 +89,7 @@ class SchemaTest(unittest.TestCase):
             "tenant", "app_user", "subject", "chapter", "knowledge_point",
             "equation", "lesson_block", "visual", "item", "item_version",
             "lesson_product", "lesson_session", "credit_txn", "kp_progress",
-            "answer", "answer_regrade", "event", "student_memory",
+            "answer", "answer_regrade", "content_review", "event", "student_memory",
             "turn_idempotency", "turn_log",
         ):
             self.assertIn(required, names)

@@ -792,7 +792,7 @@ M1a 按方案 1 实现，§1.1 接缝可复用，但升级到持久 SSE **不只
 | 文件 | 内容 |
 |---|---|
 | `docs/frontend-api.md` | 本文档：决策、契约、交互流程、后端映射 |
-| `docs/frontend-contract/types.ts` | TypeScript 契约类型（v2：`StudentAction` 含 `start`、`FeedbackPrompt.stage`、`OpenLessonResponse`、`MeResponse`、`TurnEvent`（无 `lesson_opened`）、`ReviewEntry.attempt`、`ApiError`，含 `SymbolicInput*` 预留与未知类型兜底约定） |
+| `docs/frontend-contract/types.ts` | TypeScript 契约类型（v2：`StudentAction` 含 `start`、`FeedbackPrompt.stage`、`OpenLessonResponse`、`MeResponse`、`TurnEvent`（无 `lesson_opened`）、`ReviewEntry.attempt`、`ApiError`，含 `SymbolicInput*` 预留与未知类型兜底约定；教师工作台类型 `TeacherAuditQueue*`/`TeacherItemDetail`/`TeacherChapterSource`/`TeacherStudentsResponse`/`AiGenerationPreview` 等，与 `frontend/src/api/contract.ts` 同步） |
 | `docs/frontend-contract/fixtures/01-open-lesson-explain.jsonl` | 独立课次：开课 JSON 响应后的首轮 `start` SSE 流（`turn_started action_type:"start"` seq 1）→ 首段讲解流 → ContinuePrompt（`continue/rephrase/skip/question`，完整累计 timeline） |
 | `docs/frontend-contract/fixtures/02-example-skip-to-practice.jsonl` | 独立课次：两段讲解 → 例题 prompt（`submit/skip/check_step/question`）→ skip 看解答 → practice prompt（`submit/hint/check_step/question`） |
 | `docs/frontend-contract/fixtures/03-practice-submit-feedback.jsonl` | 独立课次：到达练习 → 提交（partial）→ `FeedbackPrompt(stage:"practice")`（含 retry、`known`/`next_step`）→ 尾部 `turn_completed{replayed:true}` 回放示例（seq 续增、version 不变） |
@@ -870,13 +870,34 @@ M1a 按方案 1 实现，§1.1 接缝可复用，但升级到持久 SSE **不只
 
 可选的 `Snapshot.regrades` 按提交返回 `submission_id`、`question_id`、`attempt`、`status`、`verdict` 和 `feedback`。仅 pending 可发起重判。processing 表示处理中，graded 显示已确定结果，review 表示待复核并保留原答。结课后仍可查看重判结果，结课统计保持当时快照。
 
-### T21 单生学情报告
+### T21 单生学情报告与教师工作台（T23）
 
-教师页面位于 `/teacher`，静态服务也可使用 `/?teacher=1`。模拟模式只展示合成数据。真实模式使用同源 API，在请求头携带 `Authorization: Bearer <凭据>`。凭据仅在当前页面内存中使用，不写入 URL 或浏览器持久存储。退出时清除凭据和已加载的报告。
+教师页面位于 `/teacher`，静态服务也可使用 `/?teacher=1`；支持 `?mock=1` 模拟模式和 `?tab=audit|students|content|ai` 初始标签（默认 `audit`）。模拟模式只展示合成数据，审核写回只保存在页面内存。真实模式使用同源 API，在请求头携带 `Authorization: Bearer <凭据>`（`AIT_REPORT_TOKEN`）；授权人为 `AIT_REPORT_TEACHER_ID`（effective admin，role=1），可查看学生为 `AIT_REPORT_STUDENT_IDS`。凭据仅在当前页面内存中使用，不写入 URL 或浏览器持久存储。退出时清除凭据和已加载数据。学生开发登录 Cookie 不提供教师权限。
+
+教师工作台导航顺序：**题目审核**（默认，带例外数量角标）→ **学生** → **内容库** → **AI 出题（规划中）**。桌面为左侧导航，移动端为顶部横向标签；不引入新依赖。
+
+**单生报告（T21，保持原 API 与交互）：**
 
 | 只读请求 | 返回内容 |
 |---|---|
 | `GET /api/teacher/roster` | 已授权且在用的学生列表 students 和可选章节 chapters |
 | `GET /api/teacher/students/{student_id}/report?chapter_id={章节代码}` | 所选学生和章节的 student_id、chapter_id、按作答次数统计的 totals、逐知识点的 points |
 
-目录和报告均由后端验证凭据及有效账号。未授权学生不能通过替换路径参数查看。列表切换时清除旧报告，旧请求迟到的响应不能覆盖新选择。报告响应禁止缓存。配置方法见 README。
+**工作台 API（T23，全部私有 `Cache-Control: private, no-store`，错误为 `{error:{code,message,retryable,details?}}` 信封）：**
+
+| 方法与路径 | 返回 / 行为 |
+|---|---|
+| `GET /api/teacher/students` | 已授权学生极简列表 `students[{id,display_name,pending_count,awaiting_review_count}]` + `chapters`；仅统计已发布章节、在用且同机构学生；学生报告仍走原接口 |
+| `GET /api/teacher/content/chapters` | 主库已发布章节 `chapters[{id,code,title,subject,rel_path,kp_count,item_count,pending_count,approved_count,source_available}]`（当前 ch23；草稿章节不出现） |
+| `GET /api/teacher/content/chapters/{chapter_code}` | 章节内容：`knowledge_points[]` 含 `blocks`（kind/text/payload，含表格 headers/rows）、`equations`、`visuals`（svg/html + url）、`items` 摘要与审核状态、`counts`、`assessment_mode/min_evidence/threshold`；接受 `ch23` 别名 |
+| `GET /api/teacher/content/items/{item_version_id}`（`iv_14` 或 `14`） | 教师视图详情：题干、`input_spec`、`answer`、`answer_spec`（字段/容差/written rubric/parts）、`solution_steps`、`media_checks`、`kp_visuals`、`source_locator`、`source_refs`、`provenance`、结构化 `review`（规则集/checks/exceptions/advisories/决策）与 `history` |
+| `GET /api/teacher/content/chapters/{chapter_code}/source` | 原教材源 HTML：`{chapter,path,bytes,sha256,html}`。前端用 `iframe sandbox="" + srcDoc` 隔离预览，脚本不会执行，不向主页面注入原文脚本；路径必须为已发布章节且位于仓库内，文件不超过 5 MB；不可用返回 404 `source_unavailable` |
+| `GET /api/teacher/audit/queue?chapter_code=...`（也接受 `chapter_id`） | 默认只返回 `item_version.status=3` 的例外队列：`counts{total,auto_approved,teacher_approved,pending_review,rejected,retired}`、`chapters`、`items[]`（题号/知识点/题型、stem、规则 id+detail、`review_note`、`history`、`last_review`）；自动通过 14 题不在默认队列，可在内容库复核 |
+| `POST /api/teacher/audit/items/{item_version_id}/review` | 请求 `{action:"approve"\|"changes_requested"\|"pending_review", note?, expected_status?, expected_review_id?, request_id?}`。`approve` 备注可选；`changes_requested`/`pending_review` 备注必填（否则 400 `invalid_input`, `details.field=note`）。成功返回 `{replayed, review_id, item, kp?}`；`item` 为更新后的教师详情（含追加历史）。重复 `request_id` 返回 `replayed:true` 不追加历史；`expected_status`/`expected_review_id` 不匹配返回 409 `review_conflict`（`details.latest_review_id` 等）；同 `request_id` 不同请求返回 409 `idempotency_conflict`。审核人固定为 `AIT_REPORT_TEACHER_ID` |
+| `GET /api/teacher/audit/items/{item_version_id}/history` | `{item_version_id, history[]}`；每行含 reviewer、action、前后 status/is_current/decision、note、request_id、created_at |
+
+审核动作立即影响新选题（通过→`status=4,is_current=1`；需修改/转待审→`status=3,is_current=0`），并按 T10 规则重算受影响知识点的 `assessment_mode/min_evidence/threshold`；不改动 `answer`、`kp_progress`、`lesson_session`、`event`、`turn_log`，历史作答、已打开课次与旧版本保持可追溯。最新历史决定当前状态，可重新审核改判。
+
+**AI 出题（规划中）：** 无后端端点、无数据库表、无迁移、无模型调用、无写接口。前端标签展示规划流程（T36 缺口识别 → T37 生成 → T38 独立解题与自审 → T39 去重与教师审核 → T40 投放与验证）、空态与 Mock 示例卡片；类型见 `AiGenerationStep/AiDraftPreview/AiGenerationPreview`，mock 见 `frontend/src/api/teacherDemo.ts`。
+
+目录、内容与报告均由后端验证凭据及有效账号。未授权学生不能通过替换路径参数查看；未授权/无效凭据返回 401/403（含 `no-store`）。列表切换时清除旧报告，旧请求迟到的响应不能覆盖新选择。报告响应禁止缓存。配置方法见 README。

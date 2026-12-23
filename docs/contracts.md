@@ -13,7 +13,7 @@
 - 布尔：INTEGER `0/1`。
 - JSON：TEXT；PG 迁移时换 JSONB。
 - 无软删除；M1 单租户 `demo`。
-- Schema 对象：**19 表 + 1 视图**（`db/schema.sql`，`PRAGMA user_version = 2`）；其中 `turn_idempotency` / `turn_log` 为 API/BFF 适配层持久化表，图节点不直接写。
+- Schema 对象：**21 表 + 1 视图**（`db/schema.sql`，`PRAGMA user_version = 2`）；其中 `content_review` 为教师审核历史表，`turn_idempotency` / `turn_log` 为 API/BFF 适配层持久化表，图节点不直接写。
 
 ## 1. 枚举映射
 
@@ -48,6 +48,7 @@
 | `item_version.gradeable` | `0=none`, `1=auto`, `2=partial` |
 | `item_version.status` | `0=draft`, `1=validated`, `2=evaluated`, `3=pending_review`, `4=approved`, `5=rejected`, `6=superseded` |
 | `item_version.is_current` | `0/1`；每题最多一个，且必须 `status=4` |
+| `content_review.action` | `approve`（通过）/ `changes_requested`（需修改）/ `pending_review`（转待审） |
 
 ### 课时/交易
 
@@ -182,6 +183,21 @@ WHERE i.knowledge_point_id = ?
 - **例外队列**：即 `item_version.status=3` 的题（`is_current=0`），或 `app.import_review.pending_review_queue(conn, chapter_code)` / `app.import_review.report_for_db(db, chapter_code)`；`seed_ch23(..., report_path=...)` 与 `python -m app.seed ch23 --report <json>` 写出 `auto_approved` / `pending_review` 计数、逐题规则与 checksum，CLI 同时打印待审清单。V3 提取差异只作审计证据，不覆盖已与教材参考答案核对一致的种子规格；AI 生成候选（`bank_draft`）仍不自动发布。
 - **教师复核**：通过时把版本置 `status=4, is_current=1, reviewed_by=<admin>, reviewed_at=<now>`，`provenance.review` 保留原自动检查证据并追加 `decided_by=teacher, decision=teacher_approved`；驳回置 `status=5 (rejected)`、`is_current=0`。再次导入时若内容 checksum 未变，保留教师决定；内容变化则重新评估。
 - **旧库迁移**：`ensure_schema` 不升 `user_version`、不重建；API 启动时对缺少 `provenance.review` 的旧 ch23 种子行执行 `migrate_legacy_review`（仅补审核状态与按新规则重算阈值），保留 `answer`、`kp_progress` 和原 `item_version.id`。手工重跑 `seed_ch23` 同样按主键 upsert，不写学习表、不覆盖历史作答。
+
+### 5.2 教师审核写回（教师工作台）
+
+教师工作台（`/teacher`）通过同一 `AIT_REPORT_*` 凭据对已发布章节的 `item_version` 审核并写回主库；审核人记为 `AIT_REPORT_TEACHER_ID`（需 active 管理员）。
+
+- **审核历史表 `content_review`**：`id, tenant_id, item_version_id, reviewer_id, action, prev_status, new_status, prev_is_current, new_is_current, prev_decision, new_decision, note, request_id, created_at`；`UNIQUE(tenant_id, request_id)`；`UPDATE`/`DELETE` trigger 拒绝，只追加不改写。迁移由 `app.seed.ensure_review_schema` 用 `CREATE TABLE IF NOT EXISTS` 增量补齐（`ensure_schema` 与 API 启动都会调用），不升 `user_version`、不重建旧库、不触碰学习表。
+- **动作语义**（单事务，`BEGIN IMMEDIATE`）：
+  - `approve`：`status=4, is_current=1, reviewed_by=<teacher>, reviewed_at=<now>`；备注可选（空时 `review_note='teacher approved'`）；`decision=teacher_approved`。若同题另有 current 版本，旧 current 置 `is_current=0, status=6 (superseded)`（契约 §5）。
+  - `changes_requested`：`status=3, is_current=0`，备注必填，`decision=teacher_changes_requested`；`review_note=note`。
+  - `pending_review`：`status=3, is_current=0`，备注必填，`decision=teacher_pending_review`；`review_note=note`。
+  - `provenance.review` 保留原自动规则证据（`rule_set/checks/rules_passed/exceptions/advisories/checksum/source_sha256`），首次教师决定时保留 `auto_decision`/`auto_decided_by`，并写入 `decided_by=teacher`、`decision`、`teacher_action`、`teacher_note`、`teacher_reviewed_by`、`teacher_reviewed_at`。重跑 `seed_ch23` 且 checksum 未变时保留教师决定。
+  - 每次动作追加一行 `content_review`（记录前后 status/is_current/decision、备注、reviewer、可选 `request_id`）；可再次审核改判，最新历史决定当前状态。
+- **乐观锁与幂等**：请求可带 `expected_status` 与 `expected_review_id`（该题最新历史行 id，无历史为 0）；不匹配返回 `409 review_conflict`（`details.latest_review_id/current_status/current_is_current`）。带 `request_id` 时先于乐观锁查找：同题同动作同备注返回 `200 replayed=true` 且不追加历史；同 `request_id` 不同请求返回 `409 idempotency_conflict`。
+- **阈值重算**：同一事务内仅重算受影响知识点的 `assessment_mode/min_evidence/threshold`：`n = active(item.status=0) 且 current 且 approved 且 gradeable=1 的练习数`；`n=0` → `explanation_only`；否则 `min_evidence=min(3,n)`、`threshold=(1+min_evidence)/(2+min_evidence)`（与 T10 `app.seed.kp_modes` 一致）。
+- **生效范围**：写回立即影响运行时新选题（`item.status=0 AND iv.is_current=1 AND iv.status=4`）；不修改 `answer`、`kp_progress`、`lesson_session`、`event`、`turn_log`，历史作答、已打开课次与旧版本仍可追溯；已退役 `item.status=1` 的题目（如 Q5）即使版本通过也不进入新题池。自动通过题目不在默认例外队列，但可在内容库对任意题发起复核。
 
 ## 6. 恢复语义
 

@@ -150,3 +150,11 @@ Financial Maths has 14 sections, 10 teaching points, 10 worked examples, 21 prac
 自动通过后的可选题量：heat 2 题（`min_evidence=2, threshold=0.75`）；filament/home/earth/fuse 各 1 题（`1, 2/3`）；grid/rcd/energy/water 暂无自动通过练习，为 `explanation_only`，待教师处理 Q19–Q22 例外后恢复。Q2（单问概念短答）与 Q6（题干提及 graph shape 但 `media=[]`）分别留有 `short_text_without_rubric` 与 `visual_reference_unbound` advisory。教师需在例外队列中逐条决定：Q5 是否继续退役/做文字改编、Q12/Q14/Q16 是否拆分 per-part rubric 或转 `multi_part`、Q19/Q20/Q21/Q22 的中间字段与容差口径、Q6 是否补题图关联。
 
 重复导入按固定 `item_version.id` upsert，只更新内容与审核行，不触碰 `answer` / `kp_progress`，保留已作答历史与 Q5 退役状态；旧库启动时仅对缺少 `provenance.review` 的行补审核状态并重算阈值，不重建库。以上均为内容审核契约与数据状态，不含教师内容结论；人工验收框保持未勾选。
+
+## 2026-12-23 教师工作台审核写回（T23）
+
+- 教师工作台 `/teacher` 的「题目审核」默认只显示 `item_version.status=3` 的例外队列（ch23 为 Q5、Q12、Q14、Q16、Q19、Q20、Q21、Q22；计数与原因来自 `provenance.review`）。自动通过的 14 题不在默认队列，但可在「内容库」查看教师答案/评分点/解析步骤并对任意题发起复核。
+- 审核动作：`通过`（`status=4, is_current=1`，`decision=teacher_approved`，备注可选）、`需修改`（`status=3, is_current=0`，`decision=teacher_changes_requested`，备注必填）、`转待审`（`status=3, is_current=0`，`decision=teacher_pending_review`，备注必填）。审核人记为 `AIT_REPORT_TEACHER_ID`（active 管理员）。
+- `provenance.review` 保留原自动规则证据并追加教师决定（首次教师决定时保留 `auto_decision`）；每次动作在只追加的 `content_review` 表写一行历史（前后状态/决策、备注、reviewer、可选 `request_id`），可重审改判，最新行决定当前状态。`expected_status` / `expected_review_id` 乐观锁与 `request_id` 幂等防重复/并发覆盖（409 `review_conflict` / `idempotency_conflict`）。
+- 写回是单事务：更新 `item_version` + 追加 `content_review` + 重算受影响知识点的 `assessment_mode/min_evidence/threshold`（仅统计 active、current、approved、gradeable=1 练习；与 T10 `kp_modes` 一致）。立即影响运行时新选题；不修改 `answer` / `kp_progress` / `lesson_session` / `event` / `turn_log`，历史作答、旧版本与已打开课次保持可追溯。已退役 Q5 即使版本通过仍不进入新题池。
+- 旧库迁移通过 `ensure_review_schema` 增量 `CREATE TABLE IF NOT EXISTS` 完成，不升 `user_version`、不重建库。规则原因/用例见 `tests/test_teacher_workbench.py`；人工内容结论仍需教师填写，未自动批准任何例外题。

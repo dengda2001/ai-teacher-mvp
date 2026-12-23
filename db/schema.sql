@@ -7,9 +7,10 @@
 --   * 内容表全局共享（不带 tenant_id）；身份/学习/交易表带 tenant_id。
 --   * 语料原始 ID 放 code TEXT UNIQUE；内部外键用 INTEGER。
 --
--- 表：20 + 1 视图
+-- 表：21 + 1 视图
 --   tenant, app_user, subject, chapter, knowledge_point,
 --   equation, lesson_block, visual, item, item_version,
+--   content_review,
 --   lesson_product, lesson_session, credit_txn,
 --   kp_progress, answer, answer_regrade, event, student_memory,
 --   turn_idempotency, turn_log
@@ -397,6 +398,40 @@ CREATE TRIGGER trg_turn_log_no_delete
 BEFORE DELETE ON turn_log
 BEGIN
   SELECT RAISE(ABORT, 'turn_log is append-only');
+END;
+
+-- ---------------------------------------------------------------- 内容审核历史
+-- append-only：教师工作台对 item_version 的每次审核决定都追加一行；最新行决定当前审核状态。
+-- 迁移须用 CREATE TABLE IF NOT EXISTS（app.seed.ensure_review_schema），不重建旧库。
+
+CREATE TABLE content_review (
+  id              INTEGER PRIMARY KEY,
+  tenant_id       INTEGER NOT NULL REFERENCES tenant(id),
+  item_version_id INTEGER NOT NULL REFERENCES item_version(id),
+  reviewer_id     INTEGER NOT NULL REFERENCES app_user(id),
+  action          TEXT NOT NULL CHECK (action IN ('approve', 'changes_requested', 'pending_review')),
+  prev_status     INTEGER NOT NULL CHECK (prev_status IN (0, 1, 2, 3, 4, 5, 6)),
+  new_status      INTEGER NOT NULL CHECK (new_status IN (0, 1, 2, 3, 4, 5, 6)),
+  prev_is_current INTEGER NOT NULL CHECK (prev_is_current IN (0, 1)),
+  new_is_current  INTEGER NOT NULL CHECK (new_is_current IN (0, 1)),
+  prev_decision   TEXT,
+  new_decision    TEXT,
+  note            TEXT,
+  request_id      TEXT,                                              -- 可选幂等键（同 tenant 唯一）
+  created_at      INTEGER NOT NULL,
+  UNIQUE (tenant_id, request_id)
+);
+CREATE INDEX ix_content_review_item ON content_review(tenant_id, item_version_id, id);
+
+CREATE TRIGGER trg_content_review_no_update
+BEFORE UPDATE ON content_review
+BEGIN
+  SELECT RAISE(ABORT, 'content_review is append-only');
+END;
+CREATE TRIGGER trg_content_review_no_delete
+BEFORE DELETE ON content_review
+BEGIN
+  SELECT RAISE(ABORT, 'content_review is append-only');
 END;
 
 -- ---------------------------------------------------------------- 章节 gate 视图

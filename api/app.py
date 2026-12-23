@@ -15,6 +15,7 @@ from .errors import ApiError
 from .llm_setup import resolve_default_components
 from .service import COOKIE_NAME, BffService, TurnHandle
 from .trace import JsonlTraceSink, resolve_trace_path
+from .teacher_workbench import router as teacher_workbench_router
 from .teacher_report import router as teacher_router
 
 SSE_HEADERS = {
@@ -150,17 +151,31 @@ def create_app(
 
     app = FastAPI(title="AI Teacher API (M1a)", docs_url=None, redoc_url=None, openapi_url=None)
     app.include_router(teacher_router)
+    app.include_router(teacher_workbench_router)
     app.state.service = service
     app.state.component_selection = selection
 
+    def _teacher_headers(request: Request) -> dict[str, str] | None:
+        if request.url.path.startswith("/api/teacher/"):
+            return {"Cache-Control": "private, no-store", "Vary": "Authorization"}
+        return None
+
     @app.exception_handler(ApiError)
     async def _api_error_handler(request: Request, exc: ApiError):
-        return JSONResponse(status_code=exc.status, content=exc.envelope())
+        return JSONResponse(
+            status_code=exc.status,
+            content=exc.envelope(),
+            headers=_teacher_headers(request),
+        )
 
     @app.exception_handler(Exception)
     async def _unexpected_error_handler(request: Request, exc: Exception):
         error = errs.internal_error()
-        return JSONResponse(status_code=error.status, content=error.envelope())
+        return JSONResponse(
+            status_code=error.status,
+            content=error.envelope(),
+            headers=_teacher_headers(request),
+        )
 
     @app.post("/api/auth/dev-login")
     async def dev_login(request: Request):

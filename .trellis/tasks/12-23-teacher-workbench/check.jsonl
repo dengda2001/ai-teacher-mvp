@@ -1,0 +1,12 @@
+{"file": "docs/teaching-backlog.md", "reason": "任务边界、验收与回退"}
+{"file": "docs/teaching-diagnosis.md", "reason": "审查证据与风险"}
+{"file": "docs/contracts.md", "reason": "数据与状态契约"}
+{"file": "docs/frontend-api.md", "reason": "教师页面与前端接口"}
+{"file": "docs/frontend-contract/types.ts", "reason": "前端契约类型"}
+{"file": "docs/question-bank.md", "reason": "题库审核与自动通过/例外队列说明"}
+{"file": "docs/ai-question-generation.md", "reason": "AI 出题规划流程"}
+{"file": ".trellis/tasks/12-21-teach-t10/prd.md", "reason": "T10 依赖与审核状态"}
+{"file": ".trellis/tasks/12-21-teach-t10/research/ch23-review-checklist.md", "reason": "ch23 例外清单"}
+{"file": ".trellis/tasks/archive/2026-12/12-21-teach-t21/prd.md", "reason": "T21 单生报告已有实现"}
+{"file": ".trellis/tasks/archive/2026-12/12-21-teach-t08/prd.md", "reason": "待判与待复核数据"}
+{"file": "docs/eval.md", "reason": "回归评测方法"}

@@ -1,0 +1,41 @@
+{
+  "id": "teacher-workbench",
+  "name": "teacher-workbench",
+  "title": "教师工作台（题目审核、学生、内容库、AI 出题入口）",
+  "description": "扩展 /teacher 为教师工作台：例外队列交互审核写回、学生总览与单生报告、结构化内容库与原教材预览、AI 出题入口与契约 Mock 骨架",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P1",
+  "creator": "dd",
+  "assignee": "dd",
+  "createdAt": "2026-12-23",
+  "completedAt": null,
+  "branch": "feat/m1a-data-llm",
+  "base_branch": "feat/m1a-data-llm",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "depends_on": [
+      "teach-t10"
+    ],
+    "related": [
+      "teach-t21",
+      "teach-t08",
+      "teach-t22",
+      "teach-t24",
+      "teach-t36",
+      "teach-t37",
+      "teach-t38",
+      "teach-t39",
+      "teach-t40"
+    ]
+  }
+}

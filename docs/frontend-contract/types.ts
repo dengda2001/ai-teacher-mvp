@@ -835,3 +835,334 @@ export interface TeacherReport {
     attempts: ReportAttempt[];
   }[];
 }
+
+// ---------------------------------------------------------------------------
+// Teacher workbench (audit / students / content library / AI entry).
+// Same independent Bearer auth and AIT_REPORT_* authorization as TeacherRoster.
+// ---------------------------------------------------------------------------
+
+export interface TeacherStudentSummary {
+  id: string;
+  display_name: string;
+  pending_count: number;
+  awaiting_review_count: number;
+}
+
+export interface TeacherStudentsResponse {
+  students: TeacherStudentSummary[];
+  chapters: { id: string; title: string; subject: string }[];
+}
+
+export type TeacherReviewStatus =
+  | 'approved' | 'pending_review' | 'changes_requested' | 'rejected'
+  | 'superseded' | 'draft' | 'validated' | 'evaluated' | 'unknown';
+
+export interface TeacherRuleFinding {
+  rule: string;
+  detail: string;
+}
+
+export interface TeacherReviewInfo {
+  status: number;
+  status_label: string;
+  is_current: boolean;
+  item_status: number;
+  retired: boolean;
+  review_status: TeacherReviewStatus;
+  review_status_label: string;
+  decision: string | null;
+  decision_label: string;
+  decided_by: string | null;
+  rule_set: string | null;
+  checks: Record<string, string>;
+  rules_passed: string[];
+  exceptions: TeacherRuleFinding[];
+  advisories: TeacherRuleFinding[];
+  checksum: string | null;
+  source_sha256: string | null;
+  auto_decision?: string | null;
+  auto_decided_by?: string | null;
+  teacher_action?: string | null;
+  reviewed_by?: number | null;
+  reviewed_at?: number | null;
+  review_note?: string | null;
+}
+
+export interface TeacherReviewHistoryRow {
+  id: number;
+  item_version_id: number;
+  reviewer_id: number;
+  reviewer_name: string | null;
+  action: 'approve' | 'changes_requested' | 'pending_review';
+  action_label: string;
+  prev_status: number;
+  prev_status_label: string;
+  new_status: number;
+  new_status_label: string;
+  prev_is_current: boolean;
+  new_is_current: boolean;
+  prev_decision: string | null;
+  new_decision: string | null;
+  note: string | null;
+  request_id: string | null;
+  created_at: number;
+}
+
+export interface TeacherChapterRef {
+  id: string;
+  code?: string;
+  title: string;
+  subject?: string;
+  rel_path?: string | null;
+  source_available?: boolean;
+}
+
+export interface TeacherChapterSummary {
+  id: string;
+  code: string;
+  title: string;
+  subject: string;
+  rel_path: string | null;
+  kp_count: number;
+  item_count: number;
+  pending_count: number;
+  approved_count: number;
+  source_available: boolean;
+}
+
+export interface TeacherChapterListResponse {
+  chapters: TeacherChapterSummary[];
+}
+
+export interface TeacherKnowledgePointRef {
+  id: string;
+  kp_id?: number;
+  anchor: string;
+  title: string;
+  ordinal?: number;
+  is_teachable?: boolean;
+  assessment_mode?: number;
+  mode?: 'evidence' | 'explanation_only';
+  min_evidence?: number;
+  threshold?: number;
+}
+
+export interface TeacherItemSummary {
+  id: string;
+  item_version_id: number;
+  item_id: number;
+  code: string;
+  kind: 'example' | 'practice';
+  purpose: number;
+  number: number | null;
+  label: string;
+  title: string;
+  chapter?: TeacherChapterRef;
+  knowledge_point?: TeacherKnowledgePointRef;
+  stem: string;
+  answer_type: number;
+  answer_type_name: string;
+  gradeable: number;
+  status: number;
+  is_current: boolean;
+  item_status: number;
+  retired: boolean;
+  review_status: TeacherReviewStatus;
+  review_status_label: string;
+  decision: string | null;
+  decision_label: string;
+  decided_by: string | null;
+  review_note: string | null;
+  reviewed_by: number | null;
+  reviewed_at: number | null;
+  exceptions: TeacherRuleFinding[];
+  advisories: TeacherRuleFinding[];
+  rules_passed: string[];
+  checks: Record<string, string>;
+  rule_set: string | null;
+  checksum: string | null;
+  media: unknown[];
+  source_refs: unknown[];
+}
+
+export interface TeacherVisual extends VisualView {
+  ordinal: number;
+  path: string | null;
+  supported: boolean;
+}
+
+export interface TeacherBlock {
+  id: number;
+  code: string | null;
+  ordinal: number;
+  kind: number;
+  kind_name: string;
+  text: string;
+  tex: string | null;
+  payload: Record<string, unknown> | unknown[] | null;
+  equation_id: number | null;
+}
+
+export interface TeacherEquation {
+  id: number;
+  code: string | null;
+  ordinal: number;
+  format: number;
+  format_name: string;
+  body: string;
+  plain: string;
+  alt_text: string | null;
+  asset_path: string | null;
+  text: string;
+}
+
+export interface TeacherKnowledgePointContent {
+  id: string;
+  kp_id: number;
+  code: string;
+  anchor: string;
+  title: string;
+  ordinal: number;
+  is_teachable: boolean;
+  is_required: boolean;
+  assessment_mode: number;
+  mode: 'evidence' | 'explanation_only';
+  threshold: number;
+  min_evidence: number;
+  blocks: TeacherBlock[];
+  equations: TeacherEquation[];
+  visuals: TeacherVisual[];
+  items: TeacherItemSummary[];
+  counts: { examples: number; practices: number; pending: number };
+}
+
+export interface TeacherChapterContent {
+  id: string;
+  code: string;
+  title: string;
+  subject: string;
+  rel_path: string | null;
+  source_available: boolean;
+  knowledge_points: TeacherKnowledgePointContent[];
+}
+
+export interface TeacherMediaCheck {
+  ref: unknown;
+  path: string | null;
+  exists: boolean;
+  renderable: boolean;
+  error: string | null;
+}
+
+export interface TeacherSourceLocator {
+  source: string | null;
+  anchor: string | null;
+  kind: string;
+  kind_label: string;
+  number: number | null;
+}
+
+export interface TeacherItemDetail extends Omit<TeacherItemSummary, 'chapter' | 'knowledge_point'> {
+  version: number;
+  answer: string | null;
+  answer_spec: Record<string, unknown>;
+  input_spec: Record<string, unknown>;
+  solution_steps: string[];
+  explanation: string | null;
+  media_checks: TeacherMediaCheck[];
+  provenance: Record<string, unknown>;
+  source_locator: TeacherSourceLocator;
+  source_note: string | null;
+  chapter: { id: string; code: string; title: string; subject: string; rel_path: string | null };
+  knowledge_point: TeacherKnowledgePointRef & {
+    kp_id: number;
+    ordinal: number;
+    is_teachable: boolean;
+    assessment_mode: number;
+    mode: 'evidence' | 'explanation_only';
+    min_evidence: number;
+    threshold: number;
+  };
+  kp_visuals: TeacherVisual[];
+  review: TeacherReviewInfo;
+  history: TeacherReviewHistoryRow[];
+}
+
+export interface TeacherAuditQueueItem extends TeacherItemSummary {
+  history: TeacherReviewHistoryRow[];
+  last_review: TeacherReviewHistoryRow | null;
+}
+
+export interface TeacherAuditQueue {
+  rule_set: string;
+  chapter_code: string | null;
+  chapters: { id: string; title: string; subject: string }[];
+  counts: {
+    total: number;
+    auto_approved: number;
+    teacher_approved: number;
+    pending_review: number;
+    rejected: number;
+    retired: number;
+  };
+  items: TeacherAuditQueueItem[];
+}
+
+export type TeacherReviewAction = 'approve' | 'changes_requested' | 'pending_review';
+
+export interface TeacherReviewRequest {
+  action: TeacherReviewAction;
+  note?: string;
+  expected_status?: number;
+  expected_review_id?: number;
+  request_id?: string;
+}
+
+export interface TeacherReviewResponse {
+  replayed: boolean;
+  review_id: number | null;
+  item: TeacherItemDetail;
+  kp?: {
+    id: number;
+    approved_practices: number;
+    assessment_mode: number;
+    min_evidence: number;
+    threshold: number;
+  };
+}
+
+export interface TeacherChapterSource {
+  chapter: { id: string; title: string };
+  path: string;
+  bytes: number;
+  sha256: string;
+  html: string;
+}
+
+export interface TeacherItemHistoryResponse {
+  item_version_id: number;
+  history: TeacherReviewHistoryRow[];
+}
+
+/** AI 出题入口（规划中）：仅契约/Mock 骨架，无后端端点、数据库表或模型调用。 */
+export interface AiGenerationStep {
+  id: string;
+  title: string;
+  description: string;
+}
+
+export interface AiDraftPreview {
+  id: string;
+  title: string;
+  knowledge_point: string;
+  kind: string;
+  summary: string;
+  status: 'planned' | 'draft';
+}
+
+export interface AiGenerationPreview {
+  stage: 'planned';
+  notice: string;
+  steps: AiGenerationStep[];
+  drafts: AiDraftPreview[];
+}

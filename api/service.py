@@ -23,6 +23,7 @@ from app.seed import (
     CHAPTER_CODE,
     SCHEMA_VERSION,
     ensure_regrade_schema,
+    ensure_review_schema,
     migrate_legacy_review,
     retire_legacy_drawing,
     seed_ch23,
@@ -1053,6 +1054,7 @@ class BffService:
             retire_legacy_drawing(self.db_path)
         with self._store() as store:
             ensure_regrade_schema(store.conn)
+            ensure_review_schema(store.conn)
         self.now_fn = now_fn or _now_ms
         self.teacher = teacher
         self.grader = grader

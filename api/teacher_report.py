@@ -1,10 +1,7 @@
 """Teacher-only, chapter-wide report. Never use the student development cookie."""
 from __future__ import annotations
 
-import hmac
 import json
-import os
-import re
 from collections import Counter
 
 from fastapi import APIRouter, Request
@@ -13,10 +10,10 @@ from fastapi.responses import JSONResponse
 from app.seed import CHAPTER_CODE
 from domain.practice_evidence import practice_support
 from infra.sqlite.teacher_report import report_reader
+from .teacher_auth import HEADERS, bearer_matches, denied_response, load_credentials
 from .view import input_spec_from_item, iv_ext, kp_ext, verdict_str
 
 router = APIRouter(prefix="/api/teacher")
-HEADERS = {"Cache-Control": "private, no-store", "Vary": "Authorization"}
 ADVICE = {
     "untested": "安排一道独立短题，先了解学生当前的思路。",
     "explained": "请学生用自己的话复述要点，再决定是否需要补充讲解。",
@@ -174,22 +171,15 @@ def build_report(reader, student_id, chapter_code, now):
 
 
 def _response(request: Request, student_id=None, chapter_code=None):
-    def denied(status):
-        return JSONResponse({"error": {"code": "report_access_denied"}}, status_code=status, headers=HEADERS)
-
-    secret = os.getenv("AIT_REPORT_TOKEN", "")
-    teacher = os.getenv("AIT_REPORT_TEACHER_ID", "")
-    ids = [value.strip() for value in os.getenv("AIT_REPORT_STUDENT_IDS", "").split(",")]
-    if (not re.fullmatch(r"[!-~]{32,256}", secret)
-            or not all(re.fullmatch(r"[1-9][0-9]{0,17}", value) for value in [teacher, *ids])):
-        return denied(403)
-    supplied = request.headers.get("authorization", "")
-    if not hmac.compare_digest(supplied.encode(), f"Bearer {secret}".encode()):
-        return denied(401)
+    creds = load_credentials()
+    if creds is None:
+        return denied_response(403)
+    if not bearer_matches(request, creds.token):
+        return denied_response(401)
     service = request.app.state.service
-    with report_reader(service.db_path, int(teacher), tuple(map(int, ids))) as reader:
+    with report_reader(service.db_path, creds.teacher_id, creds.student_ids) as reader:
         if not reader:
-            return denied(403)
+            return denied_response(403)
         if student_id is None:
             data = {
                 "students": [{"id": key, "display_name": value} for key, value in reader.students.items()],
@@ -199,7 +189,7 @@ def _response(request: Request, student_id=None, chapter_code=None):
         else:
             code = CHAPTER_CODE if chapter_code == "ch23" else chapter_code
             if student_id not in reader.students or code not in reader.chapters:
-                return denied(403)
+                return denied_response(403)
             data = build_report(reader, student_id, code, service.now_fn())
         return JSONResponse(data, headers=HEADERS)
 

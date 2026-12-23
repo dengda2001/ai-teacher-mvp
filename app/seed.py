@@ -91,7 +91,7 @@ def _source_sha256() -> str:
     return hashlib.sha256(SRC.read_bytes()).hexdigest()
 
 
-def _kp_modes(teachable: int, approved_practices: int) -> tuple[int, int, float]:
+def kp_modes(teachable: int, approved_practices: int) -> tuple[int, int, float]:
     if not teachable or approved_practices == 0:
         return 1, 0, 1.0  # explanation_only
     min_evidence = min(3, approved_practices)
@@ -99,6 +99,9 @@ def _kp_modes(teachable: int, approved_practices: int) -> tuple[int, int, float]
     threshold = (1 + min_evidence) / (2 + min_evidence)
     assert threshold <= (1 + min_evidence) / (2 + min_evidence) + 1e-9
     return 0, min_evidence, threshold
+
+
+_kp_modes = kp_modes
 
 
 def _now_ms() -> int:
@@ -128,6 +131,41 @@ def ensure_regrade_schema(conn: sqlite3.Connection) -> None:
 );""")
 
 
+def ensure_review_schema(conn: sqlite3.Connection) -> None:
+    """Additive v2 migration: teacher review history table. Never rebuilds answers."""
+    conn.execute("""CREATE TABLE IF NOT EXISTS content_review (
+  id              INTEGER PRIMARY KEY,
+  tenant_id       INTEGER NOT NULL REFERENCES tenant(id),
+  item_version_id INTEGER NOT NULL REFERENCES item_version(id),
+  reviewer_id     INTEGER NOT NULL REFERENCES app_user(id),
+  action          TEXT NOT NULL CHECK (action IN ('approve', 'changes_requested', 'pending_review')),
+  prev_status     INTEGER NOT NULL CHECK (prev_status IN (0, 1, 2, 3, 4, 5, 6)),
+  new_status      INTEGER NOT NULL CHECK (new_status IN (0, 1, 2, 3, 4, 5, 6)),
+  prev_is_current INTEGER NOT NULL CHECK (prev_is_current IN (0, 1)),
+  new_is_current  INTEGER NOT NULL CHECK (new_is_current IN (0, 1)),
+  prev_decision   TEXT,
+  new_decision    TEXT,
+  note            TEXT,
+  request_id      TEXT,
+  created_at      INTEGER NOT NULL,
+  UNIQUE (tenant_id, request_id)
+);""")
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS ix_content_review_item "
+        "ON content_review(tenant_id, item_version_id, id)"
+    )
+    conn.execute(
+        """CREATE TRIGGER IF NOT EXISTS trg_content_review_no_update
+           BEFORE UPDATE ON content_review
+           BEGIN SELECT RAISE(ABORT, 'content_review is append-only'); END"""
+    )
+    conn.execute(
+        """CREATE TRIGGER IF NOT EXISTS trg_content_review_no_delete
+           BEFORE DELETE ON content_review
+           BEGIN SELECT RAISE(ABORT, 'content_review is append-only'); END"""
+    )
+
+
 def ensure_schema(conn: sqlite3.Connection) -> bool:
     """确保数据库符合 db/schema.sql；旧 M0/旧版本 schema 会重建。返回是否重建。"""
     tables = _schema_tables(conn)
@@ -141,6 +179,7 @@ def ensure_schema(conn: sqlite3.Connection) -> bool:
     version = int(conn.execute("PRAGMA user_version").fetchone()[0])
     if required.issubset(tables) and version >= SCHEMA_VERSION:
         ensure_regrade_schema(conn)
+        ensure_review_schema(conn)
         return False
 
     conn.execute("PRAGMA foreign_keys = OFF")
@@ -151,6 +190,7 @@ def ensure_schema(conn: sqlite3.Connection) -> bool:
         conn.execute(f'DROP {kind.upper()} IF EXISTS "{name}"')
     conn.commit()
     conn.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
+    ensure_review_schema(conn)
     conn.execute("PRAGMA foreign_keys = ON")
     conn.commit()
     return True

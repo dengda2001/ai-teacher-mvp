@@ -1,9 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { ReportAttempt, ReportStatus, TeacherReport, TeacherRoster } from '../api/contract'
-import { demoReport, demoRoster } from '../api/teacherDemo'
-import './teacherReport.css'
+import { demoReport } from '../api/teacherDemo'
+import { TeacherApiError, type TeacherApi } from '../api/teacherApi'
 
-const demo = new URLSearchParams(location.search).get('mock') === '1'
 const statusLabel: Record<ReportStatus, string> = {
   independent: '独立答对', assisted: '受助答对', repeat: '重做答对', unknown: '答对 · 帮助情况未知',
   pending: '待判', explained: '已讲解 · 未测', untested: '未测', partial: '部分正确',
@@ -18,15 +17,6 @@ const verdictLabel = {
 }
 const causeLabel = {
   concept: '概念理解', formula: '公式选择', calculation: '运算过程', unit: '单位换算', reading: '审题', unknown: '依据不足',
-}
-
-async function request<T>(path: string, token: string, signal: AbortSignal): Promise<T> {
-  const response = await fetch('/api/teacher/' + path, {
-    signal, credentials: 'omit', cache: 'no-store', redirect: 'error',
-    headers: { Authorization: 'Bearer ' + token },
-  })
-  if (!response.ok) throw new Error([401, 403].includes(response.status) ? 'denied' : 'error')
-  return response.json()
 }
 
 function Attempt({ item }: { item: ReportAttempt }) {
@@ -109,25 +99,40 @@ function Results({ report }: { report: TeacherReport }) {
   )
 }
 
-function Selection({ roster, token, exit }: { roster: TeacherRoster; token: string; exit: () => void }) {
-  const [student, setStudent] = useState(roster.students[0]?.id ?? '')
-  const [chapter, setChapter] = useState(roster.chapters[0]?.id ?? '')
+interface Props {
+  api: TeacherApi
+  roster: TeacherRoster
+  demo: boolean
+  initialStudent: string
+  initialChapter: string
+  onBack: () => void
+  onAuthError: () => void
+}
+
+export function TeacherReportView({
+  api, roster, demo, initialStudent, initialChapter, onBack, onAuthError,
+}: Props) {
+  const [student, setStudent] = useState(initialStudent || roster.students[0]?.id || '')
+  const [chapter, setChapter] = useState(initialChapter || roster.chapters[0]?.id || '')
   const [report, setReport] = useState<TeacherReport | null>(null)
   const [failed, setFailed] = useState(false)
 
   useEffect(() => {
     if (!student || !chapter || demo) return
     const abort = new AbortController()
-    const path = `students/${encodeURIComponent(student)}/report?chapter_id=${encodeURIComponent(chapter)}`
-    request<TeacherReport>(path, token, abort.signal).then(data => {
+    api.getReport(student, chapter, abort.signal).then(data => {
       if (!abort.signal.aborted) setReport(data)
     }).catch(error => {
       if (abort.signal.aborted) return
-      if (error.message === 'denied') exit()
-      else setFailed(true)
+      if (error instanceof TeacherApiError && (error.status === 401 || error.status === 403)) {
+        onAuthError()
+        return
+      }
+      if (error instanceof DOMException && error.name === 'AbortError') return
+      setFailed(true)
     })
     return () => abort.abort()
-  }, [student, chapter, token, exit])
+  }, [api, student, chapter, demo, onAuthError])
 
   function clear() {
     setReport(null)
@@ -137,9 +142,11 @@ function Selection({ roster, token, exit }: { roster: TeacherRoster; token: stri
     : report?.student_id === student && report.chapter_id === chapter ? report : null
   return (
     <>
-      <div className="tr-heading">
-        <h1>单生学情报告</h1>
-        <button type="button" className="btn secondary" onClick={exit}>退出</button>
+      <div className="tr-heading tw-report-head">
+        <div>
+          <button type="button" className="btn ghost tw-back" onClick={onBack}>← 返回学生列表</button>
+          <h1>单生学情报告</h1>
+        </div>
       </div>
       {!student || !chapter ? <p>暂无已授权的学生或可查看的章节。</p> : (
         <>
@@ -152,61 +159,9 @@ function Selection({ roster, token, exit }: { roster: TeacherRoster; token: stri
             </select></label>
           </div>
           {active ? <Results key={student + '/' + chapter} report={active} />
-            : <p role="status">{failed ? '读取失败，请重新选择章节或退出后重试。' : '正在读取报告…'}</p>}
+            : <p role="status">{failed ? '读取失败，请重新选择章节或返回后重试。' : '正在读取报告…'}</p>}
         </>
       )}
     </>
-  )
-}
-
-export default function TeacherPage() {
-  const [session, setSession] = useState<{ roster: TeacherRoster; token: string } | null>(
-    demo ? { roster: demoRoster, token: '' } : null,
-  )
-  const [message, setMessage] = useState('')
-  const pending = useRef<AbortController | null>(null)
-  function exit() {
-    pending.current?.abort()
-    setSession(null)
-    setMessage('')
-  }
-  useEffect(() => {
-    document.title = '教师查看 · 单生学情报告'
-    window.addEventListener('pagehide', exit)
-    return () => window.removeEventListener('pagehide', exit)
-  }, [])
-
-  async function login(form: HTMLFormElement) {
-    const token = String(new FormData(form).get('token') ?? '').trim()
-    form.reset()
-    pending.current?.abort()
-    const abort = new AbortController()
-    pending.current = abort
-    setMessage('正在验证…')
-    try {
-      const roster = await request<TeacherRoster>('roster', token, abort.signal)
-      if (!abort.signal.aborted) setSession({ roster, token })
-    } catch {
-      if (!abort.signal.aborted) setMessage('无法查看，请核对教师访问凭据和授权配置。')
-    }
-  }
-
-  return (
-    <main className="teacher-report">
-      <div className="tr-body">
-        <div className="tr-kicker">AI Teacher　/　{demo ? '模拟报告 · 虚构数据' : '教师专用'}</div>
-        {session ? <Selection {...session} exit={exit} /> : demo ? (
-          <button type="button" className="btn primary" onClick={() => setSession({ roster: demoRoster, token: '' })}>打开模拟报告</button>
-        ) : (
-          <form onSubmit={e => { e.preventDefault(); void login(e.currentTarget) }} autoComplete="off">
-            <h1>查看单生学情报告</h1>
-            <p>验证后选择已授权的学生和章节。查看完毕请退出。</p>
-            <label>教师访问凭据<input type="password" autoComplete="off" name="token" required /></label>
-            <button type="submit" className="btn primary">查看授权名单</button>
-            <p role="status">{message}</p>
-          </form>
-        )}
-      </div>
-    </main>
   )
 }
