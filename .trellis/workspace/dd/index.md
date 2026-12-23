@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 8
+- **Total Sessions**: 9
 - **Last Active**: 2026-12-23
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~292 | Active |
+| `journal-1.md` | ~327 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 9 | 2026-12-23 | T08 提交与归档 | `4cc43ed` | `feat/m1a-data-llm` |
 | 8 | 2026-12-23 | T16.4 讲解节奏与图示修正提交归档 | `f10689d` | `feat/m1a-data-llm` |
 | 7 | 2026-12-23 | T07 保存待判答案完成并归档 | `8b5c470` | `feat/m1a-data-llm` |
 | 6 | 2026-12-23 | T16.1–3 自动讲解节奏提交归档 | `3651541` | `feat/m1a-data-llm` |

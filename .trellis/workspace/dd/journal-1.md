@@ -290,3 +290,38 @@
 ### Next Steps
 
 - 继续后续任务。
+
+
+## Session 9: T08 提交与归档
+<!-- trellis-session: v=2 fp=968402f112606b60 -->
+
+**Date**: 2026-12-23
+**Task**: T08 提交与归档
+**Branch**: `feat/m1a-data-llm`
+
+### Summary
+
+完成 T08 恢复判分与结果同步实现、验证及归档。
+
+### Main Changes
+
+- 仅提交 T08 指定路径，保留题库开发与并行工作树改动。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `4cc43ed` | feat: add T08 teaching continuity and seed support |
+
+### Testing
+
+- [OK] 455 个 unittest 全部通过。
+- [OK] app.eval 33/33；前端 lint/build 通过；success/review 两个 mock 场景通过。
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 继续后续任务。

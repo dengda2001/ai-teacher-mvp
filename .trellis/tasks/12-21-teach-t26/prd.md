@@ -1,6 +1,6 @@
 # T26 多人并发与恢复压测
 
-P3 · 前置任务 [T05](../12-21-teach-t05/prd.md)、[T08](../12-21-teach-t08/prd.md) · [任务表与公共验收](../../../docs/teaching-backlog.md) · [设计](../12-21-teaching-quality/design.md)
+P3 · 前置任务 [T05](../12-21-teach-t05/prd.md)、[T08](../archive/2026-12/12-21-teach-t08/prd.md) · [任务表与公共验收](../../../docs/teaching-backlog.md) · [设计](../12-21-teaching-quality/design.md)
 
 ## 目标与入口
 

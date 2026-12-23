@@ -1,6 +1,6 @@
 # T22 教师复核和干预
 
-P3 · 前置任务 [T08](../12-21-teach-t08/prd.md)、[T21](../12-21-teach-t21/prd.md) · [任务表与公共验收](../../../docs/teaching-backlog.md) · [设计](../12-21-teaching-quality/design.md)
+P3 · 前置任务 [T08](../archive/2026-12/12-21-teach-t08/prd.md)、[T21](../12-21-teach-t21/prd.md) · [任务表与公共验收](../../../docs/teaching-backlog.md) · [设计](../12-21-teaching-quality/design.md)
 
 ## 目标与入口
 
