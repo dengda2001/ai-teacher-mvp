@@ -220,3 +220,38 @@
 ### Next Steps
 
 - 继续后续任务。
+
+
+## Session 7: T07 保存待判答案完成并归档
+<!-- trellis-session: v=2 fp=39721279649e667b -->
+
+**Date**: 2026-12-23
+**Task**: T07 保存待判答案完成并归档
+**Branch**: `feat/m1a-data-llm`
+
+### Summary
+
+复用 answer 行定义待判记录与幂等保存，修复末题判分超时导致的知识点死路；T07 归档。
+
+### Main Changes
+
+- 待判记录（practice + needs_judge/error）沿用确定性 submission_id；grade 重放复用首判，不重复调用 grader。
+- decide 遇待判不误导放弃/重讲，practice 可重新找回待判题；补充契约与单测。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `8b5c470` | feat: persist pending practice answers without penalizing students |
+
+### Testing
+
+- [OK] 443 项后端 unittest 通过；离线 eval 33/33 通过。
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 开始 T08 恢复判分与结果同步（注意重判后按 item_version_id 去重证据）。
