@@ -1130,7 +1130,7 @@ def _merge_thin_segments(
     if not texts:
         return segments
 
-    def is_thin(segment: dict[str, Any]) -> bool:
+    def segment_chars(segment: dict[str, Any]) -> tuple[int, int]:
         seg_texts = []
         for value in segment.get("block_ids") or []:
             try:
@@ -1138,34 +1138,41 @@ def _merge_thin_segments(
             except (TypeError, ValueError):
                 continue
         if not seg_texts:
-            return False
-        longest = max(len(text) for text in seg_texts)
-        total = sum(len(text) for text in seg_texts)
-        return longest < 120 and total < 220
+            return 0, 0
+        return sum(len(text) for text in seg_texts), max(len(text) for text in seg_texts)
+
+    def is_thin(segment: dict[str, Any]) -> bool:
+        total, longest = segment_chars(segment)
+        return total > 0 and longest < 120 and total < 220
 
     cleaned = [dict(segment) for segment in segments if isinstance(segment, dict)]
     while len(cleaned) > 1:
-        thin_index = next(
-            (index for index, seg in enumerate(cleaned) if is_thin(seg)),
-            None,
-        )
-        if thin_index is None:
+        merged_any = False
+        for index, segment in enumerate(cleaned):
+            if not is_thin(segment):
+                continue
+            if index + 1 < len(cleaned):
+                nxt = cleaned[index + 1]
+                merged = dict(nxt)
+                merged["block_ids"] = list(segment.get("block_ids") or []) + list(
+                    nxt.get("block_ids") or []
+                )
+                cleaned[index : index + 2] = [merged]
+                merged_any = True
+                break
+            # 末尾过薄段只在并入后仍不算过长时并回前一段；避免把主体内容合成一大段。
+            prev = cleaned[index - 1]
+            prev_total, _ = segment_chars(prev)
+            thin_total, _ = segment_chars(segment)
+            if prev_total + thin_total <= 500:
+                merged = dict(prev)
+                merged["block_ids"] = list(prev.get("block_ids") or []) + list(
+                    segment.get("block_ids") or []
+                )
+                cleaned[index - 1 : index + 1] = [merged]
+                merged_any = True
+        if not merged_any:
             break
-        thin = cleaned[thin_index]
-        if thin_index + 1 < len(cleaned):
-            nxt = cleaned[thin_index + 1]
-            merged = dict(nxt)
-            merged["block_ids"] = list(thin.get("block_ids") or []) + list(
-                nxt.get("block_ids") or []
-            )
-            cleaned[thin_index : thin_index + 2] = [merged]
-        else:
-            prev = cleaned[thin_index - 1]
-            merged = dict(prev)
-            merged["block_ids"] = list(prev.get("block_ids") or []) + list(
-                thin.get("block_ids") or []
-            )
-            cleaned[thin_index - 1 : thin_index + 1] = [merged]
     return cleaned
 
 

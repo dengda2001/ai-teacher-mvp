@@ -183,6 +183,26 @@ class ExplainPlanTest(unittest.TestCase):
         self.assertEqual(out["explain_segments"][0]["block_ids"], [1, 2])
         self.assertEqual(out["explain_segments"][0]["segment_id"], "s1")
 
+    def test_thin_last_segment_kept_when_merging_would_make_huge_segment(self) -> None:
+        state = make_state()
+        state["context_pack"]["blocks"] = [
+            {"id": 1, "text": "A substantial teaching block with enough content to stand alone. " * 12},
+            {"id": 2, "text": "Short closing line."},
+        ]
+        planner = FakePlanner(
+            [
+                {"segment_id": "s1", "title": "主体", "block_ids": [1]},
+                {"segment_id": "s2", "title": "结尾", "block_ids": [2]},
+            ]
+        )
+        out = explain_plan(
+            state,  # type: ignore[arg-type]
+            repos=None,  # type: ignore[arg-type]
+            ctx=make_ctx(),
+            planner=planner,  # type: ignore[arg-type]
+        )
+        self.assertEqual(len(out["explain_segments"]), 2)
+
 
 if __name__ == "__main__":
     unittest.main()
