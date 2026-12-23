@@ -11,12 +11,17 @@ def rules(name: str) -> dict:
 
 
 def supplement_legacy_item(item: dict) -> None:
-    """Attach written criteria to matching legacy seed rows without mutating storage."""
+    """Attach written criteria to matching legacy seed rows without mutating storage.
+
+    Old databases keep review_note='seeded from ch23 source'; new seeds use
+    auto-approved/pending-review markers. Matching uses the stable item code and
+    rule version so both generations keep the legacy written criteria.
+    """
     if item.get("answer_type") != 0 or not item.get("answer_spec"):
         return
     key = item.get("item_code", "").replace(":q:", ":", 1)
     rule = rules("practice").get(key)
-    if not rule or any(item.get(k) != rule[k] for k in ("version", "review_note")):
+    if not rule or item.get("version") != rule.get("version"):
         return
     source = rule["answer_spec"]
     if not source.get("written"):

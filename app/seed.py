@@ -8,12 +8,13 @@
 - 幂等：内容表按确定性主键 upsert；学生/课次/作答状态不在这里预置。
 - 旧 M0 schema 会被识别并重建为新 schema（旧数据不可兼容，直接迁移）。
 - answer_spec 用 LLMGrader 可消费的 {type, fields/values} 格式，并带 tolerance。
-- grid / rcd 没有 approved practice item，自动设 explanation_only。
-- 每个 evidence KP 的 min_evidence/threshold 按可用 gradeable practice 数计算并断言可达。
+- 没有自动通过或教师批准的可判分练习的 KP（如 grid / rcd，以及例外待审时的 energy / water）设为 explanation_only。
+- 每个 evidence KP 的 min_evidence/threshold 按自动通过/教师批准的可判分 practice 数计算并断言可达。
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sqlite3
 import sys
@@ -32,6 +33,13 @@ from app.ch23_source import (
     SRC,
     lesson_blocks_json,
     parse_ch23,
+)
+from app.import_review import (
+    AUTO_APPROVED,
+    evaluate_item,
+    report_for_db,
+    review_note,
+    write_report,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -60,19 +68,37 @@ KIND_MAP = {
 SHORT_TEXT_SPEC = json.dumps({"type": "short_text"}, ensure_ascii=False)
 
 
-def _chapter_specs(chapter_code: str) -> dict:
-    specs = {}
+def _chapter_rules(chapter_code: str) -> dict:
+    result = {}
     for key, rule in rules("practice").items():
         chapter, anchor, number = key.rsplit(":", 2)
         if chapter == chapter_code:
-            specs[anchor, int(number)] = (
-                rule["answer_type"], rule["gradeable"],
-                json.dumps(rule["answer_spec"], ensure_ascii=False),
-            )
-    return specs
+            result[(anchor, int(number))] = rule
+    return result
 
 
-PRACTICE_SPECS = _chapter_specs(CHAPTER_CODE)
+PRACTICE_RULES = _chapter_rules(CHAPTER_CODE)
+PRACTICE_SPECS = {
+    key: (
+        rule["answer_type"], rule["gradeable"],
+        json.dumps(rule["answer_spec"], ensure_ascii=False),
+    )
+    for key, rule in PRACTICE_RULES.items()
+}
+
+
+def _source_sha256() -> str:
+    return hashlib.sha256(SRC.read_bytes()).hexdigest()
+
+
+def _kp_modes(teachable: int, approved_practices: int) -> tuple[int, int, float]:
+    if not teachable or approved_practices == 0:
+        return 1, 0, 1.0  # explanation_only
+    min_evidence = min(3, approved_practices)
+    assert min_evidence <= approved_practices
+    threshold = (1 + min_evidence) / (2 + min_evidence)
+    assert threshold <= (1 + min_evidence) / (2 + min_evidence) + 1e-9
+    return 0, min_evidence, threshold
 
 
 def _now_ms() -> int:
@@ -200,8 +226,7 @@ def retire_legacy_drawing(db_path: str | Path) -> None:
             """UPDATE item SET status=1, updated_at=?
                WHERE code=? AND status=0 AND EXISTS (
                  SELECT 1 FROM item_version v WHERE v.item_id=item.id
-                 AND v.version=1 AND v.is_current=1 AND v.answer_type=3
-                 AND v.review_note='seeded from ch23 source'
+                 AND v.version=1 AND v.answer_type=3
                ) RETURNING knowledge_point_id""",
             (_now_ms(), f"{CHAPTER_CODE}:q:filament:5"),
         ).fetchone()
@@ -216,8 +241,131 @@ def retire_legacy_drawing(db_path: str | Path) -> None:
             )
 
 
-def seed_ch23(db_path: str | Path | None = None) -> dict[str, int]:
-    """导入 ch23 全部内容；返回各表行数。"""
+def recompute_ch23_kp_modes(conn: sqlite3.Connection, now_ms: int) -> None:
+    """Derive ch23 KP modes from auto/teacher-approved current practices."""
+    chapter = conn.execute("SELECT id FROM chapter WHERE code=?", (CHAPTER_CODE,)).fetchone()
+    if chapter is None:
+        return
+    rows = conn.execute(
+        "SELECT id, is_teachable FROM knowledge_point WHERE chapter_id=? ORDER BY ordinal",
+        (chapter[0],),
+    ).fetchall()
+    for row in rows:
+        n = 0
+        if int(row["is_teachable"]):
+            n = int(conn.execute(
+                """SELECT count(*) FROM item i JOIN item_version v ON v.item_id=i.id
+                   WHERE i.knowledge_point_id=? AND i.purpose=1 AND i.status=0
+                   AND v.is_current=1 AND v.status=4 AND v.gradeable=1""",
+                (row["id"],),
+            ).fetchone()[0])
+        mode, min_evidence, threshold = _kp_modes(int(row["is_teachable"]), n)
+        conn.execute(
+            "UPDATE knowledge_point SET assessment_mode=?, min_evidence=?, threshold=?, "
+            "updated_at=? WHERE id=?",
+            (mode, min_evidence, threshold, now_ms, row["id"]),
+        )
+
+
+def _parse_json(value: Any, default: Any) -> Any:
+    if isinstance(value, str) and value.strip():
+        try:
+            return json.loads(value)
+        except json.JSONDecodeError:
+            return default
+    return value if value is not None else default
+
+
+def _item_location(code: str, provenance: Any) -> tuple[str | None, int | None]:
+    data = _parse_json(provenance, {})
+    anchor = data.get("anchor") if isinstance(data, dict) else None
+    number = data.get("number") if isinstance(data, dict) else None
+    if anchor and number is not None:
+        try:
+            return str(anchor), int(number)
+        except (TypeError, ValueError):
+            pass
+    parts = code.split(":")
+    if len(parts) >= 2:
+        try:
+            return parts[-2], int(parts[-1])
+        except ValueError:
+            pass
+    return None, None
+
+
+def migrate_legacy_review(db_path: str | Path) -> int:
+    """Safely add review states to legacy seeded rows without touching answers/progress.
+
+    Only rows lacking provenance.review are evaluated; teacher decisions and already
+    migrated rows are left untouched. Returns the number of migrated versions.
+    """
+    with closing(sqlite3.connect(str(db_path))) as conn:
+        conn.row_factory = sqlite3.Row
+        with conn:
+            rows = conn.execute(
+                """SELECT i.code AS code, i.purpose AS purpose, iv.id AS id,
+                          iv.stem AS stem, iv.answer AS answer, iv.answer_type AS answer_type,
+                          iv.gradeable AS gradeable, iv.answer_spec AS answer_spec,
+                          iv.media AS media, iv.source_refs AS source_refs,
+                          iv.provenance AS provenance
+                   FROM item i JOIN item_version iv ON iv.item_id=i.id
+                   WHERE i.code LIKE ? ORDER BY i.id""",
+                (f"{CHAPTER_CODE}:%",),
+            ).fetchall()
+            now = _now_ms()
+            source_sha = _source_sha256()
+            changed = 0
+            for row in rows:
+                provenance = _parse_json(row["provenance"], {})
+                if not isinstance(provenance, dict):
+                    provenance = {}
+                if isinstance(provenance.get("review"), dict):
+                    continue
+                code = row["code"]
+                anchor, number = _item_location(code, provenance)
+                rule = PRACTICE_RULES.get((anchor, number)) if int(row["purpose"]) == 1 else None
+                decision = evaluate_item(
+                    code=code,
+                    purpose=int(row["purpose"]),
+                    stem=row["stem"],
+                    answer=row["answer"],
+                    answer_type=int(row["answer_type"]),
+                    gradeable=int(row["gradeable"]),
+                    answer_spec=row["answer_spec"],
+                    media=_parse_json(row["media"], []),
+                    source_answer=row["answer"] if int(row["purpose"]) == 1 else None,
+                    source_sha256=source_sha,
+                    declared_review_flags=(rule or {}).get("review_flags") or [],
+                    source_refs=_parse_json(row["source_refs"], []),
+                )
+                approved = decision["decision"] == AUTO_APPROVED
+                provenance["review"] = decision
+                conn.execute(
+                    "UPDATE item_version SET status=?, is_current=?, reviewed_by=?, "
+                    "reviewed_at=?, review_note=?, provenance=? WHERE id=?",
+                    (
+                        4 if approved else 3,
+                        1 if approved else 0,
+                        None,
+                        now,
+                        review_note(decision),
+                        json.dumps(provenance, ensure_ascii=False),
+                        row["id"],
+                    ),
+                )
+                changed += 1
+            if changed:
+                recompute_ch23_kp_modes(conn, now)
+            return changed
+
+
+def seed_ch23(
+    db_path: str | Path | None = None,
+    *,
+    report_path: str | Path | None = None,
+) -> dict[str, int]:
+    """导入 ch23 全部内容；返回各表行数。可选写出自动通过/待审例外报告。"""
     parsed = parse_ch23(SRC)
     blocks_by_anchor = _load_blocks(parsed)
     now = _now_ms()
@@ -266,31 +414,135 @@ def seed_ch23(db_path: str | Path | None = None) -> dict[str, int]:
                 "currency": "EUR", "status": 0, "created_at": now, "updated_at": now,
             })
 
-        # ---------------- 题目规格计数（先算阈值，再写 KP） ----------------
-        practice_counts: dict[str, int] = {}
+        # ---------------- 题库评估：自动通过 / 待审例外 ----------------
+        source_sha = _source_sha256()
+        kp_ids = {
+            section["anchor"]: ordinal
+            for ordinal, section in enumerate(parsed["sections"], start=1)
+        }
+        item_rows: list[dict[str, Any]] = []
+        for example in parsed["examples"]:
+            anchor = example["anchor"]
+            number = example["number"]
+            code = f"{CHAPTER_CODE}:ex:{anchor}:{number}"
+            source_ref = {"source": "data/source/ch23.html", "anchor": anchor,
+                          "kind": "worked_example", "number": number}
+            decision = evaluate_item(
+                code=code, purpose=0, stem=example["question"], answer=example["answer"],
+                answer_type=3, gradeable=1, answer_spec=SHORT_TEXT_SPEC, media=[],
+                source_answer=None, source_sha256=source_sha, source_refs=[source_ref],
+            )
+            item_rows.append({
+                "kind": "example",
+                "anchor": anchor,
+                "number": number,
+                "title": example["title"],
+                "stem": example["question"],
+                "answer": example["answer"],
+                "steps": example["steps"],
+                "purpose": 0,
+                "answer_type": 3,
+                "gradeable": 1,
+                "answer_spec": SHORT_TEXT_SPEC,
+                "source_note": "",
+                "code": code,
+                "source_ref": source_ref,
+                "decision": decision,
+            })
         for question in parsed["questions"]:
-            spec = PRACTICE_SPECS.get((question["anchor"], int(question["number"])))
-            if spec and spec[1] == 1:
-                practice_counts[question["anchor"]] = practice_counts.get(question["anchor"], 0) + 1
+            anchor = question["anchor"]
+            number = int(question["number"])
+            spec = PRACTICE_SPECS.get((anchor, number))
+            rule = PRACTICE_RULES.get((anchor, number))
+            if spec is None or rule is None:
+                raise RuntimeError(f"缺少题目 answer_spec 配置：{anchor}:{number}")
+            answer_type, gradeable, answer_spec = spec
+            code = f"{CHAPTER_CODE}:q:{anchor}:{number}"
+            source_ref = {"source": "data/source/ch23.html", "anchor": anchor,
+                          "kind": "question", "number": number}
+            decision = evaluate_item(
+                code=code, purpose=1, stem=question["question"], answer=question["answer"],
+                answer_type=answer_type, gradeable=gradeable, answer_spec=answer_spec,
+                media=[], source_answer=question["answer"], source_sha256=source_sha,
+                declared_review_flags=rule.get("review_flags") or [],
+                source_refs=[source_ref],
+            )
+            item_rows.append({
+                "kind": "question",
+                "anchor": anchor,
+                "number": number,
+                "title": question["title"],
+                "stem": question["question"],
+                "answer": question["answer"],
+                "steps": question["steps"],
+                "purpose": 1,
+                "answer_type": answer_type,
+                "gradeable": gradeable,
+                "answer_spec": answer_spec,
+                "source_note": question.get("source_note") or "",
+                "code": code,
+                "source_ref": source_ref,
+                "decision": decision,
+            })
 
-        kp_ids: dict[str, int] = {}
+        # ---------------- 审核状态：自动结果或保留同内容的教师决定 ----------------
+        for item_id, item in enumerate(item_rows, start=1):
+            decision = item["decision"]
+            approved = decision["decision"] == AUTO_APPROVED
+            version_status = 4 if approved else 3          # approved / pending_review
+            is_current = 1 if approved else 0
+            reviewed_by: int | None = None
+            reviewed_at = now
+            note = review_note(decision)
+            review = decision
+            existing = conn.execute(
+                "SELECT status, is_current, reviewed_by, reviewed_at, review_note, provenance "
+                "FROM item_version WHERE id=?",
+                (item_id,),
+            ).fetchone()
+            if existing is not None:
+                old_provenance = _parse_json(existing["provenance"], {})
+                old_review = old_provenance.get("review") if isinstance(old_provenance, dict) else None
+                if (
+                    isinstance(old_review, dict)
+                    and old_review.get("decided_by") == "teacher"
+                    and old_review.get("checksum") == decision["checksum"]
+                ):
+                    version_status = int(existing["status"])
+                    is_current = int(existing["is_current"])
+                    reviewed_by = existing["reviewed_by"]
+                    reviewed_at = existing["reviewed_at"]
+                    note = existing["review_note"]
+                    review = old_review
+            item["resolved"] = {
+                "status": version_status,
+                "is_current": is_current,
+                "reviewed_by": reviewed_by,
+                "reviewed_at": reviewed_at,
+                "review_note": note,
+                "review": review,
+            }
+
+        # ---------------- 阈值：仅计自动通过/教师批准的可判分练习 ----------------
+        practice_counts: dict[str, int] = {}
+        for item in item_rows:
+            resolved = item["resolved"]
+            if (
+                item["purpose"] == 1
+                and int(item["gradeable"]) == 1
+                and resolved["status"] == 4
+                and resolved["is_current"] == 1
+            ):
+                anchor = item["anchor"]
+                practice_counts[anchor] = practice_counts.get(anchor, 0) + 1
+
         for ordinal, section in enumerate(parsed["sections"], start=1):
             anchor = section["anchor"]
             teachable = int(section.get("is_teachable", 1))
             required = 1 if teachable else 0
             n = practice_counts.get(anchor, 0)
-            if not teachable or n == 0:
-                assessment_mode = 1          # explanation_only
-                min_evidence = 0
-                threshold = 1.0
-            else:
-                assessment_mode = 0          # evidence
-                min_evidence = min(3, n)
-                threshold = (1 + min_evidence) / (2 + min_evidence)
-                # 可达性断言：至少要有 min_evidence 道可判分题，且阈值不超过满正确时的 level。
-                assert min_evidence <= n, (anchor, min_evidence, n)
-                assert threshold <= (1 + min_evidence) / (2 + min_evidence) + 1e-9
-            kp_ids[anchor] = ordinal
+            assessment_mode, min_evidence, threshold = _kp_modes(teachable, n)
+            assert min_evidence <= n, (anchor, min_evidence, n)
             with conn:
                 upsert(conn, "knowledge_point", {
                     "id": ordinal,
@@ -309,55 +561,12 @@ def seed_ch23(db_path: str | Path | None = None) -> dict[str, int]:
                 })
 
         # ---------------- 题库：先 item，再 item_version ----------------
-        item_rows: list[dict[str, Any]] = []
-        for example in parsed["examples"]:
-            item_rows.append({
-                "kind": "example",
-                "anchor": example["anchor"],
-                "number": example["number"],
-                "title": example["title"],
-                "stem": example["question"],
-                "answer": example["answer"],
-                "steps": example["steps"],
-                "purpose": 0,
-                "answer_type": 3,
-                "gradeable": 1,
-                "answer_spec": SHORT_TEXT_SPEC,
-                "source_note": "",
-            })
-        for question in parsed["questions"]:
-            anchor = question["anchor"]
-            number = int(question["number"])
-            spec = PRACTICE_SPECS.get((anchor, number))
-            if spec is None:
-                raise RuntimeError(f"缺少题目 answer_spec 配置：{anchor}:{number}")
-            answer_type, gradeable, answer_spec = spec
-            item_rows.append({
-                "kind": "question",
-                "anchor": anchor,
-                "number": number,
-                "title": question["title"],
-                "stem": question["question"],
-                "answer": question["answer"],
-                "steps": question["steps"],
-                "purpose": 1,
-                "answer_type": answer_type,
-                "gradeable": gradeable,
-                "answer_spec": answer_spec,
-                "source_note": question.get("source_note") or "",
-            })
-
         for item_id, item in enumerate(item_rows, start=1):
             anchor = item["anchor"]
             kp_id = kp_ids[anchor]
-            if item["kind"] == "example":
-                code = f"{CHAPTER_CODE}:ex:{anchor}:{item['number']}"
-                source_ref = {"source": "data/source/ch23.html", "anchor": anchor,
-                              "kind": "worked_example", "number": item["number"]}
-            else:
-                code = f"{CHAPTER_CODE}:q:{anchor}:{item['number']}"
-                source_ref = {"source": "data/source/ch23.html", "anchor": anchor,
-                              "kind": "question", "number": item["number"]}
+            code = item["code"]
+            source_ref = item["source_ref"]
+            resolved = item["resolved"]
             provenance = {
                 "title": item["title"],
                 "source": "data/source/ch23.html",
@@ -367,6 +576,7 @@ def seed_ch23(db_path: str | Path | None = None) -> dict[str, int]:
             }
             if item.get("source_note"):
                 provenance["source_note"] = item["source_note"]
+            provenance["review"] = resolved["review"]
             with conn:
                 upsert(conn, "item", {
                     "id": item_id,
@@ -398,12 +608,12 @@ def seed_ch23(db_path: str | Path | None = None) -> dict[str, int]:
                     "source_refs": json.dumps([source_ref], ensure_ascii=False),
                     "provenance": json.dumps(provenance, ensure_ascii=False),
                     "self_check": None,
-                    "status": 4,           # approved
-                    "is_current": 1,
+                    "status": resolved["status"],
+                    "is_current": resolved["is_current"],
                     "supersedes_version_id": None,
-                    "reviewed_by": ADMIN_ID,
-                    "reviewed_at": now,
-                    "review_note": "seeded from ch23 source",
+                    "reviewed_by": resolved["reviewed_by"],
+                    "reviewed_at": resolved["reviewed_at"],
+                    "review_note": resolved["review_note"],
                     "created_at": now,
                 })
 
@@ -480,6 +690,9 @@ def seed_ch23(db_path: str | Path | None = None) -> dict[str, int]:
                         "updated_at": now,
                     })
 
+        if report_path is not None:
+            write_report(conn, report_path, CHAPTER_CODE)
+
         # 统计返回
         tables = [
             "tenant", "app_user", "subject", "chapter", "knowledge_point",
@@ -498,14 +711,31 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Seed/import chapter content")
     parser.add_argument("chapter", nargs="?", default="ch23", help="chapter code/name（目前只支持 ch23）")
     parser.add_argument("--db", default=str(DEFAULT_DB), help="SQLite 数据库路径")
+    parser.add_argument("--report", default=None, help="写出自动通过/待审例外报告 JSON 路径")
     args = parser.parse_args(argv)
     if args.chapter not in ("ch23", CHAPTER_CODE):
         print(f"unsupported chapter: {args.chapter}", file=sys.stderr)
         return 2
-    counts = seed_ch23(args.db)
+    counts = seed_ch23(args.db, report_path=args.report)
     print("seeded ch23 ->", args.db)
     for table, count in counts.items():
         print(f"  {table:16s} {count}")
+    report = report_for_db(args.db, CHAPTER_CODE)
+    counts_summary = report["counts"]
+    print(
+        f"review: auto_approved={counts_summary['auto_approved']} "
+        f"teacher_approved={counts_summary.get('teacher_approved', 0)} "
+        f"pending_review={counts_summary['pending_review']} "
+        f"rejected={counts_summary.get('rejected', 0)} "
+        f"retired={counts_summary['retired']}"
+    )
+    for entry in report["pending_review"]:
+        rules_text = ", ".join(sorted({
+            exception.get("rule", "?") for exception in entry.get("exceptions", [])
+        }))
+        print(f"  pending {entry['code']}: {rules_text}")
+    for advisory in report["advisories"]:
+        print(f"  advisory {advisory['code']}: {advisory['rule']}")
     return 0
 
 

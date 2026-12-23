@@ -238,7 +238,10 @@
       ]
     },
     "version": 1,
-    "review_note": "seeded from ch23 source"
+    "review_note": "seeded from ch23 source",
+    "review_flags": [
+      "intermediate_fields"
+    ]
   },
   "ch23-heating-effect-of-an-electric-current:water:21": {
     "answer_type": 0,
@@ -284,7 +287,10 @@
       ]
     },
     "version": 1,
-    "review_note": "seeded from ch23 source"
+    "review_note": "seeded from ch23 source",
+    "review_flags": [
+      "intermediate_fields"
+    ]
   },
   "ch23-heating-effect-of-an-electric-current:water:22": {
     "answer_type": 0,
@@ -323,6 +329,9 @@
       ]
     },
     "version": 1,
-    "review_note": "seeded from ch23 source"
+    "review_note": "seeded from ch23 source",
+    "review_flags": [
+      "intermediate_fields"
+    ]
   }
 }

@@ -19,7 +19,14 @@ from typing import Any, Callable, Iterator
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.types import Command
 
-from app.seed import CHAPTER_CODE, SCHEMA_VERSION, ensure_regrade_schema, retire_legacy_drawing, seed_ch23
+from app.seed import (
+    CHAPTER_CODE,
+    SCHEMA_VERSION,
+    ensure_regrade_schema,
+    migrate_legacy_review,
+    retire_legacy_drawing,
+    seed_ch23,
+)
 from domain.repositories import Repos
 from infra.sqlite import open_store
 from llm.numeric_input import parse_quantity
@@ -1042,6 +1049,7 @@ class BffService:
         if auto_seed and _db_needs_seed(self.db_path):
             seed_ch23(self.db_path)
         elif auto_seed:
+            migrate_legacy_review(self.db_path)
             retire_legacy_drawing(self.db_path)
         with self._store() as store:
             ensure_regrade_schema(store.conn)

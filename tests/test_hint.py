@@ -175,8 +175,7 @@ class HintFallbackTest(unittest.TestCase):
         store = open_store(db)
         self.addCleanup(store.close)
         rows = store.conn.execute(
-            "SELECT iv.* FROM item_version iv "
-            "WHERE iv.status=4 AND iv.is_current=1 ORDER BY iv.id"
+            "SELECT iv.* FROM item_version iv ORDER BY iv.id"
         ).fetchall()
         self.assertEqual(len(rows), 22)
         for row in rows:

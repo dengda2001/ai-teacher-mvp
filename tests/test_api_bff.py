@@ -1588,7 +1588,13 @@ class TurnFlowApiTest(ApiTestBase):
         # Use the real Q21 in the first practice slot in this temporary lesson.
         with closing(sqlite3.connect(db)) as conn, conn:
             conn.execute("UPDATE item SET status=1 WHERE knowledge_point_id=1 AND purpose=1")
+            # Q21 is in the teacher exception queue by default; approve it in this
+            # private temporary DB to exercise mixed grading.
             conn.execute("UPDATE item SET knowledge_point_id=1 WHERE code LIKE '%:q:water:21'")
+            conn.execute(
+                "UPDATE item_version SET status=4, is_current=1 WHERE item_id="
+                "(SELECT id FROM item WHERE code LIKE '%:q:water:21')"
+            )
         gateway = Mock()
         gateway.complete_json.return_value = ({"reason1": {
             "verdict": "correct", "detail": "向环境散热成立",
@@ -1785,6 +1791,12 @@ class ReviewApiTest(ApiTestBase):
                 now - 1000,
                 now - 1000,
             ),
+        )
+        # Q12 is in the default teacher exception queue; approve it in this private
+        # temporary DB so the review flow still exercises two home-circuit questions.
+        conn.execute(
+            "UPDATE item_version SET status=4, is_current=1 WHERE item_id="
+            "(SELECT id FROM item WHERE code LIKE '%:q:home:12')"
         )
         conn.commit()
         conn.close()
@@ -2181,7 +2193,7 @@ class TimeboxSummaryApiTest(ApiTestBase):
         self.assertEqual(prompt["mastered_kp_ids"], [])
         self.assertEqual(prompt["unverified_kp_ids"], [])
         self.assertEqual(prompt["explained_kp_ids"], [])
-        self.assertEqual(prompt["chapter_progress"], {"mastered": 7, "total": 7})
+        self.assertEqual(prompt["chapter_progress"], {"mastered": 5, "total": 5})
         self.assertEqual(prompt["weak_kp_ids"], [])
         self.assertEqual(
             prompt["next"], {"kind": "chapter_complete", "label": "本章已完成"}

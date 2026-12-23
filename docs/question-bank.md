@@ -105,7 +105,7 @@ To stage a draft, pass an existing **disposable copy** of an initialized course 
 .venv/bin/python -m app.course_import data/bank-review-v3/review.sqlite data/pilots/financial-maths.json /tmp/course-copy.sqlite
 ```
 
-The write is a single transaction. Existing chapter codes are rejected. The new chapter remains draft and its item versions stay pending. No student progress or credits are written. Review the unplaced list and pending visuals. The importer currently maps text blocks and plain equations and does not install visual assets or publish lessons.
+The write is a single transaction. Existing chapter codes are rejected. The new chapter remains draft; every usable version runs the same `import-review-v1` checks. Clean versions are recorded auto-approved (`status=4, is_current=1`) while exceptions stay `pending_review` (`status=3, is_current=0`) and the return value reports `review.auto_approved` / `review.pending_review`. Because the chapter is still draft, nothing is visible to students until it is published. No student progress or credits are written. Review the unplaced list and pending visuals. The importer currently maps text blocks and plain equations and does not install visual assets or publish lessons.
 
 To repeat the isolated rehearsal, run the following command with the local V3 snapshot available. The integration case skips when this ignored local file is absent.
 
@@ -113,7 +113,7 @@ To repeat the isolated rehearsal, run the following command with the local V3 sn
 .venv/bin/python -m unittest tests.test_course_import -v
 ```
 
-Financial Maths has 14 sections, 10 teaching points, 10 worked examples, 21 practice candidates and 63 equations. The test enables 10 worked examples and 10 exercises in a temporary database only. It skips the examples after checking their delivery and submits 15 numerical expressions plus one written series. The numerical grader runs normally. The written judgment is stubbed and the teacher uses local development components. The remaining 11 exercises include one exam question without a skill mapping. The payment timeline graphic awaits asset integration. Published student content is unchanged.
+Financial Maths has 14 sections, 10 teaching points, 10 worked examples, 21 practice candidates and 63 equations. All 20 usable staged versions pass deterministic checks; the test enables 10 worked examples and 10 exercises in a temporary database only. It skips the examples after checking their delivery and submits 15 numerical expressions plus one written series. The numerical grader runs normally. The written judgment is stubbed and the teacher uses local development components. The remaining 11 exercises include one exam question without a skill mapping. The payment timeline graphic awaits asset integration. Published student content is unchanged.
 
 ## 教材图表与动画核对
 
@@ -128,3 +128,25 @@ Financial Maths has 14 sections, 10 teaching points, 10 worked examples, 21 prac
 章节的「原文图示」按教材顺序展示，点击「展开完整图片」加载预览。生成器从原始 HTML 恢复内联 SVG 的标准大小写及命名空间，独立导出的 SVG 仍按 XML 严格检查。安全筛选通过的 SVG 及内嵌 PNG、JPEG 只作为图片加载，不拼接原始 HTML。单图上限 512 KiB，每章图片预览数据上限 8 MiB。脚本绘制、需要外部依赖、格式无法确认或超出上限的图请通过原页入口查看。
 
 清单 `files[].media_counts` 覆盖全部源文件，`chapters[].media_audit` 统计去重后的章节。静态预览数量与需要回到原文查看的图示分别记录在 `static_previews` 和 `original_only`，画布和视频单独计数。导出风险针对提取目录中的版本，学生课堂已经单独修复的资源仍可能在旧导出目录中被标记。
+
+## 2026-12-23 自动通过 + 例外队列（T10）
+
+教材导入默认执行确定性检查（规则集 `import-review-v1`，实现见 `app/import_review.py`），不再要求教师逐题勾选，也不再把全部种子题写成教师已审：
+
+- **自动通过**：`item_version.status=4, is_current=1`，`reviewed_by=NULL`，`provenance.review` 含规则集、通过的规则、checksum 与源文件 SHA-256；`review_note` 为 `auto-approved: import-review-v1 (...)`。
+- **待审例外**：`status=3 (pending_review), is_current=0`，`provenance.review.exceptions` 列出失败规则与证据，进入教师例外队列。运行时选题仍只取 `is_current=1 AND status=4`，因此待审题不进入新题池；教师批准后（`status=4, is_current=1, reviewed_by=<admin>`，`provenance.review.decided_by=teacher`）才生效。
+- **规则**：`missing_stem`、`missing_answer`、`invalid_answer_spec`、`unscorable_item`、`manual_drawing_grading`、`multi_subpart_without_rubric`、`wide_tolerance`、`missing_media_asset`、`seed_value_missing_from_source`、`extracted_spec_mismatch`；以及在 `data/rules/practice.json` 的 `review_flags` 中声明的规则（异常规则名取声明值，如 `intermediate_fields`）。单问短答无显式 rubric（如 Q2）与题干提到图但未绑定题图（如 Q6）只记 advisory，不阻断自动通过。
+- **阈值**：`min_evidence`/`threshold` 按自动通过的可判分练习数计算；无自动通过练习的知识点暂为 `explanation_only`。
+- **输出**：`python -m app.seed ch23 --db <db> --report <json>` 打印并写出自动通过/待审数与逐题规则；`app.import_review.report_for_db` / `pending_review_queue` 供教师端或后续任务读取。`app.course_import` 对未来章节复用同一评估器（章节仍为 draft，须单独发布）；AI 生成候选题仍不自动发布。
+
+### ch23 结果（22 个版本）
+
+| 结果 | 数量 | 题目 |
+|---|---:|---|
+| 自动通过 | 14 | 8 例题 + Q1、Q2、Q6、Q11、Q13、Q15 |
+| 待审例外 | 8 | Q5（`unscorable_item` + `manual_drawing_grading`）；Q12/Q14/Q16（`multi_subpart_without_rubric`）；Q19（`wide_tolerance`）；Q20/Q22（`intermediate_fields`）；Q21（`intermediate_fields` + `wide_tolerance`） |
+| 已退役 | 1 | Q5（`item.status=1`，版本待审、不 current） |
+
+自动通过后的可选题量：heat 2 题（`min_evidence=2, threshold=0.75`）；filament/home/earth/fuse 各 1 题（`1, 2/3`）；grid/rcd/energy/water 暂无自动通过练习，为 `explanation_only`，待教师处理 Q19–Q22 例外后恢复。Q2（单问概念短答）与 Q6（题干提及 graph shape 但 `media=[]`）分别留有 `short_text_without_rubric` 与 `visual_reference_unbound` advisory。教师需在例外队列中逐条决定：Q5 是否继续退役/做文字改编、Q12/Q14/Q16 是否拆分 per-part rubric 或转 `multi_part`、Q19/Q20/Q21/Q22 的中间字段与容差口径、Q6 是否补题图关联。
+
+重复导入按固定 `item_version.id` upsert，只更新内容与审核行，不触碰 `answer` / `kp_progress`，保留已作答历史与 Q5 退役状态；旧库启动时仅对缺少 `provenance.review` 的行补审核状态并重算阈值，不重建库。以上均为内容审核契约与数据状态，不含教师内容结论；人工验收框保持未勾选。

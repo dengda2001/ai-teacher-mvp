@@ -171,6 +171,18 @@ WHERE i.knowledge_point_id = ?
 - `answer.item_version_id` 指向具体版本；历史可复现。
 - `supersedes_version_id` 必须同 `item_id`；SQL 不便约束，应用层校验。
 
+### 5.1 自动通过 + 例外队列（`import-review-v1`）
+
+教材导入不再把全部题目写成教师已审。`app.import_review.evaluate_item` 对每道题跑确定性规则：
+
+- **自动通过**：`status=4 (approved)`、`is_current=1`、`reviewed_by=NULL`（不冒充教师）、`reviewed_at` 为规则检查时间、`review_note` 以 `auto-approved: import-review-v1 (...)` 开头；`provenance.review` 记录 `rule_set`、`decision=auto_approved`、`decided_by=auto_rules`、`checks`、`rules_passed`、`exceptions`、`advisories`、`checksum`（题目内容 SHA-256）与 `source_sha256`。
+- **待审例外**：`status=3 (pending_review)`、`is_current=0`、`reviewed_by=NULL`、`reviewed_at` 同为规则检查时间，`review_note` 以 `pending review: import-review-v1 (规则...)` 开头；`provenance.review.exceptions` 保存失败规则与证据。因 `is_current=0` 不满足 §5 选题条件，待审题不进入新题池；不需要改选题 SQL 或重建库。
+- **规则 id**：`missing_stem`、`missing_answer`、`invalid_answer_spec`、`unscorable_item`、`manual_drawing_grading`、`multi_subpart_without_rubric`、`wide_tolerance`（绝对容差 ≥1 且相对值 >2%）、`missing_media_asset`、`seed_value_missing_from_source`、`extracted_spec_mismatch`；以及在 `data/rules/practice.json` 的 `review_flags` 中声明的规则（检查项 `declared_review_flags`，异常规则名取声明值，如 `intermediate_fields`）。非阻断 advisory：`short_text_without_rubric`、`visual_reference_unbound`、`extracted_spec_mismatch`（种子值已由参考答案验证时）。
+- **阈值**：`min_evidence`/`threshold` 仅按自动通过（或教师批准）的 `gradeable=1` 当前练习数计算；`n=0` → `explanation_only`。待审题被批准后才会恢复为可判分练习。
+- **例外队列**：即 `item_version.status=3` 的题（`is_current=0`），或 `app.import_review.pending_review_queue(conn, chapter_code)` / `app.import_review.report_for_db(db, chapter_code)`；`seed_ch23(..., report_path=...)` 与 `python -m app.seed ch23 --report <json>` 写出 `auto_approved` / `pending_review` 计数、逐题规则与 checksum，CLI 同时打印待审清单。V3 提取差异只作审计证据，不覆盖已与教材参考答案核对一致的种子规格；AI 生成候选（`bank_draft`）仍不自动发布。
+- **教师复核**：通过时把版本置 `status=4, is_current=1, reviewed_by=<admin>, reviewed_at=<now>`，`provenance.review` 保留原自动检查证据并追加 `decided_by=teacher, decision=teacher_approved`；驳回置 `status=5 (rejected)`、`is_current=0`。再次导入时若内容 checksum 未变，保留教师决定；内容变化则重新评估。
+- **旧库迁移**：`ensure_schema` 不升 `user_version`、不重建；API 启动时对缺少 `provenance.review` 的旧 ch23 种子行执行 `migrate_legacy_review`（仅补审核状态与按新规则重算阈值），保留 `answer`、`kp_progress` 和原 `item_version.id`。手工重跑 `seed_ch23` 同样按主键 upsert，不写学习表、不覆盖历史作答。
+
 ## 6. 恢复语义
 
 - `thread_id = student_id:chapter_id:lesson_session_id`（每节课一个 thread）。

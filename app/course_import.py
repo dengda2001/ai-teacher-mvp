@@ -7,6 +7,7 @@ from collections import Counter
 from contextlib import closing
 from pathlib import Path
 
+from app.import_review import AUTO_APPROVED, evaluate_item, review_note
 from domain.multipart import parse_spec
 
 
@@ -96,6 +97,9 @@ def stage_course(db: sqlite3.Connection, bundle: dict) -> dict:
                        ordinal=block["ordinal"], **attrs)
         items = []
         unplaced = []
+        auto_approved = 0
+        pending_review = 0
+        pending_codes = []
         for purpose, table in enumerate(("worked_example", "candidate")):
             for question in bundle[table]:
                 key = question["skill_id"] or question["section_id"]
@@ -108,20 +112,42 @@ def stage_course(db: sqlite3.Connection, bundle: dict) -> dict:
                 spec = chosen.get(loc) if purpose else None
                 usable = bool(spec) or (not purpose and key in teach and question["answer"]
                                          and not json.loads(question["media"] or "[]"))
-                item = insert("item", code=question["id"], knowledge_point_id=ids[key],
-                              purpose=purpose, status=int(not usable))
                 payload = json.loads(question["payload"])
                 ref = dict(chapter_id=code, sha256=plan["sha256"], locator=loc, source_id=question["id"])
+                spec_payload = spec or {"type": "short_text"}
+                decision = evaluate_item(
+                    code=question["id"], purpose=purpose, stem=question["stem"],
+                    answer=question["answer"], answer_type=4 if spec else 3,
+                    gradeable=int(bool(usable)),
+                    answer_spec=json.dumps(spec_payload, ensure_ascii=False),
+                    media=json.loads(question["media"] or "[]"),
+                    source_answer=question["answer"] if purpose else None,
+                    source_sha256=plan["sha256"], source_refs=[ref],
+                )
+                approved = bool(usable) and decision["decision"] == AUTO_APPROVED
+                item = insert("item", code=question["id"], knowledge_point_id=ids[key],
+                              purpose=purpose, status=int(not usable))
                 version = insert("item_version", item_id=item, version=1, stem=question["stem"],
                                  answer_type=4 if spec else 3, gradeable=int(bool(usable)),
-                                 answer=question["answer"], answer_spec=json.dumps(spec or {"type":"short_text"}, ensure_ascii=False),
+                                 answer=question["answer"],
+                                 answer_spec=json.dumps(spec_payload, ensure_ascii=False),
                                  solution_steps=json.dumps(payload.get("steps") or [], ensure_ascii=False),
                                  media=question["media"], source_refs=json.dumps([ref]),
-                                 provenance=json.dumps(ref), status=3, is_current=0)
+                                 provenance=json.dumps({**ref, "review": decision}, ensure_ascii=False),
+                                 status=4 if approved else 3, is_current=1 if approved else 0,
+                                 reviewed_by=None, reviewed_at=now,
+                                 review_note=review_note(decision))
                 if usable:
                     items.append(version)
+                    if approved:
+                        auto_approved += 1
+                    else:
+                        pending_review += 1
+                        pending_codes.append(question["id"])
     return dict(chapter_id=cid, code=code, skills=len(teach), practices=len(matched),
-                preview_versions=items, unplaced=unplaced, visuals_pending=len(content["visuals"]))
+                preview_versions=items, unplaced=unplaced, visuals_pending=len(content["visuals"]),
+                review={"auto_approved": auto_approved, "pending_review": pending_review,
+                        "pending": pending_codes})
 
 
 def main():

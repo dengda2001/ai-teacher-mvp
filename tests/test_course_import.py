@@ -51,8 +51,17 @@ class CourseImportTests(ApiTestBase):
                 stage_course(con, bundle)
             self.assertEqual(len(client.get("/api/chapters").json()["chapters"]), 1)
             self.assertEqual(len(report["preview_versions"]), 20)
+            self.assertEqual(report["review"]["auto_approved"], 20)
+            self.assertEqual(report["review"]["pending_review"], 0)
             self.assertEqual(report["unplaced"], [])
             self.assertEqual(con.execute("PRAGMA foreign_key_check").fetchall(), [])
+            row = con.execute(
+                "SELECT status, is_current, reviewed_by, review_note, provenance "
+                "FROM item_version WHERE id=?", (report["preview_versions"][0],)
+            ).fetchone()
+            self.assertEqual((row[0], row[1], row[2]), (4, 1, None))
+            self.assertTrue(row[3].startswith("auto-approved: import-review-v1"))
+            self.assertEqual(json.loads(row[4])["review"]["decided_by"], "auto_rules")
             # Enable only in this test's private temporary DB. Never change the bank.
             with con:
                 con.execute("UPDATE chapter SET status=1 WHERE id=?", (cid,))

@@ -155,21 +155,24 @@ class FullChapterSqliteTest(unittest.TestCase):
         rows = self.repos.progress.list_for_chapter(2, 1)
         self.assertEqual(len(rows), 9)
         self.assertTrue(all(row["status"] == KPStatus.PASSED for row in rows))
-        self.assertTrue(all(row["evidence_n"] >= 2 for row in rows if row["kp_id"] not in (2, 3, 7)))
-
-        # filament 仅一道可用练习；explanation_only 的 grid/rcd 无 practice。
-        self.assertEqual(next(r for r in rows if r["kp_id"] == 2)["evidence_n"], 1)
-        self.assertEqual(len(grader.calls), 13)
+        # heat 有 2 道自动通过练习；filament/home/earth/fuse 各 1 道。
+        self.assertEqual(next(r for r in rows if r["kp_id"] == 1)["evidence_n"], 2)
+        for kp_id in (2, 4, 5, 6):
+            self.assertEqual(next(r for r in rows if r["kp_id"] == kp_id)["evidence_n"], 1, kp_id)
+        # 待审例外（Q12/Q14/Q16/Q19-Q22）与 explanation_only 的 grid/rcd 无 practice。
+        for kp_id in (3, 7, 8, 9):
+            self.assertEqual(next(r for r in rows if r["kp_id"] == kp_id)["evidence_n"], 0, kp_id)
+        self.assertEqual(len(grader.calls), 6)
         answers = self.store.conn.execute("SELECT * FROM answer ORDER BY id").fetchall()
-        self.assertEqual(len(answers), 13)
+        self.assertEqual(len(answers), 6)
         self.assertTrue(all(row["source"] == int(AnswerSource.PRACTICE) for row in answers))
         self.assertTrue(all(row["attempt_no"] == 1 for row in answers))
         self.assertTrue(all(row["verdict"] == int(Verdict.CORRECT) for row in answers))
 
         evidence = self.store.bff.correct_evidence(2, 1)
-        self.assertEqual(sum(k.get("independent", 0) for k in evidence.values()), 13)
+        self.assertEqual(sum(k.get("independent", 0) for k in evidence.values()), 6)
 
-        self.assertTrue({3, 7}.isdisjoint(evidence))
+        self.assertTrue({3, 7, 8, 9}.isdisjoint(evidence))
         # Simulate incomplete historical events and repeated sessions in this temporary DB.
         conn = self.store.conn
         conn.execute("SAVEPOINT historical_evidence")
@@ -181,14 +184,12 @@ class FullChapterSqliteTest(unittest.TestCase):
                 conn.execute("UPDATE event SET props=? WHERE client_event_id=?", (props, answer["submission_id"]))
             conn.execute("UPDATE answer SET cycle=1 WHERE id=?", (answers[4]["id"],))
             conn.execute("UPDATE answer SET attempt_no=2 WHERE id=?", (answers[5]["id"],))
-            conn.execute("UPDATE answer SET source=2 WHERE id=?", (answers[6]["id"],))
-            conn.execute("UPDATE answer SET verdict=0 WHERE id=?", (answers[7]["id"],))
             counts = self.store.bff.correct_evidence(2, 1)
             totals = {}
             for categories in counts.values():
                 for kind, count in categories.items():
                     totals[kind] = totals.get(kind, 0) + count
-            self.assertEqual(totals, {"unknown": 2, "hint": 1, "question": 1, "repeat": 2, "independent": 5})
+            self.assertEqual(totals, {"unknown": 2, "hint": 1, "question": 1, "repeat": 2})
         finally:
             conn.execute("ROLLBACK TO historical_evidence")
             conn.execute("RELEASE historical_evidence")
@@ -200,14 +201,14 @@ class FullChapterSqliteTest(unittest.TestCase):
         memories = self.repos.memory.list(2, kind=int(MemoryKind.LESSON_SUMMARY))
         self.assertEqual(len(memories), 1)
         summary = json.loads(memories[0]["structured"])
-        self.assertEqual(summary["chapter_progress"], {"mastered": 7, "total": 7})
-        self.assertEqual(summary["explained_kp_ids"], [3, 7])
-        self.assertTrue({3, 7}.isdisjoint(summary["mastered_kp_ids"] + summary["unverified_kp_ids"]))
+        self.assertEqual(summary["chapter_progress"], {"mastered": 5, "total": 5})
+        self.assertEqual(summary["explained_kp_ids"], [3, 7, 8, 9])
+        self.assertTrue({3, 7, 8, 9}.isdisjoint(summary["mastered_kp_ids"] + summary["unverified_kp_ids"]))
         events = self.store.conn.execute(
             "SELECT name FROM event WHERE lesson_session_id=? ORDER BY id", (session_id,)
         ).fetchall()
         names = [row["name"] for row in events]
-        self.assertEqual(names.count(int(EventName.ANSWER_SUBMITTED)), 13)
+        self.assertEqual(names.count(int(EventName.ANSWER_SUBMITTED)), 6)
         self.assertEqual(names.count(int(EventName.LESSON_COMPLETED)), 1)
         self.assertEqual(names[-1], int(EventName.LESSON_COMPLETED))
 
