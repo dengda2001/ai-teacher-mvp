@@ -325,3 +325,38 @@
 ### Next Steps
 
 - 继续后续任务。
+
+
+## Session 10: 教材媒体核对与 V4 预览验证
+<!-- trellis-session: v=2 fp=4df1c223e0c69a24 -->
+
+**Date**: 2026-12-23
+**Task**: 教材媒体核对与 V4 预览验证
+**Branch**: `feat/m1a-data-llm`
+
+### Summary
+
+完成教材媒体审计、最终 V4 预览生成与 390px Chrome 批量检查。
+
+### Main Changes
+
+- 新增题库媒体审计与 review 导出，保留原页查看链接并标记动画待核。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `afa0fd6` | feat: add textbook media audit and review export |
+
+### Testing
+
+- [OK] 459 项全量测试通过；题库专测 12 项通过。
+- [OK] 48 章、639 张预览全部解码成功，0 横向溢出；Ch23 电路图完整，原页链接存在。
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 动画与交互教材原页尚未逐一验证。
