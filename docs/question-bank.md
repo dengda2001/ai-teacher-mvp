@@ -114,3 +114,17 @@ To repeat the isolated rehearsal, run the following command with the local V3 sn
 ```
 
 Financial Maths has 14 sections, 10 teaching points, 10 worked examples, 21 practice candidates and 63 equations. The test enables 10 worked examples and 10 exercises in a temporary database only. It skips the examples after checking their delivery and submits 15 numerical expressions plus one written series. The numerical grader runs normally. The written judgment is stubbed and the teacher uses local development components. The remaining 11 exercises include one exam question without a skill mapping. The payment timeline graphic awaits asset integration. Published student content is unchanged.
+
+## 教材图表与动画核对
+
+在本机打开新建审核目录的 index.html，进入章节后选择「图示与动画」。审核页列出原文和导出文件中的图片、SVG、画布和视频数量、原文行号及异常文件。点击「在原教材中查看图表和动画」可在独立窗口使用原教材的播放、拖动和参数控件。链接指向构建时的本地文件，移动教材后需要重新生成审核页。
+
+导入器只检查静态结构。它标记丢失的依赖、媒体数量差异和独立 SVG 的属性大小写或尺寸异常。画布依赖绘制脚本，数量相同也可能空白。核对时应实际操作播放、暂停、复位与拖动，并在手机和电脑上检查坐标轴、图例、按钮及底部标注。审核页本身不执行教材脚本，未核准的原始教材及答案不进入学生课堂。
+
+学生端独立 SVG 和静态图包装文件（文件名以 `_svg.html` 结尾）支持点图放大，再点图缩小。交互内容要保留独立控件，不能导出为静态图包装文件。HTML 图示需要内部图形随嵌入视口缩放，保留 SVG 的 viewBox 与纵横比。
+
+### 静态预览与原页
+
+章节的「原文图示」按教材顺序展示，点击「展开完整图片」加载预览。生成器从原始 HTML 恢复内联 SVG 的标准大小写及命名空间，独立导出的 SVG 仍按 XML 严格检查。安全筛选通过的 SVG 及内嵌 PNG、JPEG 只作为图片加载，不拼接原始 HTML。单图上限 512 KiB，每章图片预览数据上限 8 MiB。脚本绘制、需要外部依赖、格式无法确认或超出上限的图请通过原页入口查看。
+
+清单 `files[].media_counts` 覆盖全部源文件，`chapters[].media_audit` 统计去重后的章节。静态预览数量与需要回到原文查看的图示分别记录在 `static_previews` 和 `original_only`，画布和视频单独计数。导出风险针对提取目录中的版本，学生课堂已经单独修复的资源仍可能在旧导出目录中被标记。

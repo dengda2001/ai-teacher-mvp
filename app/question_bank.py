@@ -16,6 +16,7 @@ from app import bank_chem, bank_maths
 from app.bank_classify import add_review_annotations, suggest_skills
 from app.bank_examples import extract_examples
 from app.bank_links import section_for, source_locations, teaching_constraints, visual_links
+from app.bank_media import audit_media
 from app.bank_numeric import audit_numeric
 from app.bank_parts import propose_parts
 from app.bank_review import write_review
@@ -33,6 +34,8 @@ def inventory(root: Path):
     files = sorted(root.rglob("*.html"), key=lambda f: ("didnt check" in f.parts, f))
     seen = {}
     for f in files:
+        if not f.resolve().is_relative_to(root.resolve()):
+            raise ValueError(f"Source escapes textbook root: {f.name}")
         path = f.relative_to(root)
         subject = next((s for s in ("Chem", "Maths") if s in path.parts), "Physics")
         digest = hashlib.sha256(f.read_bytes()).hexdigest()
@@ -121,7 +124,7 @@ def store_examples(db, cid, examples, sections, locations, visuals):
              ex["question"], ex["answer"], encode(media), encode(ex)))
 
 
-def stage(db, root, export, annotations=None):
+def stage(db, root, export, annotations=None, *, galleries=None):
     """Staging only. No student, credit, session or live item tables."""
     db.executescript("""
         CREATE TABLE chapter (
@@ -193,14 +196,21 @@ def stage(db, root, export, annotations=None):
         if f["subject"] == "Physics":
             f["numbers"] = list(map(int, match[1].split("+"))) if match else []
             numbers.update(f["numbers"])
+        row = by_path.get(path)
+        html = (root / path).read_text(encoding="utf-8")
+        gallery = [] if galleries is not None and row and path == f["canonical"] else None
+        media_audit = audit_media(root, root / path, html, export, row or {}, gallery)
+        if gallery is not None:
+            galleries[path] = gallery
+            media_audit["static_previews"] = sum(bool(uri) for _, _, uri in gallery)
+            media_audit["original_only"] = len(gallery) - media_audit["static_previews"]
+        f["media_counts"] = media_audit["source"]
         if path != f["canonical"]:
             continue
-        row = by_path.get(path)
         if row is None:
             f["missing_export"] = True
             continue
         cid = row["chapter"]["id"]
-        html = (root / path).read_text(encoding="utf-8")
         dom = Dom()
         dom.feed(html)
         dom.close()
@@ -211,8 +221,7 @@ def stage(db, root, export, annotations=None):
         examples = row["examples"] or (extract_examples(dom.root) if worked else [])
         if worked > len(examples):
             issues.append("check_worked_examples")
-        if any(v["path"] and not (export / v["path"]).is_file() for v in row["visuals"]):
-            issues.append("missing_assets")
+        issues.extend(media_audit["issues"])
         questions = row["questions"]
         origin = "export"
         if not questions:
@@ -235,6 +244,7 @@ def stage(db, root, export, annotations=None):
                 points.append(dict(id=f"{cid}#{anchor}", anchor=anchor, title=anchor,
                                    origin="supplement", chapter_id=cid))
         content = {k: v for k, v in row.items() if k not in ("questions", "scripts")}
+        content["media_audit"] = media_audit
         content["knowledge_points"] = points
         db.execute("INSERT INTO chapter VALUES (?,?,?,?,?,?)",
                    (cid, f["subject"], path, f["sha256"], encode(issues), encode(content)))
@@ -296,7 +306,7 @@ def stage(db, root, export, annotations=None):
                 for point in criteria
             ])
         report["chapters"].append(dict(id=cid, subject=f["subject"], flags=issues,
-            source_sections=len(points),
+            source_sections=len(points), media_audit=media_audit,
             original_examples=len(row["examples"]), examples=len(examples),
             split_candidates=part_count, visuals=len(row["visuals"]),
             original=len(row["questions"]), candidates=len(questions), review=dict(counts)))
@@ -324,9 +334,10 @@ def build(root: Path, export: Path, output: Path, *, annotations=()):
         staging = Path(tmp)
         with closing(sqlite3.connect(staging / "review.sqlite")) as db:
             db.execute("PRAGMA foreign_keys=ON")
+            galleries = {}
             with db:
-                report = stage(db, root, export, annotations)
-            write_review(db, staging)
+                report = stage(db, root, export, annotations, galleries=galleries)
+            write_review(db, staging, books=root, galleries=galleries)
         (staging / "manifest.json").write_text(
             json.dumps(report, indent=2, ensure_ascii=False, sort_keys=True)+"\n", encoding="utf-8"
         )
