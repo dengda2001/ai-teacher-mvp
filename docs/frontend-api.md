@@ -869,3 +869,14 @@ M1a 按方案 1 实现，§1.1 接缝可复用，但升级到持久 SSE **不只
 仅由学生明确操作触发 `POST /api/lessons/{lesson_id}/regrade`，JSON 请求只需 `submission_id`，响应是更新后的 Snapshot。重判使用原题版本及原答，和重新作答分开。读取状态、刷新和查看历史课次均不触发模型调用。
 
 可选的 `Snapshot.regrades` 按提交返回 `submission_id`、`question_id`、`attempt`、`status`、`verdict` 和 `feedback`。仅 pending 可发起重判。processing 表示处理中，graded 显示已确定结果，review 表示待复核并保留原答。结课后仍可查看重判结果，结课统计保持当时快照。
+
+### T21 单生学情报告
+
+教师页面位于 `/teacher`，静态服务也可使用 `/?teacher=1`。模拟模式只展示合成数据。真实模式使用同源 API，在请求头携带 `Authorization: Bearer <凭据>`。凭据仅在当前页面内存中使用，不写入 URL 或浏览器持久存储。退出时清除凭据和已加载的报告。
+
+| 只读请求 | 返回内容 |
+|---|---|
+| `GET /api/teacher/roster` | 已授权且在用的学生列表 students 和可选章节 chapters |
+| `GET /api/teacher/students/{student_id}/report?chapter_id={章节代码}` | 所选学生和章节的 student_id、chapter_id、按作答次数统计的 totals、逐知识点的 points |
+
+目录和报告均由后端验证凭据及有效账号。未授权学生不能通过替换路径参数查看。列表切换时清除旧报告，旧请求迟到的响应不能覆盖新选择。报告响应禁止缓存。配置方法见 README。

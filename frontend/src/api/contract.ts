@@ -792,3 +792,46 @@ export interface MeResponse {
 
 /** GET /api/trace?n=50 → 调试用 trace 记录数组（非学生端必需）。 */
 export type TraceResponse = Array<Record<string, unknown>>;
+
+// Teacher-only GETs, authorized independently from student sessions.
+export interface TeacherRoster {
+  students: { id: string; display_name: string }[];
+  chapters: { id: string; title: string; subject: string }[];
+}
+
+export type ReportStatus = PracticeSupport | 'assisted' | 'review' | 'incorrect' | 'partial'
+  | 'pending' | 'untested' | 'explained';
+
+export interface ReportAttempt {
+  lesson_id: string;
+  question_id: string;
+  attempt: number;
+  at_ms: number;
+  stem: string;
+  submitted: string;
+  fields?: { label: string; value: string }[];
+  support: PracticeSupport | 'review';
+  verdict: Verdict;
+  awaiting_review?: boolean;
+  diagnosis?: {
+    category: 'concept' | 'formula' | 'calculation' | 'unit' | 'reading' | 'unknown';
+    status: 'candidate' | 'discussed' | 'revised';
+    evidence: string;
+    source: 'submission' | 'clarification';
+  };
+}
+
+export interface TeacherReport {
+  student_id: string;
+  chapter_id: string;
+  totals: Partial<Record<ReportStatus, number>>;
+  points: {
+    id: string;
+    title: string;
+    explanation_only: boolean;
+    explained: boolean;
+    status: ReportStatus;
+    suggestion: string;
+    attempts: ReportAttempt[];
+  }[];
+}

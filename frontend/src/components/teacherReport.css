@@ -1,0 +1,33 @@
+.teacher-report { flex: 1; min-height: 0; overflow: auto; overflow-wrap: anywhere; }
+.tr-body { max-width: 904px; padding: clamp(18px, 4vw, 46px) clamp(14px, 3vw, 30px) 70px; margin: auto; }
+.teacher-report :is(h1,h2,h3,h4,p) { margin: 0; }
+.teacher-report h1 { font: 650 clamp(24px, 4vw, 34px)/1.3 var(--serif); }
+.teacher-report h2 { font: 650 23px/1.4 var(--serif); }
+.teacher-report h3 { font-size: 17px; flex: 1 1 180px; }
+.teacher-report h4 { margin-top: 12px; }
+.tr-kicker { font-weight: 600; font-size: 13px; letter-spacing: .08em; color: var(--accent); margin-bottom: 12px; }
+.tr-heading { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.tr-select { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 16px; margin: 24px 0; }
+.teacher-report label { display: grid; gap: 5px; min-width: 0; font-weight: 600; font-size: 14px; }
+.teacher-report :is(input, select) { min-width: 0; max-width: 100%; border: 1px solid var(--line-strong); border-radius: 9px; padding: 9px; font: 400 16px/1.45 var(--sans); color: var(--ink); background: white; text-overflow: ellipsis; }
+.teacher-report form, .tr-point { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: clamp(14px, 3vw, 24px); }
+.teacher-report form { max-width: 510px; margin: 10vh auto 0; display: grid; gap: 18px; }
+.tr-metrics { display: grid; grid-template-columns: repeat(5, 1fr); border-radius: 14px; background: var(--accent-ink); padding: 20px 12px; color: white; row-gap: 15px; }
+.tr-metrics div { text-align: center; font-size: 13px; }
+.tr-metrics strong { display: block; font: 600 30px/1.3 var(--serif); }
+.teacher-report .tr-note, .teacher-report small { color: var(--ink-2); font-size: 13px; }
+.teacher-report .tr-note { margin: 10px 0 22px; }
+.tr-point { margin-top: 12px; }
+.tr-point p { margin: 7px 0; white-space: pre-wrap; }
+.tr-point span { background: var(--accent-soft); color: var(--accent-ink); border-radius: 7px; font-size: 13px; font-weight: 600; padding: 3px 9px; }
+.tr-point [data-state="independent"] { background: var(--green-soft); color: var(--green); }
+.tr-point :is([data-state="incorrect"], [data-state="partial"]) { background: var(--red-soft); color: var(--red); }
+.tr-point [data-state="pending"], .tr-cause { background: var(--amber-soft); color: var(--amber); }
+.tr-point summary { color: var(--accent); cursor: pointer; padding: 8px 0; font-weight: 600; }
+.tr-point article { border-top: 1px solid var(--line); padding: 14px 0 6px; }
+.tr-cause { padding: 12px; border-radius: 8px; margin-top: 12px; }
+@media (max-width: 560px) {
+  .tr-select { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .tr-metrics { grid-template-columns: repeat(3, 1fr); padding-inline: 4px; }
+  .tr-metrics div { font-size: 12px; }
+}

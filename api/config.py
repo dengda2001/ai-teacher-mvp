@@ -14,7 +14,7 @@ DEFAULT_ENV_PATH = REPO_ROOT / ".env"
 
 ENV_KEY_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 SECRET_KEY_RE = re.compile(r"(?i)\bsk-[A-Za-z0-9_-]{6,}")
-SECRET_ENV_NAMES = ("LLM_API_KEY", "OPENAI_API_KEY")
+SECRET_ENV_NAMES = ("LLM_API_KEY", "OPENAI_API_KEY", "AIT_REPORT_TOKEN")
 
 VALID_COMPONENT_MODES = ("auto", "llm", "dev")
 _TRUTHY = {"1", "true", "yes", "on"}

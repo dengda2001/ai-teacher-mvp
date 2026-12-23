@@ -15,6 +15,7 @@ from .errors import ApiError
 from .llm_setup import resolve_default_components
 from .service import COOKIE_NAME, BffService, TurnHandle
 from .trace import JsonlTraceSink, resolve_trace_path
+from .teacher_report import router as teacher_router
 
 SSE_HEADERS = {
     "Cache-Control": "no-cache",
@@ -148,6 +149,7 @@ def create_app(
     service = BffService(db_path, **service_kwargs)
 
     app = FastAPI(title="AI Teacher API (M1a)", docs_url=None, redoc_url=None, openapi_url=None)
+    app.include_router(teacher_router)
     app.state.service = service
     app.state.component_selection = selection
 
