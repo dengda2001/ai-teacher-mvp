@@ -528,7 +528,7 @@ idle(ContinuePrompt) --continue--> SSE: turn_started → stream_started(explain,
   → prompt(ContinuePrompt，label 同前) → turn_completed(snapshot timeline 追加 followup 条目)
 
 在 ContinuePrompt 点「换种讲法」（rephrase）→ 同追问路径：适配层映射为固定讲解请求 question，
-  explain_index 不变、不写 answer/mastery，回答后回到同一 ContinuePrompt；
+  explain_index 不变、不写 answer/mastery，直接重讲本段，不反问或要求作答，回答后回到同一 ContinuePrompt；
 点「跳过讲解，自己试」（skip）→ turn_started(action_type:"skip")，无流式；图 student_turn(last_node="explain_kp")
   直接进 worked_example（无例题时继续进 practice），explain_done=true、explain_index=len(explain_segments)。
 ```
@@ -862,4 +862,4 @@ M1a 按方案 1 实现，§1.1 接缝可复用，但升级到持久 SSE **不只
 
 只有活动课次的讲解流结束，当前提示允许 continue，且同一知识点还有后续讲解段时，客户端才可定时发送一次已有的 continue。进入例题、练习或其他阶段仍由学生操作。服务端协议、课时计时及判分规则不变。
 
-默认每秒约 5 个非空白字符，每个公式增加 4 秒，每幅图增加 6 秒，最短 6 秒，按所选速度调整。浏览器保存 0.75×、1×、1.5× 或手动偏好。暂停仅停止续讲，课时仍正常计时。输入问题、向上翻阅历史、打开移动端进度、离开页面或断网时暂停，回到当前内容后由学生恢复。
+默认每秒约 5 个非空白字符，每个公式增加 4 秒，每幅图增加 6 秒，最短 6 秒，按所选速度调整。浏览器保存 0.75×、1×、1.5× 或手动偏好。暂停仅停止续讲，课时仍正常计时。上翻时暂停，回到底部或点击返回按钮恢复。主动暂停、提问、输入草稿、切后台或断网后，滚动到底部不会自行恢复。自动模式下，换种讲法完成后重新留出阅读时间。

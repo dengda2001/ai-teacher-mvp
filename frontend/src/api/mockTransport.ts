@@ -166,7 +166,7 @@ const HINT_TEXTS = [
   '把已知量代入公式，逐项计算并写上单位：R = V / I，P = VI，W = Pt（t 用秒）。',
 ]
 
-const REPHRASE_REQUEST_TEXT = '请用更简单、换一种讲法再讲一遍这一段，帮我理解，先不要直接给出答案。'
+const REPHRASE_REQUEST_TEXT = '请换一种讲法，用简单的话把这一段完整讲清楚，直接说明原因和结论，不要反问或留题。'
 const CHECK_STEP_GENERIC_TEXT = '请提示我这道题第一步从哪里开始，先不要给完整答案。'
 const CHECK_STEP_DRAFT_TEMPLATE =
   '我想检查这一步做得对不对：{draft}。请只检查当前这一步，指出问题并给一点提示，先不要给完整答案。'
@@ -669,6 +669,7 @@ function addFollowupStream(
   prompt: Prompt,
   question: string,
   atMs: number,
+  answerOverride?: string,
 ): PlannedStream {
   const source = followupSourceFor(prompt)
   const stage = followupStageFor(prompt)
@@ -684,7 +685,7 @@ function addFollowupStream(
   delete header.segment
   delete header.visuals
   delete header.equations
-  const answer = source.text
+  const answer = answerOverride ?? source.text
   const entry = makeFollowupEntry(id, atMs, question, answer, stage, header.kp_id ?? 'kp_1')
   return { header, text: answer, entry }
 }
@@ -1109,9 +1110,10 @@ function followupPlan(
   lesson: MockLesson,
   prompt: Prompt,
   question: string,
+  answerOverride?: string,
 ): SuccessPlan {
   const now = Date.now()
-  const stream = addFollowupStream(lesson, prompt, question, now)
+  const stream = addFollowupStream(lesson, prompt, question, now, answerOverride)
   const next = clone(prompt) as Prompt
   next.prompt_id = `${prompt.prompt_id}_q${lesson.turnCounter + 1}`
   return {
@@ -1278,7 +1280,11 @@ function buildPlan(lesson: MockLesson, action: StudentAction): TurnPlan {
     if (prompt.kind !== 'continue' || !prompt.actions.some((a) => a.id === 'rephrase')) {
       throw actionNotAllowed()
     }
-    return followupPlan(lesson, prompt, REPHRASE_REQUEST_TEXT)
+    const entry = lesson.snapshot.timeline.findLast(item => item.kind === 'explain')
+    const answer = entry?.segment_index === 2
+      ? '功率告诉我们每秒放出多少热量。把时间换成秒，再乘以功率，就得到总热量 W = Pt，单位是焦耳。'
+      : '电流通过电阻会发热。功率 P 表示每秒转化的能量，用电压乘电流就能算出它。因为 V = IR，所以 P = VI 也可以写成 P = I²R。再乘以通电时间，就得到热量 W = Pt。'
+    return followupPlan(lesson, prompt, REPHRASE_REQUEST_TEXT, answer)
   }
 
   if (action.type === 'check_step') {

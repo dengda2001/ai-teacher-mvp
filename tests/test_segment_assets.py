@@ -2,8 +2,11 @@
 from __future__ import annotations
 
 import unittest
+from pathlib import Path
+from xml.etree import ElementTree
 
 from api.view import map_equations, map_visuals
+from app.ch23_source import CHAPTER_CODE
 
 
 def _context_pack() -> dict:
@@ -54,6 +57,20 @@ def _segments() -> list[dict]:
 
 
 class SegmentAssetOwnershipTest(unittest.TestCase):
+    def test_standalone_ch23_graphs_retain_svg_attribute_case(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        for index in (1, 2, 3):
+            with self.subTest(figure=index):
+                path = Path("assets") / f"{CHAPTER_CODE}_{index}_svg.svg"
+                source = (root / path).read_bytes()
+                self.assertEqual(source, (root / "frontend/public" / path).read_bytes())
+                svg = ElementTree.fromstring(source)
+                self.assertEqual(svg.get("viewBox"), "0 0 252 182")
+                patterns = svg.findall(".//{http://www.w3.org/2000/svg}pattern")
+                self.assertTrue(patterns)
+                for pattern in patterns:
+                    self.assertEqual(pattern.get("patternUnits"), "userSpaceOnUse")
+
     def test_matching_equation_only_in_owning_segment(self) -> None:
         pack = _context_pack()
         segments = _segments()

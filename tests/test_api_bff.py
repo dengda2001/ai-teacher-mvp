@@ -1245,6 +1245,8 @@ class TurnFlowApiTest(ApiTestBase):
         self.assertEqual(header["kind"], "followup")
         self.assertEqual(header["stage"], "explain")
         self.assertIn("换一种讲法", header["question"])
+        self.assertIn("完整讲清楚", header["question"])
+        self.assertIn("不要反问", header["question"])
         snapshot = events[-1]["snapshot"]
         version = snapshot["version"]
         self.assertEqual(snapshot["prompt"]["kind"], "continue")

@@ -58,7 +58,7 @@ CHAPTER_ALIASES = {"ch23": CHAPTER_CODE}
 
 # T16 学生节奏辅助动作：复用既有 question 事件路径，不新增图事件类型。
 REPHRASE_REQUEST_TEXT = (
-    "请用更简单、换一种讲法再讲一遍这一段，帮我理解，先不要直接给出答案。"
+    "请换一种讲法，用简单的话把这一段完整讲清楚，直接说明原因和结论，不要反问或留题。"
 )
 CHECK_STEP_GENERIC_TEXT = "请提示我这道题第一步从哪里开始，先不要给完整答案。"
 CHECK_STEP_DRAFT_TEMPLATE = (

@@ -1,4 +1,4 @@
-import { ReadingPace } from './ReadingPace'
+import { ReadingPace, type ReadingControls } from './ReadingPace'
 import { LessonSummary } from './LessonSummary'
 import { LessonAction } from './LessonAction'
 import { buildStudentInput, partKey, partValues } from '../state/studentInput'
@@ -636,7 +636,7 @@ function SummaryDock({
   )
 }
 
-export function Dock({ controller, readingHistory }: { controller: LessonController; readingHistory: boolean }) {
+export function Dock({ controller, ...reading }: { controller: LessonController } & ReadingControls) {
   const { state, timing } = controller
   const snapshot = state.snapshot
   if (!snapshot) return null
@@ -789,8 +789,8 @@ export function Dock({ controller, readingHistory }: { controller: LessonControl
               : '老师正在讲解这一段。你可以先打字，流式结束后发送按钮会恢复；现在不能提交。'}
           </p>
         ) : null}
-        {!disabledAll && (
-          <ReadingPace controller={controller} snapshot={snapshot} readingHistory={readingHistory} />
+        {(!disabledAll || state.inFlightAction?.type === 'rephrase') && (
+          <ReadingPace controller={controller} snapshot={snapshot} {...reading} />
         )}
         <ActionRow
           prompt={prompt}

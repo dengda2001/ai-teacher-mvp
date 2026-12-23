@@ -20,10 +20,15 @@ function readingMs(entry: ExplainEntry) {
   return Math.max(6, seconds) * 1000
 }
 
-interface Props {
+export interface ReadingControls {
+  readingHistory: boolean
+  overlayOpen: boolean
+  returnToLatest: () => void
+}
+
+interface Props extends ReadingControls {
   controller: LessonController
   snapshot: Snapshot
-  readingHistory: boolean
 }
 
 export function ReadingPace(props: Props) {
@@ -42,32 +47,33 @@ export function ReadingPace(props: Props) {
 
   return (
     <Countdown
-      key={JSON.stringify([snapshot.lesson_id, snapshot.version, prompt.prompt_id, entry.id])}
+      key={JSON.stringify([snapshot.lesson_id, entry.id])}
       {...props}
-      duration={readingMs(entry)}
+      duration={latest?.kind === 'followup'
+        ? Math.max(readingMs(entry), readingMs({ ...entry, text: latest.answer }))
+        : readingMs(entry)}
       afterQuestion={latest?.kind === 'followup'}
     />
   )
 }
 
-function Countdown({ controller, duration, afterQuestion, readingHistory }: Props & {
+// Keep explicit pauses through a rephrase. Dock unmounts this component for
+// ordinary questions, so a fresh followup snapshot starts paused by default.
+function Countdown({ controller, snapshot, duration, afterQuestion, readingHistory, overlayOpen, returnToLatest }: Props & {
   duration: number
   afterQuestion: boolean
 }) {
   const { askOpen, askDraft } = controller.state.form
   const [speed, setSpeed] = useState(savedSpeed)
   const [paused, setPaused] = useState(() =>
-    afterQuestion || askOpen || !!askDraft || readingHistory || document.hidden || !navigator.onLine,
+    afterQuestion || askOpen || !!askDraft || document.hidden || !navigator.onLine,
   )
-  const [progress, setProgress] = useState(0)
-  const elapsed = useRef(0)
-  const blocked = askOpen || readingHistory
 
   // Latch each interruption until the student explicitly resumes.
-  const [previous, setPrevious] = useState({ blocked, askDraft })
-  if (previous.blocked !== blocked || previous.askDraft !== askDraft) {
-    setPrevious({ blocked, askDraft })
-    if (blocked || (askDraft && previous.askDraft !== askDraft)) setPaused(true)
+  const [previous, setPrevious] = useState({ askOpen, askDraft })
+  if (previous.askOpen !== askOpen || previous.askDraft !== askDraft) {
+    setPrevious({ askOpen, askDraft })
+    if (askOpen || (askDraft && previous.askDraft !== askDraft)) setPaused(true)
   }
 
   useEffect(() => {
@@ -81,32 +87,6 @@ function Countdown({ controller, duration, afterQuestion, readingHistory }: Prop
       window.removeEventListener('pagehide', pause)
     }
   }, [])
-
-  const advance = useEffectEvent(() => {
-    if (!paused && !blocked && speed && !controller.timing.lessonExpired) {
-      controller.performAction('continue')
-    }
-  })
-
-  useEffect(() => {
-    if (paused || blocked || !speed) return
-    let last = performance.now()
-    const timer = window.setInterval(() => {
-      if (document.hidden || !navigator.onLine) {
-        setPaused(true)
-        return
-      }
-      const now = performance.now()
-      elapsed.current += (now - last) * speed
-      last = now
-      setProgress(Math.min(1, elapsed.current / duration))
-      if (elapsed.current >= duration) {
-        clearInterval(timer)
-        advance()
-      }
-    }, 100)
-    return () => clearInterval(timer)
-  }, [speed, paused, blocked, duration])
 
   function changeSpeed(value: number) {
     setSpeed(value)
@@ -122,15 +102,30 @@ function Countdown({ controller, duration, afterQuestion, readingHistory }: Prop
     setPaused(!paused)
   }
 
+  if (controller.state.busy !== 'idle') return null
+  const stopped = paused || askOpen
   return (
     <div className="reading-pace">
       {speed ? (
         <>
-          <span>{readingHistory ? '回到底部继续' : paused || blocked ? '已暂停' : '自动续讲'}</span>
-          <progress aria-label="本段阅读进度" value={progress} max={1} />
-          <button type="button" className="btn secondary" disabled={readingHistory} onClick={togglePause}>
-            {paused || blocked ? '继续' : '暂停'}
-          </button>
+          {readingHistory ? (
+            <button type="button" className="btn secondary" onClick={returnToLatest}>
+              {stopped ? '回到底部' : '回到底部继续'}
+            </button>
+          ) : <span>{stopped ? '已暂停' : '自动续讲'}</span>}
+          <ReadingProgress
+            key={snapshot.version}
+            controller={controller}
+            duration={duration}
+            speed={speed}
+            paused={stopped || readingHistory || overlayOpen}
+            onPause={() => setPaused(true)}
+          />
+          {!readingHistory && (
+            <button type="button" className="btn secondary" onClick={togglePause}>
+              {stopped ? '继续' : '暂停'}
+            </button>
+          )}
         </>
       ) : <span>手动续讲</span>}
       <select aria-label="讲解速度" value={speed} onChange={event => changeSpeed(Number(event.target.value))}>
@@ -138,4 +133,43 @@ function Countdown({ controller, duration, afterQuestion, readingHistory }: Prop
       </select>
     </div>
   )
+}
+
+function ReadingProgress({ controller, duration, speed, paused, onPause }: {
+  controller: LessonController
+  duration: number
+  speed: number
+  paused: boolean
+  onPause: () => void
+}) {
+  const [progress, setProgress] = useState(0)
+  const elapsed = useRef(0)
+  const pause = useEffectEvent(onPause)
+  const advance = useEffectEvent(() => {
+    if (!paused && speed && !controller.timing.lessonExpired) {
+      controller.performAction('continue')
+    }
+  })
+
+  useEffect(() => {
+    if (paused || !speed) return
+    let last = performance.now()
+    const timer = window.setInterval(() => {
+      if (document.hidden || !navigator.onLine) {
+        pause()
+        return
+      }
+      const now = performance.now()
+      elapsed.current += (now - last) * speed
+      last = now
+      setProgress(Math.min(1, elapsed.current / duration))
+      if (elapsed.current >= duration) {
+        clearInterval(timer)
+        advance()
+      }
+    }, 100)
+    return () => clearInterval(timer)
+  }, [speed, paused, duration])
+
+  return <progress aria-label="本段阅读进度" value={progress} max={1} />
 }

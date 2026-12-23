@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import type { VisualView } from './api/contract'
 import { AppHeader } from './components/AppHeader'
 import { Dock } from './components/Dock'
 import { ForbiddenScreen } from './components/ForbiddenScreen'
@@ -17,6 +18,20 @@ function LessonView({ controller }: { controller: LessonController }) {
   const snapshot = state.snapshot
   const [railOpenLesson, setRailOpenLesson] = useState<string | null>(null)
   const [readingHistory, setReadingHistory] = useState(false)
+  const timelineRef = useRef<HTMLElement>(null)
+  const dialogRef = useRef<HTMLDialogElement>(null)
+  const [zoom, setZoom] = useState<VisualView | null>(null)
+
+  function returnToLatest() {
+    const timeline = timelineRef.current
+    if (timeline) timeline.scrollTop = timeline.scrollHeight
+  }
+
+  function openFigure(visual: VisualView) {
+    setZoom(visual)
+    dialogRef.current?.showModal()
+  }
+
   const lessonKey = snapshot?.lesson_id ?? null
   const railOpen = railOpenLesson !== null && railOpenLesson === lessonKey
   const setRailOpen = (open: boolean) => setRailOpenLesson(open ? lessonKey : null)
@@ -56,9 +71,24 @@ function LessonView({ controller }: { controller: LessonController }) {
             railOpen={railOpen}
             onToggle={() => setRailOpen(!railOpen)}
           />
-          <Timeline snapshot={snapshot} state={state} onHistoryChange={setReadingHistory} />
+          <Timeline
+            snapshot={snapshot}
+            state={state}
+            scrollRef={timelineRef}
+            onHistoryChange={setReadingHistory}
+            onZoom={openFigure}
+          />
+          <dialog className="figure-dialog" ref={dialogRef} aria-label="图示放大" onClose={() => setZoom(null)}>
+            <button type="button" className="btn secondary" onClick={() => dialogRef.current?.close()}>关闭</button>
+            {zoom && <img src={zoom.url} alt={zoom.description || zoom.id} />}
+          </dialog>
           <div className="dock-wrap">
-            <Dock controller={controller} readingHistory={readingHistory || railOpen} />
+            <Dock
+              controller={controller}
+              readingHistory={readingHistory}
+              overlayOpen={railOpen || !!zoom}
+              returnToLatest={returnToLatest}
+            />
           </div>
         </main>
       </div>

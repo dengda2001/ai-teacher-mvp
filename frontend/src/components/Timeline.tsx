@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { type RefObject, useEffect, useLayoutEffect, useRef } from 'react'
 import type {
   ExampleEntry,
   ExplainEntry,
@@ -10,12 +10,15 @@ import type {
   StudentInput,
   SummaryEntry,
   TimelineEntry,
+  VisualView,
 } from '../api/contract'
 import { followupStageLabel, kpTitleOf, supportLabels, verdictMeta } from '../format'
 import { Markdown } from '../markdown'
 import type { LessonState } from '../state/lessonReducer'
 
 interface TimelineProps {
+  scrollRef: RefObject<HTMLElement | null>
+  onZoom: (visual: VisualView) => void
   onHistoryChange: (reading: boolean) => void
   snapshot: Snapshot
   state: LessonState
@@ -87,7 +90,11 @@ function SubmissionView({ input, submitted }: { input: InputSpec | null | undefi
   return <div className="hist-sub">{JSON.stringify(submitted)}</div>
 }
 
-function ExplainBlock({ entry, streaming }: { entry: ExplainEntry; streaming: boolean }) {
+function ExplainBlock({ entry, streaming, onZoom }: {
+  entry: ExplainEntry
+  streaming: boolean
+  onZoom: TimelineProps['onZoom']
+}) {
   return (
     <article className="entry entry-explain" data-entry={entry.id}>
       <div className="entry-meta">
@@ -112,7 +119,10 @@ function ExplainBlock({ entry, streaming }: { entry: ExplainEntry; streaming: bo
         if (visual.kind === 'svg') {
           return (
             <figure className="figure" key={visual.id}>
-              <img src={visual.url} alt={visual.description || visual.id} loading="lazy" />
+              <button type="button" className="figure-zoom" onClick={() => onZoom(visual)}>
+                <img src={visual.url} alt={visual.description || visual.id} loading="lazy" />
+                <span>放大查看</span>
+              </button>
               <figcaption>
                 <b>图示 · {visual.id}</b>
                 {visual.description || ''}
@@ -283,10 +293,10 @@ function SummaryBlock({ entry }: { entry: SummaryEntry }) {
   )
 }
 
-function renderEntry(entry: TimelineEntry, streaming: boolean, key: string) {
+function renderEntry(entry: TimelineEntry, streaming: boolean, key: string, onZoom: TimelineProps['onZoom']) {
   switch (entry.kind) {
     case 'explain':
-      return <ExplainBlock key={key} entry={entry} streaming={streaming} />
+      return <ExplainBlock onZoom={onZoom} key={key} entry={entry} streaming={streaming} />
     case 'followup':
       return <FollowupBlock key={key} entry={entry} streaming={streaming} />
     case 'example':
@@ -302,14 +312,13 @@ function renderEntry(entry: TimelineEntry, streaming: boolean, key: string) {
   }
 }
 
-export function Timeline({ snapshot, state, onHistoryChange }: TimelineProps) {
-  const scrollRef = useRef<HTMLElement>(null)
+export function Timeline({ snapshot, state, onHistoryChange, scrollRef, onZoom }: TimelineProps) {
   const stickRef = useRef(true)
 
   const handleScroll = () => {
     const el = scrollRef.current
     if (!el) return
-    stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
+    stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 4
     onHistoryChange(!stickRef.current)
   }
 
@@ -318,7 +327,7 @@ export function Timeline({ snapshot, state, onHistoryChange }: TimelineProps) {
     stickRef.current = true
     const el = scrollRef.current
     if (el) el.scrollTop = el.scrollHeight
-  }, [snapshot.lesson_id, onHistoryChange])
+  }, [snapshot.lesson_id, onHistoryChange, scrollRef])
 
   useLayoutEffect(() => {
     const el = scrollRef.current
@@ -326,7 +335,7 @@ export function Timeline({ snapshot, state, onHistoryChange }: TimelineProps) {
     if (stickRef.current) {
       el.scrollTop = el.scrollHeight
     }
-  }, [snapshot.timeline, state.streams, state.streamOrder, snapshot.prompt])
+  }, [snapshot.timeline, state.streams, state.streamOrder, snapshot.prompt, scrollRef])
 
   const existingIds = new Set(snapshot.timeline.map((e) => e.id))
   const placeholders: Array<{ entry: ExplainEntry | FollowupEntry; streaming: boolean }> = []
@@ -429,10 +438,10 @@ export function Timeline({ snapshot, state, onHistoryChange }: TimelineProps) {
         {timelineEntries.length === 0 && streamPlaceholders.length === 0 ? (
           <p className="prose timeline-empty">打开本节课后，老师的讲解会出现在这里。</p>
         ) : null}
-        {timelineEntries.map((entry) => renderEntry(entry, false, entry.id))}
+        {timelineEntries.map((entry) => renderEntry(entry, false, entry.id, onZoom))}
         {streamPlaceholders.map(({ entry, streaming }) =>
           entry.kind === 'explain' ? (
-            <ExplainBlock key={`stream-${entry.id}`} entry={entry} streaming={streaming} />
+            <ExplainBlock onZoom={onZoom} key={`stream-${entry.id}`} entry={entry} streaming={streaming} />
           ) : entry.kind === 'followup' ? (
             <FollowupBlock key={`stream-${entry.id}`} entry={entry} streaming={streaming} />
           ) : null,

@@ -832,3 +832,27 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   border-radius: 9px;
 }
 .reading-pace select { margin-left: auto; }
+
+.figure-zoom {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  cursor: zoom-in;
+  font-size: 13px;
+}
+.figure-dialog {
+  width: min(94vw, 980px);
+  max-width: none;
+  max-height: 96dvh;
+  border: 0;
+  border-radius: 12px;
+  background: white;
+  padding: 10px;
+}
+.figure-dialog::backdrop { background: rgb(16 26 42 / 68%); }
+.figure-dialog .btn { display: block; margin: 0 0 8px auto; }
+.figure-dialog img { display: block; width: 100%; max-height: calc(96dvh - 80px); object-fit: contain; }
