@@ -185,3 +185,38 @@
 ### Next Steps
 
 - T15 等待 T11 教师核准题库；T07、T21 可并行开工。
+
+
+## Session 6: T16.1–3 自动讲解节奏提交归档
+<!-- trellis-session: v=2 fp=8f589a9a200f644d -->
+
+**Date**: 2026-12-23
+**Task**: T16.1–3 自动讲解节奏提交归档
+**Branch**: `feat/m1a-data-llm`
+
+### Summary
+
+完成自动分段讲解、暂停恢复、速度偏好与打断保护，并完成本地归档。
+
+### Main Changes
+
+- 仅提交 T16.1–3 指定前端、文档和任务路径，未触及 T07 并行改动。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `3651541` | feat: add automatic explanation pacing |
+
+### Testing
+
+- [OK] 前端 lint/build 通过；保留 markdown.tsx Fast Refresh warning。
+- [OK] Chrome pace-final：手动模式刷新记忆、历史上翻暂停、后台暂停和速度选择通过。
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 继续后续任务。
