@@ -1,3 +1,4 @@
+import { FigureMedia } from './components/FigureMedia'
 import { useEffect, useRef, useState } from 'react'
 import type { VisualView } from './api/contract'
 import { AppHeader } from './components/AppHeader'
@@ -80,7 +81,7 @@ function LessonView({ controller }: { controller: LessonController }) {
           />
           <dialog className="figure-dialog" ref={dialogRef} aria-label="图示放大" onClose={() => setZoom(null)}>
             <button type="button" className="btn secondary" onClick={() => dialogRef.current?.close()}>关闭</button>
-            {zoom && <img src={zoom.url} alt={zoom.description || zoom.id} />}
+            {zoom && <FigureMedia visual={zoom} expanded onToggle={() => dialogRef.current?.close()} />}
           </dialog>
           <div className="dock-wrap">
             <Dock

@@ -266,7 +266,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .figure figcaption { font-size: 12.5px; color: var(--muted); line-height: 1.55; }
 .figure figcaption b { display: block; color: var(--ink-2); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; margin-bottom: 4px; }
 .figure-html { grid-template-columns: minmax(0, 1fr); }
-.figure-html iframe { width: 100%; height: 260px; border: 1px solid #eee8dc; border-radius: 8px; background: #fff; }
+.figure-html iframe, .figure-dialog iframe { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; max-height: calc(96dvh - 80px); border: 1px solid #eee8dc; border-radius: 8px; background: #fff; }
 
 .cursor {
   display: inline-block;
@@ -833,9 +833,18 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 }
 .reading-pace select { margin-left: auto; }
 
+.figure-media { position: relative; min-width: 0; }
+.figure-media:not(.interactive) iframe { pointer-events: none; }
+.figure-media:not(.interactive) .figure-zoom::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.figure-dialog .figure-zoom { cursor: zoom-out; }
+.figure-dialog .figure-zoom:focus-visible::after { outline: 2px solid var(--accent); }
 .figure-zoom {
-  display: grid;
-  gap: 5px;
+  width: 100%;
+  display: block;
   min-width: 0;
   padding: 0;
   border: 0;

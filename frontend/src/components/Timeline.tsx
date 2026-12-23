@@ -1,3 +1,4 @@
+import { FigureMedia } from './FigureMedia'
 import { type RefObject, useEffect, useLayoutEffect, useRef } from 'react'
 import type {
   ExampleEntry,
@@ -116,28 +117,10 @@ function ExplainBlock({ entry, streaming, onZoom }: {
         </div>
       ))}
       {(entry.visuals ?? []).map((visual) => {
-        if (visual.kind === 'svg') {
+        if (visual.kind === 'svg' || visual.kind === 'html') {
           return (
-            <figure className="figure" key={visual.id}>
-              <button type="button" className="figure-zoom" onClick={() => onZoom(visual)}>
-                <img src={visual.url} alt={visual.description || visual.id} loading="lazy" />
-                <span>放大查看</span>
-              </button>
-              <figcaption>
-                <b>图示 · {visual.id}</b>
-                {visual.description || ''}
-              </figcaption>
-            </figure>
-          )
-        }
-        if (visual.kind === 'html') {
-          return (
-            <figure className="figure figure-html" key={visual.id}>
-              <iframe
-                src={visual.url}
-                title={visual.description || visual.id}
-                sandbox="allow-scripts"
-              />
+            <figure className={visual.kind === 'html' ? 'figure figure-html' : 'figure'} key={visual.id}>
+              <FigureMedia visual={visual} onToggle={() => onZoom(visual)} />
               <figcaption>
                 <b>图示 · {visual.id}</b>
                 {visual.description || ''}
