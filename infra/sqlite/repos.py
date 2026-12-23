@@ -485,6 +485,50 @@ class SqliteAnswerRepo:
                 return int(row["id"])
             raise
 
+    def get_by_submission_id(self, submission_id: str) -> Row | None:
+        """按确定性 submission_id 取作答行（含待判记录）。"""
+        row = self.conn.execute(
+            "SELECT * FROM answer WHERE submission_id=?",
+            (submission_id,),
+        ).fetchone()
+        return _dict(row)
+
+    def list_pending(
+        self,
+        student_id: int,
+        *,
+        kp_id: int | None = None,
+        lesson_session_id: int | None = None,
+        cycle: int | None = None,
+        source: int | None = None,
+    ) -> list[Row]:
+        """列出待判作答（verdict=needs_judge/error），保留原提交与定位元数据。"""
+        sql = (
+            "SELECT a.*, i.knowledge_point_id AS kp_id FROM answer a "
+            "JOIN item_version iv ON iv.id = a.item_version_id "
+            "JOIN item i ON i.id = iv.item_id "
+            "WHERE a.student_id=? AND a.verdict IN (?, ?) "
+        )
+        params: list[Any] = [
+            student_id,
+            int(Verdict.NEEDS_JUDGE),
+            int(Verdict.ERROR),
+        ]
+        if kp_id is not None:
+            sql += "AND i.knowledge_point_id=? "
+            params.append(kp_id)
+        if lesson_session_id is not None:
+            sql += "AND a.lesson_session_id=? "
+            params.append(lesson_session_id)
+        if cycle is not None:
+            sql += "AND a.cycle=? "
+            params.append(cycle)
+        if source is not None:
+            sql += "AND a.source=? "
+            params.append(int(source))
+        sql += "ORDER BY a.created_at, a.id"
+        return _dicts(self.conn.execute(sql, params).fetchall())
+
     def list_for_kp(
         self, student_id: int, kp_id: int, cycle: int | None = None
     ) -> list[Row]:
@@ -882,6 +926,7 @@ class SqliteStepRepo:
         return {
             "answer_id": answer_id,
             "new_answer": existing is None,
+            "stored": _dict(existing) if existing is not None else None,
             "correct_n": correct_n,
             "wrong_n": wrong_n,
             "evidence_n": evidence_n,

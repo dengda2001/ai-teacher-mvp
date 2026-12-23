@@ -4,7 +4,7 @@ from __future__ import annotations
 import unittest
 from typing import Any
 
-from domain.enums import AnswerSource, ItemPurpose
+from domain.enums import AnswerSource, ItemPurpose, Verdict
 from domain.repositories import Repos
 from runtime.teaching.contracts import RunContext
 from runtime.teaching.nodes import _fields_from_spec, practice
@@ -173,6 +173,53 @@ class PracticeTest(unittest.TestCase):
         )
         cmd = practice(
             make_state(cycle=1, current_item_version_id=None),  # type: ignore[arg-type]
+            repos=make_repos(make_items(), answers),
+            ctx=make_ctx(),
+            event={"type": "submit", "answer": "x"},
+        )
+        self.assertEqual(cmd.update["current_item_version_id"], 12)
+
+    def test_pending_question_is_offered_again_when_all_other_items_consumed(self) -> None:
+        answers = FakeAnswerRepo(
+            [
+                {
+                    "item_version_id": 11,
+                    "source": AnswerSource.PRACTICE,
+                    "cycle": 0,
+                    "attempt_no": 1,
+                    "verdict": Verdict.CORRECT,
+                },
+                {
+                    "item_version_id": 12,
+                    "source": AnswerSource.PRACTICE,
+                    "cycle": 0,
+                    "attempt_no": 1,
+                    "verdict": Verdict.NEEDS_JUDGE,
+                },
+            ]
+        )
+        cmd = practice(
+            make_state(current_item_version_id=None),  # type: ignore[arg-type]
+            repos=make_repos(make_items(), answers),
+            ctx=make_ctx(),
+            event={"type": "submit", "answer": "x"},
+        )
+        self.assertEqual(cmd.update["current_item_version_id"], 12)
+
+    def test_unseen_item_still_preferred_over_pending_item(self) -> None:
+        answers = FakeAnswerRepo(
+            [
+                {
+                    "item_version_id": 11,
+                    "source": AnswerSource.PRACTICE,
+                    "cycle": 0,
+                    "attempt_no": 1,
+                    "verdict": Verdict.NEEDS_JUDGE,
+                }
+            ]
+        )
+        cmd = practice(
+            make_state(current_item_version_id=None),  # type: ignore[arg-type]
             repos=make_repos(make_items(), answers),
             ctx=make_ctx(),
             event={"type": "submit", "answer": "x"},

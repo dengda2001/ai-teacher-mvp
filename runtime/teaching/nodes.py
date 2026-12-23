@@ -192,6 +192,73 @@ def _submission_id(
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
+# 待判作答：保留原提交，不计 evidence、不算错、不消费题目；T08 可按 submission_id 重判。
+_PENDING_GRADE_VERDICTS = frozenset(
+    {int(Verdict.NEEDS_JUDGE), int(Verdict.ERROR)}
+)
+
+
+def _answer_verdict(row: dict[str, Any]) -> int | None:
+    value = row.get("verdict")
+    if value is None:
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _is_pending_grade(row: dict[str, Any]) -> bool:
+    """answer 行是否处于待判状态（needs_judge/error）。"""
+    verdict = _answer_verdict(row)
+    return verdict is not None and verdict in _PENDING_GRADE_VERDICTS
+
+
+def _practice_rows(
+    repos: Repos, student_id: int, kp_id: int, cycle: int | None = None
+) -> list[dict[str, Any]]:
+    """取某 KP 的 practice 作答行（可按 cycle 过滤）。"""
+    return [
+        row
+        for row in repos.answers.list_for_kp(student_id, kp_id, cycle)
+        if row.get("source") == AnswerSource.PRACTICE
+        and row.get("item_version_id") is not None
+    ]
+
+
+def _projection_from_first_attempts(
+    repos: Repos, student_id: int, kp_id: int, cycle: int
+) -> tuple[int, int, int, float]:
+    """从当前 cycle 首次 practice 作答重算投影（不信任增量）。"""
+    getter = getattr(repos.answers, "first_attempts", None)
+    if callable(getter):
+        rows = getter(student_id, kp_id, cycle)
+    else:
+        rows = [
+            row
+            for row in repos.answers.list_for_kp(student_id, kp_id, cycle)
+            if int(row.get("attempt_no") or 0) == 1
+        ]
+    practice_first = [
+        row for row in rows if row.get("source") == AnswerSource.PRACTICE
+    ]
+    correct_n = sum(
+        1 for row in practice_first if _answer_verdict(row) == int(Verdict.CORRECT)
+    )
+    wrong_n = sum(
+        1
+        for row in practice_first
+        if _answer_verdict(row) in (int(Verdict.INCORRECT), int(Verdict.PARTIAL))
+    )
+    evidence_n = correct_n + wrong_n
+    level = (
+        (1 + correct_n) / (2 + correct_n + wrong_n)
+        if evidence_n > 0
+        else 0.0
+    )
+    return correct_n, wrong_n, evidence_n, level
+
+
 def _fallback_explanation(kp: dict[str, Any]) -> str:
     """LLM 不可用时的确定性讲解，不包含任何练习答案。"""
     title = kp.get("title") or "当前知识点"
@@ -1569,29 +1636,35 @@ def practice(
     if reused:
         version_id = int(current_version_id)
     else:
-        # 避免同一 cycle 反复做同一道；全做过后才允许复用。
-        answered = {
+        # 待判答案不算真正作答：同一 cycle 仍可再次选中，不永久消费题目。
+        current_rows = _practice_rows(repos, student_id, kp_id, cycle)
+        attempted = {int(row["item_version_id"]) for row in current_rows}
+        consumed = {
             int(row["item_version_id"])
-            for row in repos.answers.list_for_kp(student_id, kp_id, cycle)
-            if row.get("source") == AnswerSource.PRACTICE
-            and row.get("item_version_id") is not None
+            for row in current_rows
+            if not _is_pending_grade(row)
         }
         chosen: int | None = None
         if cycle > 0:
             # 重讲轮次优先做学生从未见过的题；没有新题时再沿用本轮未做题。
-            answered_any = {
+            attempted_any = {
                 int(row["item_version_id"])
-                for row in repos.answers.list_for_kp(student_id, kp_id)
-                if row.get("source") == AnswerSource.PRACTICE
-                and row.get("item_version_id") is not None
+                for row in _practice_rows(repos, student_id, kp_id)
             }
             chosen = next(
-                (value for value in version_ids if value not in answered_any),
+                (value for value in version_ids if value not in attempted_any),
                 None,
             )
         if chosen is None:
+            # 先出本轮未作答的新题，避免待判题抢占正常进度。
             chosen = next(
-                (value for value in version_ids if value not in answered),
+                (value for value in version_ids if value not in attempted),
+                None,
+            )
+        if chosen is None:
+            # 本轮题都做过时，优先再次给出待判题；已判分的题最后兜底复用。
+            chosen = next(
+                (value for value in version_ids if value not in consumed),
                 version_ids[0],
             )
         version_id = chosen
@@ -1795,6 +1868,78 @@ def grade(
     else:
         submitted = json.dumps(answer, ensure_ascii=False, sort_keys=True)
 
+    submission_id = _submission_id(
+        ctx.thread_id,
+        item_version_id,
+        cycle,
+        attempt_no,
+        int(AnswerSource.PRACTICE),
+    )
+
+    # Never infer independence from answer length, formula syntax or an omitted unit.
+    hint_level = int(state.get("hint_level") or 0)
+    asked = state.get("asked_item_id") == item_version_id
+    previously_answered = attempt_no == 1 and cycle == 0 and any(
+        row.get("item_version_id") == item_version_id
+        and row.get("source") in (AnswerSource.PRACTICE, AnswerSource.DIAGNOSTIC)
+        and row.get("submission_id") != submission_id
+        for row in repos.answers.list_for_kp(student_id, kp_id)
+    )
+    support = practice_support(
+        attempt_no, cycle, hint_level, asked=asked, previously_answered=previously_answered
+    )
+
+    def feedback_for(verdict_value: int, detail_text: str) -> str:
+        if verdict_value in _PENDING_GRADE_VERDICTS:
+            return "这道题暂时无法自动判定，先记录你的答案，继续下一步。"
+        if detail_text:
+            return detail_text
+        if verdict_value == int(Verdict.CORRECT):
+            return "答对了，继续下一题。"
+        return "这次还没完全正确，我们看一下关键步骤。"
+
+    def answer_update(
+        verdict_value: int,
+        level_value: float,
+        evidence_value: int,
+        feedback_text: str,
+        *,
+        diagnosis_value: Any = None,
+    ) -> dict[str, Any]:
+        return {
+            "last_verdict": {
+                "verdict": verdict_value,
+                "level": level_value,
+                "evidence_n": evidence_value,
+                "support": support,
+                "submission_id": submission_id,
+                "diagnosis": diagnosis_value,
+            },
+            "asked_item_id": None,
+            "last_feedback": str(feedback_text),
+            "last_submission": submission,
+            "last_node": "grade",
+            "submission": None,
+        }
+
+    # 幂等保存：同一 submission_id 已有记录（含待判）时复用首次写入，
+    # 不重复调用 grader、不覆盖 verdict/score、不产生重复待判记录。
+    getter = getattr(repos.answers, "get_by_submission_id", None)
+    existing = getter(submission_id) if callable(getter) else None
+    if existing is not None:
+        stored_verdict = _answer_verdict(existing)
+        if stored_verdict is None:
+            stored_verdict = int(Verdict.NOT_GRADED)
+        _correct, _wrong, stored_evidence_n, stored_level = (
+            _projection_from_first_attempts(repos, student_id, kp_id, cycle)
+        )
+        return answer_update(
+            stored_verdict,
+            stored_level,
+            stored_evidence_n,
+            feedback_for(stored_verdict, ""),
+        )
+
     # Grader 抛错/needs_judge 时重试一次，仍失败按 needs_judge 记录，不计 evidence。
     result = _grade_with_retry(
         grader,
@@ -1808,13 +1953,6 @@ def grade(
     score = result.score
     detail = result.detail or ""
 
-    submission_id = _submission_id(
-        ctx.thread_id,
-        item_version_id,
-        cycle,
-        attempt_no,
-        int(AnswerSource.PRACTICE),
-    )
     answer_payload = {
         "submission_id": submission_id,
         "tenant_id": tenant_id,
@@ -1832,18 +1970,6 @@ def grade(
         "trace_id": ctx.trace_id,
         "created_at": now_ms,
     }
-    # Never infer independence from answer length, formula syntax or an omitted unit.
-    hint_level = int(state.get("hint_level") or 0)
-    asked = state.get("asked_item_id") == item_version_id
-    previously_answered = attempt_no == 1 and cycle == 0 and any(
-        row.get("item_version_id") == item_version_id
-        and row.get("source") in (AnswerSource.PRACTICE, AnswerSource.DIAGNOSTIC)
-        and row.get("submission_id") != submission_id
-        for row in repos.answers.list_for_kp(student_id, kp_id)
-    )
-    support = practice_support(
-        attempt_no, cycle, hint_level, asked=asked, previously_answered=previously_answered
-    )
     event_payload = {
         "tenant_id": tenant_id,
         "student_id": student_id,
@@ -1869,6 +1995,7 @@ def grade(
     }
 
     steps = getattr(repos, "steps", None)
+    stored_override = False
     if steps is not None and hasattr(steps, "commit_practice_answer"):
         # 单事务：answer + kp_progress 重算 + event。
         progress = steps.commit_practice_answer(
@@ -1878,6 +2005,16 @@ def grade(
         wrong_n = int(progress.get("wrong_n", 0))
         evidence_n = int(progress.get("evidence_n", 0))
         level = float(progress.get("level", 0.0) or 0.0)
+        stored = progress.get("stored")
+        if isinstance(stored, dict):
+            # 自然键冲突等并发/历史情形：首次写入为准。
+            stored_verdict = _answer_verdict(stored)
+            if stored_verdict is not None:
+                if stored_verdict != verdict:
+                    detail = ""
+                verdict = stored_verdict
+                score = stored.get("score")
+                stored_override = True
     else:
         repos.answers.insert(
             submission_id=submission_id,
@@ -1910,25 +2047,8 @@ def grade(
             )
 
         # kp_progress 是投影：从首次作答重算，不信任增量。
-        first_attempts = repos.answers.first_attempts(student_id, kp_id, cycle)
-        practice_first = [
-            row
-            for row in first_attempts
-            if row.get("source") == AnswerSource.PRACTICE
-        ]
-        correct_n = sum(
-            1 for row in practice_first if row.get("verdict") == Verdict.CORRECT
-        )
-        wrong_n = sum(
-            1
-            for row in practice_first
-            if row.get("verdict") in (Verdict.INCORRECT, Verdict.PARTIAL)
-        )
-        evidence_n = correct_n + wrong_n
-        level = (
-            (1 + correct_n) / (2 + correct_n + wrong_n)
-            if evidence_n > 0
-            else 0.0
+        correct_n, wrong_n, evidence_n, level = _projection_from_first_attempts(
+            repos, student_id, kp_id, cycle
         )
 
         progress_fields: dict[str, Any] = {
@@ -1945,9 +2065,9 @@ def grade(
         repos.progress.upsert(student_id, kp_id, **progress_fields)
 
     feedback = ""
-    if verdict in (Verdict.NEEDS_JUDGE, Verdict.ERROR):
-        feedback = "这道题暂时无法自动判定，先记录你的答案，继续下一步。"
-    elif teacher is not None:
+    if verdict in _PENDING_GRADE_VERDICTS:
+        feedback = feedback_for(verdict, "")
+    elif teacher is not None and not stored_override:
         try:
             feedback = teacher.feedback(
                 item, submitted, result, trace_id=ctx.trace_id
@@ -1961,30 +2081,12 @@ def grade(
         except Exception:
             feedback = ""
     if not feedback:
-        if detail:
-            feedback = detail
-        elif verdict == Verdict.CORRECT:
-            feedback = "答对了，继续下一题。"
-        else:
-            feedback = "这次还没完全正确，我们看一下关键步骤。"
+        feedback = feedback_for(verdict, detail)
 
     diagnosis = getattr(feedback, "diagnosis", None)
     if verdict not in (Verdict.INCORRECT, Verdict.PARTIAL):
         diagnosis = None
-    return {
-        "last_verdict": {
-            "verdict": verdict,
-            "level": level,
-            "evidence_n": evidence_n,
-            "support": support,
-            "diagnosis": diagnosis,
-        },
-        "asked_item_id": None,
-        "last_feedback": str(feedback),
-        "last_submission": submission,
-        "last_node": "grade",
-        "submission": None,
-    }
+    return answer_update(verdict, level, evidence_n, feedback, diagnosis_value=diagnosis)
 
 
 def student_turn(
@@ -2281,11 +2383,11 @@ def _remaining_practice_versions(
             if version not in versions:
                 versions.append(version)
 
+    # 待判行在本 cycle 仍算已提交，避免失败循环重出同一题；
+    # 待判题可通过反馈门 retry、下节课 practice 选题或 T08 原提交重判找回。
     answered = {
         int(row["item_version_id"])
-        for row in repos.answers.list_for_kp(student_id, kp_id, cycle)
-        if row.get("source") == AnswerSource.PRACTICE
-        and row.get("item_version_id") is not None
+        for row in _practice_rows(repos, student_id, kp_id, cycle)
     }
     return [version for version in versions if version not in answered]
 
@@ -2329,6 +2431,20 @@ def decide(
         state, repos, student_id, kp_id, cycle
     )
     has_remaining = bool(remaining)
+    # 当前 cycle 有未判定作答时，不因未定结果重讲（cycle+1）或放弃；
+    # 保留 current 等重判后再决定（T08 按原 submission 重判）。
+    has_pending = any(
+        _is_pending_grade(row)
+        for row in _practice_rows(repos, student_id, kp_id, cycle)
+    )
+
+    def go_keep_current_for_pending() -> Command:
+        return Command(
+            goto="summary",
+            update={
+                "last_feedback": "还有待判作答，先保留当前知识点，等判分恢复后再继续。"
+            },
+        )
 
     def go_next_practice() -> Command:
         """进入下一题：清掉当前题，practice 会重新选题。"""
@@ -2402,6 +2518,8 @@ def decide(
             )
         if has_remaining:
             return go_next_practice()
+        if has_pending:
+            return go_keep_current_for_pending()
         replan = go_replan()
         if replan is not None:
             return replan
@@ -2410,6 +2528,8 @@ def decide(
     # 5. 答错 / partial：还有题先做下一题；否则换讲法；都不行才 abandon。
     if has_remaining:
         return go_next_practice()
+    if has_pending:
+        return go_keep_current_for_pending()
     replan = go_replan()
     if replan is not None:
         return replan

@@ -100,6 +100,13 @@
 - 复习题（`source=2 diagnostic`）只保存诊断答案，不计 mastery、不写 `kp_progress` 投影；`review_grade` 只写 `answer` / `event` 与 state `review_result`。
 - `kp_progress.correct_n/wrong_n/evidence_n/level` 是**投影**，不是事实源；resume 或对账时从 `answer` 重算当前 cycle，不信任增量。
 
+### 2.1.1 待判作答
+
+- **记录**：复用 `answer` 行，`source = 0 (practice)` 且 `verdict IN (2 needs_judge, 4 error)`。保留原提交 `submitted` 与 `item_version_id` / `lesson_session_id` / `cycle` / `attempt_no` / `strategy` / `time_s` / `trace_id` / `created_at`；不计 evidence、不算错、不进入 `weak_kp_ids`。若 `grade` 内重试后仍异常或 `needs_judge`，按该形态保存；`last_verdict` 带 `submission_id`，`last_submission` 保留原提交。
+- **唯一键**：沿用 `submission_id = sha256("{thread_id}:{item_version_id}:{cycle}:{attempt_no}:{source}")`（`answer.submission_id UNIQUE`），并受自然键 `UNIQUE(student_id, lesson_session_id, item_version_id, cycle, attempt_no, source)` 约束。重复保存/请求复用首次写入的行：不重复调用 grader、不新建待判记录、不覆盖 verdict/score；`commit_practice_answer` 返回 `stored` 行供调用方复用。
+- **找回与重判**：`SqliteAnswerRepo.get_by_submission_id(submission_id)`、`list_pending(student_id, kp_id/lesson_session_id/cycle/source)` 返回待判行及元数据。T08 复用原 `submission_id` 更新同一行并重算当前 cycle 投影，成功只形成一次证据；持续失败保留原答转待复核。
+- **不永久消费题目 / 不因故障重学**：`decide` 在当前 cycle 存在待判作答且无剩余题时不 `replan`（不 `cycle+1`、不换讲法）、不 `abandon`，转 `summary` 保持 KP `current`；`practice` 选题把待判行视为未消费（先出本轮未作答题，其次待判题，最后兜底复用）；`_remaining_practice_versions` 仍排除当前 cycle 所有已提交练习，避免失败循环。已满足阈值的已确认证据仍按原规则 `passed`。
+
 ### 2.2 level / pass
 
 ```

@@ -207,6 +207,85 @@ class DecideTest(unittest.TestCase):
         )
         self.assertEqual(cmd.goto, "summary")
 
+    def test_last_question_pending_stays_current_not_abandoned_or_relearned(self) -> None:
+        cmd = decide(
+            make_state(
+                last_verdict={"verdict": Verdict.NEEDS_JUDGE, "level": 0.0, "evidence_n": 0}
+            ),  # type: ignore[arg-type]
+            repos=make_repos(
+                rows=[
+                    {"item_version_id": 11, "source": 0, "verdict": Verdict.CORRECT},
+                    {"item_version_id": 12, "source": 0, "verdict": Verdict.NEEDS_JUDGE},
+                ]
+            ),
+            ctx=make_ctx(),
+            now_ms=1_000,
+        )
+        self.assertEqual(cmd.goto, "summary")
+        self.assertNotIn("kp_outcome", cmd.update or {})
+        self.assertNotIn("cycle", cmd.update or {})
+        self.assertNotIn("strategy", cmd.update or {})
+
+    def test_pending_after_failed_retry_success_does_not_force_relearn(self) -> None:
+        # 首答 pending，retry（attempt=2）答对但不计 evidence；仍有待判首答，
+        # 不能因证据暂不足而 cycle+1 重讲。
+        cmd = decide(
+            make_state(
+                last_verdict={"verdict": Verdict.CORRECT, "level": 2 / 3, "evidence_n": 1}
+            ),  # type: ignore[arg-type]
+            repos=make_repos(
+                rows=[
+                    {"item_version_id": 11, "source": 0, "attempt_no": 1,
+                     "verdict": Verdict.CORRECT},
+                    {"item_version_id": 12, "source": 0, "attempt_no": 1,
+                     "verdict": Verdict.NEEDS_JUDGE},
+                    {"item_version_id": 12, "source": 0, "attempt_no": 2,
+                     "verdict": Verdict.CORRECT},
+                ]
+            ),
+            ctx=make_ctx(),
+            now_ms=1_000,
+        )
+        self.assertEqual(cmd.goto, "summary")
+        self.assertNotIn("kp_outcome", cmd.update or {})
+        self.assertNotIn("cycle", cmd.update or {})
+
+    def test_pending_prevents_abandon_when_cycle_exhausted(self) -> None:
+        cmd = decide(
+            make_state(
+                strategy=4,
+                cycle=2,
+                last_verdict={"verdict": Verdict.INCORRECT, "level": 0.0, "evidence_n": 1},
+            ),  # type: ignore[arg-type]
+            repos=make_repos(
+                rows=[
+                    {"item_version_id": 11, "source": 0, "verdict": Verdict.NEEDS_JUDGE},
+                    {"item_version_id": 12, "source": 0, "verdict": Verdict.INCORRECT},
+                ]
+            ),
+            ctx=make_ctx(),
+            now_ms=1_000,
+        )
+        self.assertEqual(cmd.goto, "summary")
+        self.assertNotIn("kp_outcome", cmd.update or {})
+
+    def test_pending_does_not_block_confirmed_mastery(self) -> None:
+        cmd = decide(
+            make_state(
+                last_verdict={"verdict": Verdict.CORRECT, "level": 0.8, "evidence_n": 2}
+            ),  # type: ignore[arg-type]
+            repos=make_repos(
+                rows=[
+                    {"item_version_id": 11, "source": 0, "verdict": Verdict.CORRECT},
+                    {"item_version_id": 12, "source": 0, "verdict": Verdict.NEEDS_JUDGE},
+                ]
+            ),
+            ctx=make_ctx(),
+            now_ms=1_000,
+        )
+        self.assertEqual(cmd.goto, "finish_kp")
+        self.assertEqual(cmd.update["kp_outcome"], KPStatus.PASSED)
+
 
 if __name__ == "__main__":
     unittest.main()

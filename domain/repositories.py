@@ -135,6 +135,20 @@ class AnswerRepo(Protocol):
     ) -> int:
         """插入一条作答；submission_id 幂等。"""
 
+    def get_by_submission_id(self, submission_id: str) -> Row | None:
+        """按确定性 submission_id 取作答行（用于幂等保存与找回待判记录）。"""
+
+    def list_pending(
+        self,
+        student_id: int,
+        *,
+        kp_id: int | None = None,
+        lesson_session_id: int | None = None,
+        cycle: int | None = None,
+        source: int | None = None,
+    ) -> list[Row]:
+        """列出待判作答（verdict=needs_judge/error），含原提交与定位元数据。"""
+
     def list_for_kp(self, student_id: int, kp_id: int, cycle: int | None = None) -> list[Row]:
         """取某 KP 的作答历史。"""
 
@@ -206,7 +220,11 @@ class StepRepo(Protocol):
         kp_id: int,
         event: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """单事务写入 practice answer、重算并投影 kp_progress，可选写 event。"""
+        """单事务写入 practice answer、重算并投影 kp_progress，可选写 event。
+
+        返回 answer_id / new_answer / stored（命中既有 submission 或自然键时为首写行）
+        / correct_n / wrong_n / evidence_n / level；首判为准，重复提交不覆盖。
+        """
 
 
 class BffRepo(Protocol):
