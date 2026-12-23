@@ -16,6 +16,7 @@ function LessonView({ controller }: { controller: LessonController }) {
   const { state } = controller
   const snapshot = state.snapshot
   const [railOpenLesson, setRailOpenLesson] = useState<string | null>(null)
+  const [readingHistory, setReadingHistory] = useState(false)
   const lessonKey = snapshot?.lesson_id ?? null
   const railOpen = railOpenLesson !== null && railOpenLesson === lessonKey
   const setRailOpen = (open: boolean) => setRailOpenLesson(open ? lessonKey : null)
@@ -55,9 +56,9 @@ function LessonView({ controller }: { controller: LessonController }) {
             railOpen={railOpen}
             onToggle={() => setRailOpen(!railOpen)}
           />
-          <Timeline snapshot={snapshot} state={state} />
+          <Timeline snapshot={snapshot} state={state} onHistoryChange={setReadingHistory} />
           <div className="dock-wrap">
-            <Dock controller={controller} />
+            <Dock controller={controller} readingHistory={readingHistory || railOpen} />
           </div>
         </main>
       </div>

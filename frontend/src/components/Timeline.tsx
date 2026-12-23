@@ -16,6 +16,7 @@ import { Markdown } from '../markdown'
 import type { LessonState } from '../state/lessonReducer'
 
 interface TimelineProps {
+  onHistoryChange: (reading: boolean) => void
   snapshot: Snapshot
   state: LessonState
 }
@@ -301,21 +302,23 @@ function renderEntry(entry: TimelineEntry, streaming: boolean, key: string) {
   }
 }
 
-export function Timeline({ snapshot, state }: TimelineProps) {
+export function Timeline({ snapshot, state, onHistoryChange }: TimelineProps) {
   const scrollRef = useRef<HTMLElement>(null)
   const stickRef = useRef(true)
 
   const handleScroll = () => {
     const el = scrollRef.current
     if (!el) return
-    stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120
+    stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
+    onHistoryChange(!stickRef.current)
   }
 
   useEffect(() => {
+    onHistoryChange(false)
     stickRef.current = true
     const el = scrollRef.current
     if (el) el.scrollTop = el.scrollHeight
-  }, [snapshot.lesson_id])
+  }, [snapshot.lesson_id, onHistoryChange])
 
   useLayoutEffect(() => {
     const el = scrollRef.current

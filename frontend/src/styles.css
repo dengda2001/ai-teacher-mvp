@@ -807,3 +807,28 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .lesson-summary .pending { background: var(--surface-2); color: var(--ink-2); }
 .lesson-summary b { font: 600 16px var(--mono); white-space: nowrap; }
 .lesson-summary progress { display: block; width: 100%; height: 10px; margin-top: 8px; accent-color: var(--accent); }
+
+.reading-pace {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 13px;
+  color: var(--accent-ink);
+}
+.reading-pace progress {
+  flex: 1;
+  min-width: 12px;
+  height: 7px;
+  accent-color: var(--accent);
+}
+.reading-pace .btn, .reading-pace select {
+  min-height: 36px;
+  padding: 6px 9px;
+  font: inherit;
+  color: inherit;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.reading-pace select { margin-left: auto; }
