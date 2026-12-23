@@ -255,3 +255,38 @@
 ### Next Steps
 
 - 开始 T08 恢复判分与结果同步（注意重判后按 item_version_id 去重证据）。
+
+
+## Session 8: T16.4 讲解节奏与图示修正提交归档
+<!-- trellis-session: v=2 fp=03ed4b414d6223ea -->
+
+**Date**: 2026-12-23
+**Task**: T16.4 讲解节奏与图示修正提交归档
+**Branch**: `feat/m1a-data-llm`
+
+### Summary
+
+完成 T16.4 自动讲解打断恢复、图示坐标修正与重讲体验修正。
+
+### Main Changes
+
+- 仅提交 T16.4 指定路径，未触及并行 T08 改动。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `f10689d` | feat: polish explanation pacing and figure assets |
+
+### Testing
+
+- [OK] 前端 lint/build、444 个 unittest、33 项评测和 diff check 通过。
+- [OK] Chrome 验证 Figure 23.2 坐标、放大暂停、滚动恢复、重讲自动/手动暂停行为。
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 继续后续任务。
