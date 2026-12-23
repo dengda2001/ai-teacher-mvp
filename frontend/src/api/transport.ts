@@ -22,6 +22,7 @@ export interface LessonTransport {
   devLogin(): Promise<MeResponse>
   logout(): Promise<void>
   openLesson(request: OpenLessonRequest): Promise<OpenLessonResponse>
+  regrade(lessonId: string, submissionId: string): Promise<Snapshot>
   getState(lessonId: string): Promise<Snapshot>
   sendTurn(lessonId: string, action: StudentAction, handlers: TurnHandlers): Promise<void>
 }

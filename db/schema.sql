@@ -7,11 +7,11 @@
 --   * 内容表全局共享（不带 tenant_id）；身份/学习/交易表带 tenant_id。
 --   * 语料原始 ID 放 code TEXT UNIQUE；内部外键用 INTEGER。
 --
--- 表：19 + 1 视图
+-- 表：20 + 1 视图
 --   tenant, app_user, subject, chapter, knowledge_point,
 --   equation, lesson_block, visual, item, item_version,
 --   lesson_product, lesson_session, credit_txn,
---   kp_progress, answer, event, student_memory,
+--   kp_progress, answer, answer_regrade, event, student_memory,
 --   turn_idempotency, turn_log
 --   v_chapter_progress
 
@@ -294,6 +294,14 @@ CREATE INDEX ix_answer_student_time ON answer(student_id, created_at);
 CREATE INDEX ix_answer_session ON answer(lesson_session_id);
 
 -- ---------------------------------------------------------------- 分析
+
+CREATE TABLE IF NOT EXISTS answer_regrade (
+  submission_id TEXT PRIMARY KEY REFERENCES answer(submission_id),
+  original_verdict INTEGER NOT NULL CHECK (original_verdict IN (2,4)),
+  started_at INTEGER NOT NULL,
+  finished_at INTEGER,
+  feedback TEXT
+);
 
 CREATE TABLE event (
   id                INTEGER PRIMARY KEY,

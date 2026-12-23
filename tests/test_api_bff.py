@@ -9,6 +9,8 @@ import time
 import unittest
 import uuid
 from contextlib import closing
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -1648,9 +1650,118 @@ class TurnFlowApiTest(ApiTestBase):
         self.assertEqual(
             prompt["known"], ["这次作答已经保存，不计分也不算答错。"]
         )
-        self.assertEqual(prompt["next_step"], "点「再试一次」重新判分。")
+        self.assertIn("重判原答", prompt["next_step"])
         self.assertEqual(prompt["mastery"]["evidence_n"], 0)
         self.assertEqual(snapshot["timeline"][-1]["verdict"], "needs_judge")
+
+
+class RecoverPracticeTest(ApiTestBase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.db = self.make_db()
+        self.grader = FakeGrader()
+        self.app = self.make_app(self.db, grader=self.grader)
+        self.client = TestClient(self.app)
+        self.login(self.client)
+        self.lesson = self.open_lesson(self.client)["lesson_id"]
+        self.url = f"/api/lessons/{self.lesson}/regrade"
+        state, _ = self.advance_until(
+            self.client, self.lesson,
+            lambda p, s: p.get("stage") == "practice" and p["kind"] == "question",
+        )
+        self.snapshot = state
+        self.step("submit", input={"kind": "numeric", "values": {"R": "4", "P": "36", "W": "8640"}})
+        self.step("continue")
+        self.original = {"kind": "short_text", "text": "my original answer"}
+        self.grader.verdict = 2
+        self.grader.score = None
+        self.grader.detail = "无法判定"
+        self.step("submit", input=self.original)
+        self.sid = self.snapshot["regrades"][0]["submission_id"]
+        self.assertEqual(self.snapshot["regrades"][0]["status"], "pending")
+        self.payload = {"submission_id": self.sid}
+        self.grader.verdict, self.grader.score, self.grader.detail = 1, 1.0, "正确"
+
+    def step(self, action: str, **kwargs):
+        events = self.turn(self.client, self.lesson, self.action(action, self.snapshot["version"], **kwargs))
+        self.snapshot = events[-1]["snapshot"]
+
+    def recover(self):
+        response = self.client.post(self.url, json=self.payload)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.snapshot = response.json()
+        return self.snapshot
+
+    def test_refresh_regrade_replay_and_continue_use_new_result(self):
+        n = len(self.grader.calls)
+        self.assertEqual(self.state(self.client, self.lesson)["regrades"], self.snapshot["regrades"])
+        self.assertEqual(len(self.grader.calls), n)
+        before = self.snapshot
+        after = self.recover()
+        self.assertEqual(after["regrades"][0]["status"], "graded")
+        self.assertEqual(after["prompt"]["verdict"], "correct")
+        self.assertEqual(after["prompt"]["mastery"]["evidence_n"], 2)
+        self.assertEqual(after["timeline"][-1]["id"], before["timeline"][-1]["id"])
+        self.assertEqual(after["timeline"][-1]["submitted"], self.original)
+        self.assertEqual(after["timeline"][-1]["verdict"], "correct")
+        self.assertEqual(self.recover()["version"], after["version"])
+        self.assertEqual(self.state(self.client, self.lesson)["timeline"], after["timeline"])
+        self.assertEqual(len(self.grader.calls), n + 1)
+        self.assertEqual(self.grader.calls[-1]["submitted"], self.original["text"])
+        self.step("continue")
+        self.assertEqual(self.snapshot["progress"]["kps"][0]["status"], "passed")
+        with closing(sqlite3.connect(self.db)) as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM answer WHERE source=0").fetchone()[0], 2)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM credit_txn WHERE delta<0").fetchone()[0], 1)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM event WHERE name=7").fetchone()[0], 2)
+
+    def test_ended_lesson_keeps_frozen_summary_and_original_answer(self):
+        self.step("continue")
+        ended = self.snapshot
+        self.assertEqual(ended["status"], "ended")
+        after = self.recover()
+        self.assertEqual(after["status"], "ended")
+        self.assertEqual(after["prompt"], ended["prompt"])
+        self.assertEqual(after["progress"], ended["progress"])
+        self.assertEqual(after["regrades"][0]["verdict"], "correct")
+        self.assertEqual(self.state(self.client, self.lesson)["progress"], ended["progress"])
+
+    def test_duplicate_while_grading_and_failure_are_bounded(self):
+        started, release = Event(), Event()
+        calls = []
+
+        def timeout(item, submitted, **kwargs):
+            calls.append(submitted)
+            started.set()
+            release.wait(5)
+            raise TimeoutError
+
+        self.app.state.service.grader = timeout
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            request = pool.submit(self.client.post, self.url, json=self.payload)
+            try:
+                self.assertTrue(started.wait(5))
+                self.assertEqual(self.client.post(self.url, json=self.payload).status_code, 409)
+            finally:
+                release.set()
+            self.assertEqual(request.result().json()["regrades"][0]["status"], "review")
+        after = self.recover()
+        self.assertEqual(calls, [self.original["text"]])
+        self.assertEqual(after["regrades"][0]["status"], "review")
+        self.assertIn("待复核", after["prompt"]["feedback"])
+        self.assertEqual(after["prompt"]["mastery"]["evidence_n"], 1)
+        self.assertEqual(after["timeline"][-1]["submitted"], self.original)
+        self.assertEqual(self.state(self.client, self.lesson)["regrades"], after["regrades"])
+
+    def test_regrade_requires_owned_pending_submission(self):
+        n = len(self.grader.calls)
+        self.assertEqual(TestClient(self.app).post(self.url, json=self.payload).status_code, 401)
+        self.assertEqual(self.client.post(self.url, json={"submission_id": "other"}).status_code, 400)
+        with closing(sqlite3.connect(self.db)) as conn:
+            conn.execute("UPDATE answer SET student_id=1 WHERE submission_id=?", (self.sid,))
+            conn.commit()
+        self.assertEqual(self.client.post(self.url, json=self.payload).status_code, 400)
+        self.assertEqual(len(self.grader.calls), n)
 
 
 # ---------------------------------------------------------------------------

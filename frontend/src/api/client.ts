@@ -67,6 +67,13 @@ export function createLiveTransport(baseUrl = ''): LessonTransport {
       })
     },
 
+    regrade(lessonId: string, submissionId: string): Promise<Snapshot> {
+      return json<Snapshot>(`/api/lessons/${encodeURIComponent(lessonId)}/regrade`, {
+        method: 'POST',
+        body: JSON.stringify({ submission_id: submissionId }),
+      })
+    },
+
     getState(lessonId: string): Promise<Snapshot> {
       return json<Snapshot>(`/api/lessons/${encodeURIComponent(lessonId)}/state`)
     },

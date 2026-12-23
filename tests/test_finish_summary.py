@@ -184,6 +184,22 @@ class NextKpTest(unittest.TestCase):
 
 
 class SummaryTest(unittest.TestCase):
+    def test_summary_prefers_recovered_answer_to_original_pending_event(self) -> None:
+        progress = FakeProgressRepo([{"kp_id": 1, "status": KPStatus.PASSED, "evidence_n": 2}],
+                                    chapter={"status": ChapterStatus.IN_PROGRESS})
+        events = FakeEventRepo()
+        events.answer(10, 1, 2)
+        events.logs[0]["answer_verdict"] = 1
+        summary(
+            {"tenant_id": 1, "student_id": 2, "chapter_id": 3, "lesson_session_id": 10,
+             "ends_at_ms": 1000},
+            repos=make_repos(progress, events=events), ctx=make_ctx(), now_ms=1500,
+        )
+        data = json.loads(events.logs[-1]["props"])
+        self.assertEqual(data["mastered_kp_ids"], [1])
+        self.assertEqual(data["unverified_kp_ids"], [])
+        self.assertEqual(json.loads(events.logs[0]["props"])["verdict"], 2)
+
     def test_writes_lesson_summary_and_ends_session(self) -> None:
         progress = FakeProgressRepo(
             [

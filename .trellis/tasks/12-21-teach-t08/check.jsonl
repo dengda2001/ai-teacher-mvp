@@ -3,3 +3,4 @@
 {"file": "docs/contracts.md", "reason": "数据与状态契约"}
 {"file": "docs/frontend-api.md", "reason": "前端动作与事件"}
 {"file": "docs/eval.md", "reason": "回归评测方法"}
+{"file": "docs/frontend-contract/types.ts", "reason": "前端视图契约类型"}

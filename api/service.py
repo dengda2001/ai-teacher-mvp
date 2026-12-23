@@ -19,13 +19,14 @@ from typing import Any, Callable, Iterator
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.types import Command
 
-from app.seed import CHAPTER_CODE, SCHEMA_VERSION, retire_legacy_drawing, seed_ch23
+from app.seed import CHAPTER_CODE, SCHEMA_VERSION, ensure_regrade_schema, retire_legacy_drawing, seed_ch23
 from domain.repositories import Repos
 from infra.sqlite import open_store
 from llm.numeric_input import parse_quantity
 from api.multipart import validate_parts
 from runtime.teaching.contracts import RunContext
 from runtime.teaching.graph import GraphDeps, build_graph
+from runtime.teaching.nodes import regrade_original
 
 from . import errors as errs
 from .errors import ApiError
@@ -771,7 +772,7 @@ class _TurnExecution:
                 "hint_level": hint_level,
                 "hints": hints,
                 "attempt": {"current": attempt_current, "max": 2},
-                "_meta": {"item_version_id": qid},
+                "_meta": {"item_version_id": qid, "submission_id": lv.get("submission_id")},
             }
         )
         if lv.get("diagnosis"):
@@ -886,6 +887,8 @@ class _TurnExecution:
                 continue
             payload = sanitize_entry_payload(entry)
             meta = entry.get("_meta") if isinstance(entry.get("_meta"), dict) else {}
+            if meta.get("submission_id"):
+                payload["_submission_id"] = meta["submission_id"]
             if meta.get("diagnosis"):
                 payload["_diagnosis"] = meta["diagnosis"]
             if kind_name in ("practice", "review"):
@@ -1040,6 +1043,8 @@ class BffService:
             seed_ch23(self.db_path)
         elif auto_seed:
             retire_legacy_drawing(self.db_path)
+        with self._store() as store:
+            ensure_regrade_schema(store.conn)
         self.now_fn = now_fn or _now_ms
         self.teacher = teacher
         self.grader = grader
@@ -1085,6 +1090,7 @@ class BffService:
             if origin and origin.strip()
         }
         self.state_lock = threading.Lock()
+        self.regrading: set[int] = set()
         self.open_lock = threading.Lock()
         self.active_turns: dict[int, TurnHandle] = {}
         self._failed_commits: dict[tuple[int, str], dict[str, Any]] = {}
@@ -1440,6 +1446,31 @@ class BffService:
                     "snapshot": snapshot,
                 }
 
+    def regrade(self, student_id: int, lesson_id: str, submission_id: str) -> dict[str, Any]:
+        """Explicit recovery only. No new turn, submission, credit or lesson."""
+        with self._store() as store:
+            session = self._session_for_student(store, student_id, lesson_id)
+            sid = int(session["id"])
+            with self.state_lock:
+                if sid in self.regrading or sid in self.active_turns or store.bff.get_running_turn(sid):
+                    raise errs.turn_in_progress()
+                rows = store.answers.lesson_regrades(student_id, sid)
+                row = next((r for r in rows if r["submission_id"] == submission_id), None)
+                if row is None:
+                    raise errs.action_not_allowed("找不到可重判的原答。")
+                self.regrading.add(sid)
+            try:
+                if store.steps.claim_regrade(submission_id, int(self.now_fn())):
+                    item = store.items.by_version_id(row["item_version_id"])
+                    verdict, score, feedback = regrade_original(
+                        self.grader, item, row["submitted"], uuid.uuid4().hex
+                    )
+                    store.steps.finish_regrade(row, verdict, score, feedback, int(self.now_fn()))
+                return self.get_state(student_id, lesson_id)
+            finally:
+                with self.state_lock:
+                    self.regrading.discard(sid)
+
     def get_state(self, student_id: int, lesson_id_raw: str) -> dict[str, Any]:
         with self._store() as store:
             # Read lesson version, running turn and timeline from one SQLite snapshot.
@@ -1635,6 +1666,8 @@ class BffService:
                 session = self._session_for_student(store, student_id, lesson_id_raw)
                 session_id = int(session["id"])
                 now = int(self.now_fn())
+                if session_id in self.regrading:
+                    raise errs.turn_in_progress()
                 idem = store.bff.get_idempotency(session_id, action_id)
                 settled = int(session.get("status", 1) or 0) in (3, 4)
                 if idem is not None:

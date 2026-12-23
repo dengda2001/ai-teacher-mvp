@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 from typing import Any
 
+from app.seed import ensure_schema
 from domain.enums import AnswerSource, Verdict
 from domain.repositories import Repos
 from infra.sqlite.repos import SqliteAnswerRepo, SqliteStepRepo
@@ -427,6 +428,47 @@ class PendingGradeRepoTest(unittest.TestCase):
             "trace_id": "trace-1",
             "created_at": 1000,
         }
+
+    def test_upgrade_v2_adds_regrade_table_without_rebuilding_answers(self) -> None:
+        self.steps.commit_practice_answer(answer=self._answer(Verdict.ERROR), kp_id=1)
+        self.conn.execute("DROP TABLE answer_regrade")
+        self.assertFalse(ensure_schema(self.conn))
+        self.assertFalse(ensure_schema(self.conn))
+        row = self.repo.lesson_regrades(2, 1)[0]
+        self.assertEqual(row["submitted"], "50 A")
+        self.assertIsNone(row["started_at"])
+
+    def test_late_regrade_does_not_rewind_a_new_cycle(self) -> None:
+        self.steps.commit_practice_answer(answer=self._answer(Verdict.ERROR), kp_id=1)
+        row = self.repo.lesson_regrades(2, 1)[0]
+        self.conn.execute("UPDATE kp_progress SET cycle=1, strategy=2")
+        self.assertTrue(self.steps.claim_regrade(row["submission_id"], 4000))
+        self.steps.finish_regrade(row, Verdict.CORRECT, 1.0, "正确", 4002)
+        progress = self.conn.execute("SELECT cycle, strategy, evidence_n FROM kp_progress").fetchone()
+        self.assertEqual(tuple(progress), (1, 2, 0))
+        self.assertEqual(self.repo.get_by_submission_id(row["submission_id"])["verdict"], Verdict.CORRECT)
+
+    def test_regrade_deduplicates_newer_lesson_and_preserves_first_result(self) -> None:
+        self.steps.commit_practice_answer(answer=self._answer(Verdict.NEEDS_JUDGE), kp_id=1)
+        row = self.repo.lesson_regrades(2, 1)[0]
+        self.conn.execute("UPDATE lesson_session SET status=3 WHERE id=1")
+        self.conn.execute(
+            """INSERT INTO lesson_session(id,tenant_id,student_id,product_id,chapter_id,status,
+               started_at,ends_at,time_budget_s,remaining_s,credits_charged,created_at,updated_at)
+               VALUES(2,1,2,1,1,1,3000,5400,2400,2400,1,3000,3000)"""
+        )
+        later = dict(self._answer(Verdict.INCORRECT), submission_id="later", lesson_session_id=2,
+                     created_at=3001)
+        self.steps.commit_practice_answer(answer=later, kp_id=1)
+        self.assertTrue(self.steps.claim_regrade(row["submission_id"], 4000))
+        self.assertFalse(self.steps.claim_regrade(row["submission_id"], 4001))
+        self.steps.finish_regrade(row, Verdict.CORRECT, 1.0, "正确", 4002)
+        self.steps.finish_regrade(row, Verdict.INCORRECT, 0.0, "重复", 4003)
+        self.assertFalse(self.steps.claim_regrade(row["submission_id"], 4004))
+        counts = self.conn.execute("SELECT correct_n, wrong_n, evidence_n FROM kp_progress").fetchone()
+        self.assertEqual(tuple(counts), (1, 0, 1))
+        self.assertEqual(self.repo.list_pending(2), [])
+        self.assertEqual(self.repo.get_by_submission_id("later")["verdict"], Verdict.INCORRECT)
 
     def test_pending_record_is_idempotent_and_findable(self) -> None:
         first = self.steps.commit_practice_answer(

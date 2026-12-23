@@ -158,6 +158,7 @@ export interface LessonController {
   getChapters: () => Promise<ChaptersResponse>
   openLesson: (id: string, mode?: 'resume' | 'remedial') => void
   nextLesson: (mode?: 'resume' | 'remedial') => void
+  regrade: (submissionId: string) => void
   performAction: (actionId: string) => void
   settleExpired: () => void
   sendAsk: () => void
@@ -656,6 +657,26 @@ export function useLessonController(): LessonController {
     }
   }, [])
 
+  async function regrade(submissionId: string) {
+    const { lessonId, busy, snapshot } = stateRef.current
+    if (!lessonId || busy !== 'idle' || busyRef.current || snapshot?.in_progress_turn_id) return
+    if (!snapshot?.regrades?.some(r => r.submission_id === submissionId && r.status === 'pending')) return
+    busyRef.current = true
+    dispatch({ type: 'RECOVERY_START', message: '正在重判原答…' })
+    try {
+      const updated = await transport.regrade(lessonId, submissionId)
+      if (stateRef.current.lessonId !== lessonId || unmountedRef.current) return
+      const result = updated.regrades?.find(r => r.submission_id === submissionId)
+      dispatch({ type: 'RECOVERY_DONE', snapshot: updated, perf: performance.now(), toast: result?.feedback })
+    } catch (raw) {
+      if (stateRef.current.lessonId !== lessonId || unmountedRef.current) return
+      const error = isApiError(raw) ? raw : fromUnknownError(raw)
+      if (!handleStateAccessError(error, lessonId)) dispatch({ type: 'RECOVERY_FAILED', error })
+    } finally {
+      busyRef.current = false
+    }
+  }
+
   function performAction(actionId: string): void {
     const s = stateRef.current
     if (s.busy !== 'idle' || s.openingNext || busyRef.current) return
@@ -801,6 +822,7 @@ export function useLessonController(): LessonController {
     getChapters: transport.getChapters,
     openLesson: (id, mode) => void openLessonInternal(false, id, mode),
     nextLesson: mode => void openLessonInternal(true, undefined, mode),
+    regrade: submissionId => void regrade(submissionId),
     performAction,
     settleExpired,
     sendAsk,

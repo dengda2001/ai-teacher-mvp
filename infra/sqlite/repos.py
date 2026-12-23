@@ -15,7 +15,7 @@ from typing import Any
 
 from infra.item_rules import supplement_legacy_item
 from domain.lesson_cycles import next_round
-from domain.practice_evidence import practice_support
+from domain.practice_evidence import first_attempt_projection, practice_support
 from domain.enums import EventName, KPStatus, LessonStatus, Verdict
 from domain.repositories import Repos, Row
 
@@ -493,6 +493,18 @@ class SqliteAnswerRepo:
         ).fetchone()
         return _dict(row)
 
+    def lesson_regrades(self, student_id: int, lesson_id: int) -> list[Row]:
+        rows = self.conn.execute(
+            """SELECT a.*, i.knowledge_point_id AS kp_id, r.started_at, r.finished_at, r.feedback
+               FROM answer a JOIN item_version v ON v.id=a.item_version_id
+               JOIN item i ON i.id=v.item_id
+               LEFT JOIN answer_regrade r ON r.submission_id=a.submission_id
+               WHERE a.student_id=? AND a.lesson_session_id=? AND a.source=0
+                 AND (a.verdict IN (2,4) OR r.submission_id IS NOT NULL)
+               ORDER BY a.created_at, a.id""", (student_id, lesson_id),
+        )
+        return _dicts(rows.fetchall())
+
     def list_pending(
         self,
         student_id: int,
@@ -712,7 +724,10 @@ class SqliteEventRepo:
 
     def list_for_lesson(self, student_id: int, lesson_session_id: int) -> list[Row]:
         rows = self.conn.execute(
-            "SELECT name, props FROM event WHERE student_id=? AND lesson_session_id=? ORDER BY id",
+            """SELECT e.name, e.props, a.verdict AS answer_verdict
+               FROM event e LEFT JOIN answer a ON a.submission_id=e.client_event_id
+                 AND a.student_id=e.student_id AND a.lesson_session_id=e.lesson_session_id
+               WHERE e.student_id=? AND e.lesson_session_id=? ORDER BY e.id""",
             (student_id, lesson_session_id),
         )
         return [dict(row) for row in rows]
@@ -755,6 +770,56 @@ class SqliteStepRepo:
 
     def __init__(self, conn: sqlite3.Connection) -> None:
         self.conn = conn
+
+    def _projection(self, student_id: int, kp_id: int, cycle: int) -> tuple[int, int, int, float]:
+        rows = self.conn.execute(
+            """SELECT a.item_version_id, a.verdict FROM answer a
+               JOIN item_version v ON v.id=a.item_version_id JOIN item i ON i.id=v.item_id
+               WHERE a.student_id=? AND i.knowledge_point_id=? AND a.cycle=?
+                 AND a.attempt_no=1 AND a.source=0 ORDER BY a.created_at, a.id""",
+            (student_id, kp_id, cycle),
+        )
+        return first_attempt_projection(dict(row) for row in rows)
+
+    def claim_regrade(self, submission_id: str, now: int) -> bool:
+        # Commit before calling the grader. A crash cannot trigger a second paid call.
+        with self.conn:
+            cursor = self.conn.execute(
+                """INSERT OR IGNORE INTO answer_regrade(submission_id, original_verdict, started_at)
+                   SELECT submission_id, verdict, ? FROM answer
+                   WHERE submission_id=? AND source=0 AND verdict IN (2,4)""",
+                (now, submission_id),
+            )
+            return cursor.rowcount == 1
+
+    def finish_regrade(self, row: Row, verdict: int | None, score: float | None,
+                       feedback: str, now: int) -> None:
+        with self.conn:
+            updated = self.conn.execute(
+                """UPDATE answer_regrade SET finished_at=?, feedback=?
+                   WHERE submission_id=? AND finished_at IS NULL""",
+                (now, feedback, row["submission_id"]),
+            )
+            if not updated.rowcount:
+                return
+            if verdict is not None:
+                changed = self.conn.execute(
+                    """UPDATE answer SET verdict=?, score=? WHERE submission_id=?
+                       AND source=0 AND verdict IN (2,4)""",
+                    (verdict, score, row["submission_id"]),
+                )
+                if changed.rowcount and row["attempt_no"] == 1:
+                    key = (row["student_id"], row["kp_id"], row["cycle"])
+                    projection = self._projection(*key)
+                    self.conn.execute(
+                        """UPDATE kp_progress SET correct_n=?, wrong_n=?, evidence_n=?, level=?,
+                           updated_at=?, state_version=state_version+1
+                           WHERE student_id=? AND kp_id=? AND cycle=?""",
+                        (*projection, now, *key),
+                    )
+            self.conn.execute(
+                "UPDATE lesson_session SET version=version+1 WHERE id=?", (row["lesson_session_id"],)
+            )
 
     def commit_practice_answer(
         self,
@@ -825,26 +890,7 @@ class SqliteStepRepo:
                 answer_id = int(cur.lastrowid)
 
             # 从当前 cycle 的首次 practice 作答重算投影（同事务内读）。
-            rows = self.conn.execute(
-                "SELECT a.verdict FROM answer a "
-                "JOIN item_version iv ON iv.id = a.item_version_id "
-                "JOIN item i ON i.id = iv.item_id "
-                "WHERE a.student_id=? AND i.knowledge_point_id=? "
-                "AND a.cycle=? AND a.attempt_no=1 AND a.source=0",
-                (student_id, kp_id, cycle),
-            ).fetchall()
-            correct_n = sum(1 for r in rows if int(r["verdict"]) == int(Verdict.CORRECT))
-            wrong_n = sum(
-                1
-                for r in rows
-                if int(r["verdict"]) in (int(Verdict.INCORRECT), int(Verdict.PARTIAL))
-            )
-            evidence_n = correct_n + wrong_n
-            level = (
-                (1 + correct_n) / (2 + correct_n + wrong_n)
-                if evidence_n > 0
-                else 0.0
-            )
+            correct_n, wrong_n, evidence_n, level = self._projection(student_id, kp_id, cycle)
             kp = self.conn.execute(
                 "SELECT chapter_id FROM knowledge_point WHERE id=?",
                 (kp_id,),

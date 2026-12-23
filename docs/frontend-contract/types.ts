@@ -584,6 +584,15 @@ export interface Snapshot {
   prompt: Prompt | null;
   /** 按时间顺序排列的完整课堂记录（服务端组装；总是完整历史，不是片段，刷新后直接渲染）。 */
   timeline: TimelineEntry[];
+  /** POST /api/lessons/{lesson_id}/regrade with {submission_id} returns the updated snapshot. */
+  regrades?: Array<{
+    submission_id: string;
+    question_id: string;
+    attempt: number;
+    status: 'pending' | 'processing' | 'graded' | 'review';
+    verdict: Verdict;
+    feedback: string;
+  }>;
   /**
    * 当前生效的倒计时截止点：active 课次总有 `{kind:"lesson"}`（即使已过 ends_at 仍返回 active，
    * deadline 为过去时刻，由前端派生过期态）；

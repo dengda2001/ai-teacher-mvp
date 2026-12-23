@@ -6,6 +6,7 @@ import os
 from typing import Any, Callable
 
 from fastapi import FastAPI, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from . import config as runtime_config
@@ -229,6 +230,17 @@ def create_app(
         body = await _read_json(request)
         handle = service.dispatch_turn(student_id, lesson_id, body)
         return _stream_response(handle, service.ping_interval_s)
+
+    @app.post("/api/lessons/{lesson_id}/regrade")
+    async def regrade(request: Request, lesson_id: str):
+        student_id = _auth_student(request, service)
+        _check_origin(request, service)
+        body = await _read_json(request)
+        submission_id = body.get("submission_id") if isinstance(body, dict) else None
+        if not isinstance(submission_id, str) or not submission_id.strip():
+            raise errs.invalid_input("缺少 submission_id。", field="submission_id")
+        snapshot = await run_in_threadpool(service.regrade, student_id, lesson_id, submission_id)
+        return JSONResponse(content=snapshot)
 
     @app.get("/api/lessons/{lesson_id}/state")
     async def state(request: Request, lesson_id: str):

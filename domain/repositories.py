@@ -138,6 +138,9 @@ class AnswerRepo(Protocol):
     def get_by_submission_id(self, submission_id: str) -> Row | None:
         """按确定性 submission_id 取作答行（用于幂等保存与找回待判记录）。"""
 
+    def lesson_regrades(self, student_id: int, lesson_id: int) -> list[Row]:
+        """Pending and recovered practice submissions belonging to this lesson."""
+
     def list_pending(
         self,
         student_id: int,

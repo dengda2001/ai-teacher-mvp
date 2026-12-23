@@ -382,13 +382,6 @@ function HintBox({ prompt }: { prompt: QuestionPrompt }) {
 
 function FeedbackBody({ prompt }: { prompt: FeedbackPrompt }) {
   const vm = verdictMeta(prompt.verdict)
-  const retryOffered = prompt.actions?.some((a) => a.id === 'retry')
-  const retryNote =
-    (prompt.verdict === 'needs_judge' || prompt.verdict === 'error') && retryOffered
-      ? `重试会重新判分，不计入掌握度（${
-          prompt.verdict === 'needs_judge' ? '无法自动判定' : '判分服务异常'
-        }）。`
-      : null
   return (
     <>
       <div className={`feedback-box ${vm.box}`}>
@@ -398,7 +391,6 @@ function FeedbackBody({ prompt }: { prompt: FeedbackPrompt }) {
           <div className="fb-text">
             <Markdown text={prompt.feedback} />
           </div>
-          {retryNote ? <div className="ask-hint">{retryNote}</div> : null}
           {prompt.clarification ? (
             <p className="ask-hint">{prompt.clarification}</p>
           ) : null}
@@ -636,6 +628,29 @@ function SummaryDock({
   )
 }
 
+function Regrades({ snapshot, controller }: { snapshot: Snapshot; controller: LessonController }) {
+  const practices = snapshot.timeline.filter(entry => entry.kind === 'practice')
+  return snapshot.regrades?.map(result => {
+    const index = practices.findIndex(entry =>
+      entry.question_id === result.question_id && entry.attempt?.current === result.attempt,
+    )
+    if (result.status === 'graded' && snapshot.status === 'active') return null
+    return (
+      <div className="ask-hint" key={result.submission_id}>
+        <b>{index < 0 ? '练习' : `练习 ${index + 1}`} · 第 {result.attempt} 次作答 </b>
+        {result.status === 'pending' ? (
+          <button
+            type="button"
+            className="btn secondary"
+            disabled={controller.state.busy !== 'idle' || !!snapshot.in_progress_turn_id}
+            onClick={() => controller.regrade(result.submission_id)}
+          >重判原答</button>
+        ) : result.feedback}
+      </div>
+    )
+  })
+}
+
 export function Dock({ controller, ...reading }: { controller: LessonController } & ReadingControls) {
   const { state, timing } = controller
   const snapshot = state.snapshot
@@ -867,6 +882,7 @@ export function Dock({ controller, ...reading }: { controller: LessonController 
   return (
     <section className="dock" id="dock" aria-label="当前交互区">
       <DockBanners state={state} controller={controller} />
+      <Regrades controller={controller} snapshot={snapshot} />
       {content}
     </section>
   )

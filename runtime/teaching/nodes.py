@@ -28,7 +28,7 @@ from domain.enums import (
     MemoryStatus,
     Verdict,
 )
-from domain.practice_evidence import practice_support
+from domain.practice_evidence import first_attempt_projection, practice_support
 from domain.repositories import Repos
 from langchain_core.messages import AIMessage
 from langgraph.config import get_stream_writer
@@ -242,21 +242,7 @@ def _projection_from_first_attempts(
     practice_first = [
         row for row in rows if row.get("source") == AnswerSource.PRACTICE
     ]
-    correct_n = sum(
-        1 for row in practice_first if _answer_verdict(row) == int(Verdict.CORRECT)
-    )
-    wrong_n = sum(
-        1
-        for row in practice_first
-        if _answer_verdict(row) in (int(Verdict.INCORRECT), int(Verdict.PARTIAL))
-    )
-    evidence_n = correct_n + wrong_n
-    level = (
-        (1 + correct_n) / (2 + correct_n + wrong_n)
-        if evidence_n > 0
-        else 0.0
-    )
-    return correct_n, wrong_n, evidence_n, level
+    return first_attempt_projection(practice_first)
 
 
 def _fallback_explanation(kp: dict[str, Any]) -> str:
@@ -284,6 +270,26 @@ def _call_grader(
         if "trace_id" in params:
             return grader(item, submitted, trace_id=trace_id)
     return grader(item, submitted)
+
+
+def regrade_original(
+    grader: Grader, item: dict[str, Any] | None, submitted: str, trace_id: str
+) -> tuple[int | None, float | None, str]:
+    """The initial grade already retried. Allow exactly one explicit recovery call."""
+    if item and item.get("item_status") != 1 and submitted is not None:
+        try:
+            result = _call_grader(grader, item, submitted, trace_id=trace_id)
+            verdict = int(result.verdict)
+            labels = {
+                Verdict.CORRECT: "原答案正确。",
+                Verdict.PARTIAL: "原答案部分正确。",
+                Verdict.INCORRECT: "原答案有误。",
+            }
+            if verdict in labels and (result.score is None or 0 <= result.score <= 1):
+                return verdict, result.score, labels[verdict] + str(result.detail or "")
+        except Exception:
+            pass
+    return None, None, "待复核。已保留原答，暂不计分，也不算答错。"
 
 
 def _grade_with_retry(
@@ -2089,6 +2095,26 @@ def grade(
     return answer_update(verdict, level, evidence_n, feedback, diagnosis_value=diagnosis)
 
 
+def _sync_regrade(state: TeachingState, repos: Repos) -> dict[str, Any]:
+    """A regrade can complete while LangGraph is paused on a feedback interrupt."""
+    lv = state.get("last_verdict") or {}
+    if state.get("last_node") != "grade" or not lv.get("submission_id"):
+        return {}
+    student_id, kp_id = state["student_id"], state["kp_id"]
+    progress = repos.progress.get(student_id, kp_id)
+    if not progress or progress["cycle"] != state.get("cycle", 0):
+        return {}
+    current = dict(lv, level=progress["level"], evidence_n=progress["evidence_n"])
+    update = {"last_verdict": current}
+    if _is_pending_grade(lv):
+        for row in repos.answers.lesson_regrades(student_id, state["lesson_session_id"]):
+            if row["submission_id"] == lv["submission_id"] and row["finished_at"] is not None:
+                current["verdict"] = row["verdict"]
+                update["last_feedback"] = row["feedback"]
+                break
+    return update
+
+
 def student_turn(
     state: TeachingState,
     *,
@@ -2135,6 +2161,7 @@ def student_turn(
         raise ValueError("student_turn 的 resume 值必须是 dict")
 
     event_type = get_event_type(event)
+    synced = _sync_regrade(state, repos)
 
     if event_type is EventType.QUESTION:
         text = str(event.get("text", "")).strip()
@@ -2142,7 +2169,7 @@ def student_turn(
             raise ValueError("question 事件缺少 text")
         return Command(
             goto="followup_agent",
-            update={"pending_question": text},
+            update={**synced, "pending_question": text},
         )
 
     if event_type is EventType.SKIP:
@@ -2231,7 +2258,7 @@ def student_turn(
             )
         return Command(
             goto=target,
-            update={"pending_question": None},
+            update={**synced, "pending_question": None},
         )
 
     raise ValueError(f"student_turn 不接受 event.type={event_type!r}")
@@ -2693,10 +2720,14 @@ def summary(
         except (KeyError, ValueError, TypeError):
             continue
         touched.add(kp_id)
-        if event["name"] == EventName.ANSWER_SUBMITTED and props.get("verdict") in (
+        # The event is immutable. A recovered submission has a newer verdict in answer.
+        verdict = event.get("answer_verdict")
+        if verdict is None:
+            verdict = props.get("verdict")
+        if event["name"] == EventName.ANSWER_SUBMITTED and verdict in (
             Verdict.CORRECT, Verdict.INCORRECT, Verdict.PARTIAL
         ):
-            graded[kp_id] = props["verdict"]
+            graded[kp_id] = verdict
 
     assessable = [row for row in rows if row.get("assessment_mode") != AssessmentMode.EXPLANATION_ONLY]
     assessed_ids = {int(row["kp_id"]) for row in assessable}

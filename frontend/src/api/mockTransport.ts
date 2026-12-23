@@ -186,6 +186,7 @@ interface IdemRecord {
 }
 
 interface MockLesson {
+  regradeResult?: { verdict: Verdict; feedback: string; review: boolean }
   scenario: Scenario
   lessonNumber: number
   finalChapterComplete: boolean
@@ -942,9 +943,7 @@ function practiceGuidance(
       : '先看反馈确认哪一步出错，再点「继续」；也可以「问老师」。'
   } else {
     known.push('这次作答已经保存，不计分也不算答错。')
-    nextStep = actionIds.includes('retry')
-      ? '点「再试一次」重新判分。'
-      : '点「继续」，老师之后会复核。'
+    nextStep = '点「重判原答」使用已保存的答案，无需重新作答。'
   }
   return { known, next_step: nextStep }
 }
@@ -996,6 +995,13 @@ function practiceFeedbackPlan(
     verdict = 'incorrect'
     detail = '需检查字段：R、P、W'
     feedback = '三个量都需要再检查：先求 R = V / I，再求 P = VI，最后求 W = Pt（t 用秒）。'
+  }
+  const recovery = searchParams().get('regrade')
+  if (attempt === 1 && (recovery === 'success' || recovery === 'review')) {
+    lesson.regradeResult = { verdict, feedback, review: recovery === 'review' }
+    verdict = 'needs_judge'
+    feedback = '暂时无法判分。原答已保存，无需重新作答。'
+    detail = undefined
   }
   const progress = updateKpProgress(lesson, verdict, attempt)
   const kp = progress.kps.find((k) => k.id === 'kp_1')
@@ -1484,8 +1490,16 @@ function applyPlan(lesson: MockLesson, action: StudentAction, turnId: string, pl
     progress: plan.progress ? clone(plan.progress) : clone(prev.progress),
     prompt,
     timeline: [...clone(prev.timeline), ...clone(plan.timelineAdd)],
+    regrades: prev.regrades,
     deadlines: deadlinesFor(lesson, prompt),
     in_progress_turn_id: null,
+  }
+  const pending = plan.timelineAdd.find(item => item.kind === 'practice' && item.verdict === 'needs_judge')
+  if (pending?.kind === 'practice') {
+    snapshot.regrades = [{
+      submission_id: pending.id, question_id: pending.question_id, attempt: 1,
+      verdict: pending.verdict, feedback: pending.feedback, status: 'pending',
+    }]
   }
   lesson.snapshot = snapshot
   lesson.running = null
@@ -1750,6 +1764,39 @@ export function createMockTransport(): LessonTransport {
         created,
         snapshot: currentSnapshot(lesson),
       }
+    },
+
+    async regrade(lessonId: string, submissionId: string): Promise<Snapshot> {
+      await sleep(100)
+      syncFromStorage()
+      if (!mockData.loggedIn) throw unauthorized()
+      const lesson = mockData.lesson
+      if (!lesson || lesson.lessonId !== lessonId) throw lessonNotFound()
+      const snap = lesson.snapshot
+      const row = snap.regrades?.find(item => item.submission_id === submissionId)
+      const entry = snap.timeline.find(item => item.id === submissionId)
+      const result = lesson.regradeResult
+      if (!row || !result || entry?.kind !== 'practice') throw actionNotAllowed()
+      if (row.status !== 'pending') return currentSnapshot(lesson)
+      row.status = result.review ? 'review' : 'graded'
+      row.feedback = result.review ? '待复核。原答已保留，暂不计分。' : result.feedback
+      if (!result.review) row.verdict = result.verdict
+      entry.feedback = row.feedback
+      entry.verdict = row.verdict
+      if (snap.status === 'active') snap.progress = updateKpProgress(lesson, row.verdict, row.attempt)
+      const prompt = snap.prompt
+      if (prompt?.kind === 'feedback' && prompt.stage === 'practice' &&
+          snap.timeline.findLast(item => item.kind === 'practice') === entry) {
+        prompt.feedback = row.feedback
+        prompt.verdict = row.verdict
+        const kp = snap.progress.kps[0]
+        prompt.mastery = { level: kp.mastery, threshold: kp.threshold, evidence_n: kp.evidence_n }
+        prompt.known = []
+        prompt.next_step = '可以继续学习。'
+      }
+      snap.version++
+      persist()
+      return currentSnapshot(lesson)
     },
 
     async getState(lessonId: string): Promise<Snapshot> {

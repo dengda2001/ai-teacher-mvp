@@ -412,7 +412,7 @@ class SnapshotBuilder:
         return kp_ext(internal), str(title) if title else None
 
     # ------------------------------------------------------------ timeline
-    def timeline_from_logs(self, logs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    def timeline_from_logs(self, logs: list[dict[str, Any]], submission_ids: dict[str, str] | None = None) -> list[dict[str, Any]]:
         entries: list[dict[str, Any]] = []
         for row in logs:
             kind = int(row["kind"])
@@ -435,6 +435,8 @@ class SnapshotBuilder:
                 clean.pop("total", None)
             if kind == 1:
                 clean.pop("last_node", None)
+            if submission_ids is not None and payload.get("_submission_id"):
+                submission_ids[clean["id"]] = payload["_submission_id"]
             entries.append(clean)
         return entries
 
@@ -540,6 +542,55 @@ class SnapshotBuilder:
         return deadlines
 
     # ------------------------------------------------------------ Snapshot
+    def _project_regrades(
+        self, timeline: list[dict[str, Any]], prompt: dict[str, Any] | None,
+        submission_ids: dict[str, str],
+    ) -> list[dict[str, Any]]:
+        """Overlay durable results without modifying append-only turn history."""
+        results = []
+        practices = [entry for entry in timeline if entry.get("kind") == "practice"]
+        for row in self.store.repos.answers.lesson_regrades(self.student_id, self.session_id):
+            qid = iv_ext(row["item_version_id"])
+            sid = row["submission_id"]
+            verdict = verdict_str(row["verdict"])
+            if row["started_at"] is None:
+                status, feedback = "pending", "原答已保存，可以重新判分。"
+            elif row["finished_at"] is None:
+                if self.now_ms - row["started_at"] < 300_000:
+                    status, feedback = "processing", "正在重判原答，请稍后刷新。"
+                else:
+                    status, feedback = "review", "重判未完成，原答已保留，待复核。"
+            else:
+                status = "review" if verdict in ("needs_judge", "error") else "graded"
+                feedback = row["feedback"]
+            results.append({
+                "submission_id": sid, "question_id": qid, "attempt": row["attempt_no"],
+                "status": status, "verdict": verdict, "feedback": feedback,
+            })
+            for entry in practices:
+                if submission_ids.get(entry["id"]) != sid:
+                    # Legacy logs lack submission IDs. Only match pending attempts.
+                    if (entry["id"] in submission_ids or entry.get("question_id") != qid
+                            or (entry.get("attempt") or {}).get("current") != row["attempt_no"]
+                            or entry.get("verdict") not in ("needs_judge", "error")):
+                        continue
+                if status != "pending":
+                    entry.update(verdict=verdict, feedback=feedback)
+                    entry.pop("detail", None)
+                if (entry is practices[-1] and prompt and prompt.get("kind") == "feedback"
+                        and prompt.get("stage") == "practice" and prompt.get("question_id") == qid):
+                    if status == "pending":
+                        prompt["next_step"] = "点「重判原答」使用已保存的答案，无需重新作答。"
+                    else:
+                        prompt.update(verdict=verdict, feedback=feedback)
+                        prompt.pop("detail", None)
+                        state = {"kp_id": row["kp_id"]}
+                        prompt["mastery"] = self._kp_mastery(state)
+                        known, step = self._practice_feedback_guidance(verdict, prompt, state)
+                        prompt.update(known=known, next_step=step if status == "graded" else "可以继续学习。")
+                break
+        return results
+
     def build_snapshot(
         self,
         *,
@@ -552,13 +603,16 @@ class SnapshotBuilder:
         server_time_ms: int | None = None,
     ) -> dict[str, Any]:
         log_rows = self.bff.list_turn_log(self.session_id) if logs is None else logs
-        timeline = self.timeline_from_logs(log_rows)
+        submission_ids: dict[str, str] = {}
+        timeline = self.timeline_from_logs(log_rows, submission_ids)
         if extra_timeline:
             known = {entry.get("id") for entry in timeline}
             for entry in extra_timeline:
                 clean = {k: v for k, v in entry.items() if not str(k).startswith("_")}
                 if clean.get("id") in known:
                     continue
+                if (entry.get("_meta") or {}).get("submission_id"):
+                    submission_ids[clean["id"]] = entry["_meta"]["submission_id"]
                 timeline.append(clean)
         if prompt is _UNSET:
             prompt_obj, latest_meta = self.latest_prompt_from_logs(log_rows)
@@ -569,6 +623,7 @@ class SnapshotBuilder:
                 prompt_meta = latest_meta
         else:
             prompt_obj = prompt
+        regrades = self._project_regrades(timeline, prompt_obj, submission_ids)
         frozen = (prompt_meta or {}).get("progress")
         progress = frozen if isinstance(frozen, dict) else self.build_progress()
         lesson = self.build_lesson()
@@ -591,6 +646,7 @@ class SnapshotBuilder:
             "progress": progress,
             "prompt": prompt_obj,
             "timeline": timeline,
+            **({"regrades": regrades} if regrades else {}),
             "deadlines": self.build_deadlines(prompt_obj, prompt_meta),
             "in_progress_turn_id": in_progress_turn_id,
         }

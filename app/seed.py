@@ -91,6 +91,17 @@ def _schema_tables(conn: sqlite3.Connection) -> set[str]:
 SCHEMA_VERSION = 2
 
 
+def ensure_regrade_schema(conn: sqlite3.Connection) -> None:
+    """Additive v2 migration. Do not trigger the destructive legacy rebuild."""
+    conn.execute("""CREATE TABLE IF NOT EXISTS answer_regrade (
+  submission_id TEXT PRIMARY KEY REFERENCES answer(submission_id),
+  original_verdict INTEGER NOT NULL CHECK (original_verdict IN (2,4)),
+  started_at INTEGER NOT NULL,
+  finished_at INTEGER,
+  feedback TEXT
+);""")
+
+
 def ensure_schema(conn: sqlite3.Connection) -> bool:
     """确保数据库符合 db/schema.sql；旧 M0/旧版本 schema 会重建。返回是否重建。"""
     tables = _schema_tables(conn)
@@ -103,6 +114,7 @@ def ensure_schema(conn: sqlite3.Connection) -> bool:
     }
     version = int(conn.execute("PRAGMA user_version").fetchone()[0])
     if required.issubset(tables) and version >= SCHEMA_VERSION:
+        ensure_regrade_schema(conn)
         return False
 
     conn.execute("PRAGMA foreign_keys = OFF")

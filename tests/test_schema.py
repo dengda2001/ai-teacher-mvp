@@ -74,7 +74,7 @@ class SchemaTest(unittest.TestCase):
     # ---------------------------------------------------------------- objects
 
     def test_objects(self):
-        self.assertEqual(self._count("table"), 19)
+        self.assertEqual(self._count("table"), 20)
         self.assertEqual(self._count("view"), 1)
         self.assertEqual(
             self.con.execute("PRAGMA user_version").fetchone()[0], 2
@@ -89,7 +89,7 @@ class SchemaTest(unittest.TestCase):
             "tenant", "app_user", "subject", "chapter", "knowledge_point",
             "equation", "lesson_block", "visual", "item", "item_version",
             "lesson_product", "lesson_session", "credit_txn", "kp_progress",
-            "answer", "event", "student_memory",
+            "answer", "answer_regrade", "event", "student_memory",
             "turn_idempotency", "turn_log",
         ):
             self.assertIn(required, names)
