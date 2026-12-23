@@ -83,6 +83,7 @@ class LLMTeacher:
         explain_max_tokens: int | None = None,
         feedback_max_tokens: int | None = None,
         hint_max_tokens: int | None = None,
+        followup_max_tokens: int | None = None,
         explain_tools: bool | None = None,
         tool_context: Any = None,
         tool_timeout_s: float = 1.0,
@@ -125,6 +126,13 @@ class LLMTeacher:
             except ValueError:
                 hint_max_tokens = 256
         self.hint_max_tokens = max(128, int(hint_max_tokens))
+        if followup_max_tokens is None:
+            raw = os.environ.get("LLM_FOLLOWUP_MAX_TOKENS", "").strip()
+            try:
+                followup_max_tokens = int(raw) if raw else 1024
+            except ValueError:
+                followup_max_tokens = 1024
+        self.followup_max_tokens = max(256, int(followup_max_tokens))
 
     def _messages(
         self,
@@ -885,7 +893,7 @@ class LLMTeacher:
                 "只输出 feedback、diagnosis 两个字段的 JSON。证据从 question 逐字复制，保留原符号和空格。"
                 if clarify else "请回答学生追问；回答完把话筒交还给学生。",
             ),
-            max_tokens=self.feedback_max_tokens if clarify else 400,
+            max_tokens=self.feedback_max_tokens if clarify else self.followup_max_tokens,
             metadata={
                 "purpose": "followup",
                 "trace_id": state.get("trace_id"),
@@ -941,7 +949,7 @@ class LLMTeacher:
                 payload,
                 "请回答学生追问；回答完把话筒交还给学生。",
             ),
-            max_tokens=400,
+            max_tokens=self.followup_max_tokens,
             metadata={
                 "purpose": "followup",
                 "trace_id": state.get("trace_id"),

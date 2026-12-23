@@ -67,7 +67,7 @@ LLM_MODEL=deepseek-flash
 | `AIT_COMPONENTS` | `auto`（默认）\| `llm` \| `dev`；也可用 `AIT_DEV_COMPONENTS=1` 等价 `dev`、或 CLI `--components` |
 | `LLM_MAX_COST_RMB` | 网关累计人民币成本上限（调用前检查；见下文成本上限语义） |
 | `LLM_PRICE_PERIOD` | `auto`（默认，按 UTC 峰谷）\| `peak` \| `off_peak` |
-| `LLM_PLAN_MAX_TOKENS` / `LLM_EXPLAIN_MAX_TOKENS` / `LLM_FEEDBACK_MAX_TOKENS` / `LLM_HINT_MAX_TOKENS` | 各用途输出 token 预算（planner 默认 4096、最小 512） |
+| `LLM_PLAN_MAX_TOKENS` / `LLM_EXPLAIN_MAX_TOKENS` / `LLM_FEEDBACK_MAX_TOKENS` / `LLM_HINT_MAX_TOKENS` / `LLM_FOLLOWUP_MAX_TOKENS` | 各用途输出 token 预算（planner 默认 4096、最小 512；followup 默认 1024） |
 | `AIT_TRACE_PATH` | trace JSONL 路径（也可用 `--trace-path`；默认仓库根 `trace.jsonl`） |
 | `AIT_DB_PATH` | 默认 SQLite 路径（也可用 `--db`；默认 `data/ch23.sqlite`） |
 | `AIT_ALLOWED_ORIGINS` | 额外允许的 POST Origin（逗号分隔；Vite 同源代理无需设置，跨端口浏览器联调时用） |

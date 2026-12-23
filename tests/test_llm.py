@@ -972,6 +972,31 @@ class TeacherPlannerGraderTest(unittest.TestCase):
         small_request = gateway.provider.complete_calls[1]  # type: ignore[attr-defined]
         self.assertEqual(small_request.max_tokens, 777)
 
+    def test_followup_stream_uses_configured_token_budget(self) -> None:
+        gateway = self._gateway(chunks=["answer"], text="answer")
+        teacher = LLMTeacher(gateway)
+        teacher.answer_stream(
+            "忘记公式了",
+            {"title": "Heat"},
+            {"subject": {"code": "physics"}},
+            {"last_node": "review"},
+            lambda _: None,
+        )
+        request = gateway.provider.stream_calls[0]  # type: ignore[attr-defined]
+        self.assertEqual(request.max_tokens, 1024)
+        self.assertEqual(request.metadata.get("purpose"), "followup")
+
+        teacher_small = LLMTeacher(gateway, followup_max_tokens=768)
+        teacher_small.answer_stream(
+            "忘记公式了",
+            {"title": "Heat"},
+            {"subject": {"code": "physics"}},
+            {"last_node": "review"},
+            lambda _: None,
+        )
+        request = gateway.provider.stream_calls[1]  # type: ignore[attr-defined]
+        self.assertEqual(request.max_tokens, 768)
+
     def test_teacher_followup_before_and_after(self) -> None:
         gateway = self._gateway(text="answer")
         teacher = LLMTeacher(gateway)
