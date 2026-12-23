@@ -1,6 +1,6 @@
 # T24 内容审核与班级薄弱点
 
-P3 · 前置任务 [T10](../12-21-teach-t10/prd.md)、[T21](../12-21-teach-t21/prd.md) · [任务表与公共验收](../../../docs/teaching-backlog.md) · [设计](../12-21-teaching-quality/design.md)
+P3 · 前置任务 [T10](../12-21-teach-t10/prd.md)、[T21](../archive/2026-12/12-21-teach-t21/prd.md) · [任务表与公共验收](../../../docs/teaching-backlog.md) · [设计](../12-21-teaching-quality/design.md)
 
 ## 目标与入口
 

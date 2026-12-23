@@ -360,3 +360,37 @@
 ### Next Steps
 
 - 动画与交互教材原页尚未逐一验证。
+
+
+## Session 11: T21 单生学情报告提交归档
+<!-- trellis-session: v=2 fp=7ab868928f1424f6 -->
+
+**Date**: 2026-12-23
+**Task**: T21 单生学情报告提交归档
+**Branch**: `feat/m1a-data-llm`
+
+### Summary
+
+完成单生学情报告、管理员默认关闭演示流与 T21 归档。
+
+### Main Changes
+
+- 提供报告统计、知识点原答与脱敏日志展示，保留教师试用入口为管理员显式开启。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `6f5319f` | feat: add teacher report and admin-safe demo flow |
+
+### Testing
+
+- [OK] 464 个 unittest、33 项评测通过；前端 lint/build 与 Chrome 1440/390/320 smoke 通过。
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 后续需真实教师试用；当前未进行。
