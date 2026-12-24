@@ -82,10 +82,12 @@ CONTAINER_TEXT_KINDS = CONTAINER_KINDS
 GENERIC_CLASSES = {"card", "block", "grid", "cols-2", "compact", "section", "section-heading", "teaching-section"}
 
 # Semantic class tokens are a data-driven vocabulary shared by the textbook templates.
-SOLUTION_CLASSES = {"solution", "worked-answer", "worked-steps", "answer-details"}
-EXAMPLE_CLASSES = {"worked", "worked-example"}
-QUESTION_CLASSES = {"quiz-card", "practice-question", "paper-question", "workbook-question", "question-card"}
-QUESTION_DIV_CLASSES = {"quiz-card", "practice-question", "question-card", "exam-question"}
+SOLUTION_CLASSES = {"solution", "worked-answer", "worked-steps", "answer-details", "worked-solution"}
+EXAMPLE_CLASSES = {"worked", "worked-example", "worked-card", "example-card"}
+EXAMPLE_LABEL_CLASSES = {"worked-label", "teaching-label", "calculation-title", "worked-title"}
+EXAMPLE_LABEL_PATTERN = re.compile(r"^\s*(worked\s+example|example\b)", re.I)
+QUESTION_CLASSES = {"quiz-card", "practice-question", "paper-question", "workbook-question", "question-card", "quiz-inline"}
+QUESTION_DIV_CLASSES = {"quiz-card", "practice-question", "question-card", "exam-question", "quiz-inline"}
 MEDIA_TAGS = {"svg", "img", "picture", "canvas", "video", "audio", "iframe", "object", "embed"}
 
 _DASHES = {"−": "-", "–": "-", "—": "-", "’": "'", "‘": "'", "“": '"', "”": '"'}
@@ -679,24 +681,28 @@ class _Builder:
                                 visibility=effective_visibility, scope=scope, force_teacher=force_teacher)
             return
 
-        is_example = bool(classes & EXAMPLE_CLASSES)
         is_question = (
             (tag in {"article", "fieldset"} and bool(classes & (QUESTION_CLASSES | {"question"})))
-            or (tag == "div" and bool(classes & QUESTION_DIV_CLASSES))
+            or (tag in {"div", "section"} and bool(classes & QUESTION_DIV_CLASSES))
         )
+        is_example = (not is_question) and self._is_example_container(el)
         if is_example:
-            label = self._first_text_by_class(el, ("worked-label", "teaching-label"))
+            label = (
+                self._first_text_by_class(el, tuple(EXAMPLE_LABEL_CLASSES))
+                or self._example_heading_label(el)
+            )
             title = self._first_heading_text(el)
             number = _first_number(label)
+            container_visibility = "teacher" if visibility == "teacher" else "student"
             unit = self._new_unit(
-                el, kind="example", role="container", visibility=effective_visibility,
+                el, kind="example", role="container", visibility=container_visibility,
                 parent=parent_unit, target=target,
                 content={"label": label, "number": number, "title": title, "solution_unit_ids": []},
             )
             child_scope = {"kind": "example", "solution_seen": False, "container": unit["unit_id"]}
             self._walk_container_with_solution(
                 el, unit=unit, child_scope=child_scope, target=target,
-                visibility=effective_visibility, parent_scope=scope, force_teacher=force_teacher,
+                visibility=container_visibility, parent_scope=scope, force_teacher=False,
             )
             return
 
@@ -704,8 +710,9 @@ class _Builder:
             number_text = self._first_text_by_class(el, ("q-number",)) or self._first_text_by_class(el, ("question-number", "number-chip"))
             title = self._first_heading_text(el)
             source_label = self._first_text_by_class(el, ("question-source", "source-note", "paper-tag"))
+            container_visibility = "teacher" if visibility == "teacher" else "student"
             unit = self._new_unit(
-                el, kind="question", role="container", visibility=effective_visibility,
+                el, kind="question", role="container", visibility=container_visibility,
                 parent=parent_unit, target=target,
                 content={
                     "number": _first_number(number_text),
@@ -717,7 +724,7 @@ class _Builder:
             child_scope = {"kind": "question", "solution_seen": False, "container": unit["unit_id"]}
             self._walk_container_with_solution(
                 el, unit=unit, child_scope=child_scope, target=target,
-                visibility=effective_visibility, parent_scope=scope, force_teacher=force_teacher,
+                visibility=container_visibility, parent_scope=scope, force_teacher=False,
             )
             return
 
@@ -977,6 +984,33 @@ class _Builder:
         # Unknown elements are reported instead of silently absorbed.
         self._resource_unit(el, parent_unit=parent_unit, target=target, unknown=True)
 
+    @staticmethod
+    def _is_example_container(el: Element) -> bool:
+        classes = el.class_set()
+        if classes & EXAMPLE_CLASSES:
+            return True
+        if el.tag not in {"article", "details"} and "card" not in classes:
+            return False
+        for node in _iter_descendants(el):
+            if node.class_set() & EXAMPLE_LABEL_CLASSES:
+                text = inline_text(node)
+                if text and EXAMPLE_LABEL_PATTERN.match(text):
+                    return True
+            if node.tag in {"h1", "h2", "h3", "h4"}:
+                text = inline_text(node)
+                if text and EXAMPLE_LABEL_PATTERN.match(text):
+                    return True
+        return False
+
+    @staticmethod
+    def _example_heading_label(el: Element) -> str:
+        for node in _iter_descendants(el):
+            if node.tag in {"h1", "h2", "h3", "h4"}:
+                text = inline_text(node)
+                if text and EXAMPLE_LABEL_PATTERN.match(text):
+                    return text
+        return ""
+
     def _walk_container_with_solution(
         self,
         el: Element,
@@ -1057,6 +1091,17 @@ class _Builder:
         title = inline_text(title_node) if title_node is not None else ""
         description = inline_text(desc_node) if desc_node is not None else ""
         alt = " ".join(inline_text(img) if img.children else (img.attrs.get("alt") or "") for img in imgs).strip()
+        aria_label = _norm(el.attrs.get("aria-label") or "")
+        if not aria_label:
+            for node in [*svgs, *imgs, *_iter_descendants(el)]:
+                value = node.attrs.get("aria-label")
+                if value and value.strip():
+                    aria_label = _norm(value)
+                    break
+        if not alt and aria_label:
+            alt = aria_label
+        if not description and aria_label:
+            description = aria_label
         media: list[dict[str, Any]] = []
         diag_items: list[tuple[str, str, Element]] = []
         media_nodes: list[tuple[Element, str]] = []
@@ -1121,6 +1166,7 @@ class _Builder:
             "title": title,
             "description": description,
             "alt": alt,
+            "aria_label": aria_label,
             "available": available_flag,
             "media": media,
             "standalone": standalone,

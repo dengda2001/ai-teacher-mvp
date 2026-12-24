@@ -37,7 +37,7 @@ T43.3 在不替换现有 LangGraph（prepare → review_prev/explain_plan → ex
 
 - `BffService.open_lesson` 建新课时调用 `ensure_current_plan`（`refresh_snapshot_from_disk` 可供显式检测源文件摘要变化），成功后传入 `open_lesson_atomic(..., plan_version_id=...)`；无计划时传 `plan_limited=True`（老数据受限）。(`legacy_planner_fallback` 仅保留给 T8 可靠性演练/旧规划器兼容测试，不用于默认学生开课路径。)
 - `prepare` 读取课次固定的 `lesson_plan_version` 与其 `source_structure_snapshot`，由 `runtime/teaching/plan_runtime.session_plan` 将当前 KP 的 `section[id]` 目标映射到 `source-units-v1`：
-  - `context_pack.blocks` 只含该目标计划引用到的学生可见来源单元（以单元 `order` 为段内块 ID，保留标题与完整文本，不截断到 500 字符）；`equations`、`visuals` 按来源公式/图示单元生成，并把 `block_id` 设为单元 order，`visual` 映射到当前 KP 已审核素材行（缺素材时仍保留图注正文）。
+  - `context_pack.blocks` 只含该目标计划引用到的学生可见来源单元（以单元 `order` 为段内块 ID，保留标题与完整文本，不截断到 500 字符）；`equations`、`visuals` 按来源公式/图示单元生成，并把 `block_id` 设为单元 order，`visual` 先按该目标全部来源图示顺序与当前 KP 已审核素材行对齐，再只取计划单元引用的素材（缺素材时仍保留图注/`aria-label` 正文，避免错图）。
   - `explain_segments` 投影自该版本默认计划段：`segment_id/title/goal/display_intent/block_ids = main_block_ids ∪ context_block_ids`，`main_block_ids` 与 `context_block_ids` 分开记录；标题取自计划，`goal` 由标题生成以兼容既有流式头/契约。
   - `explain_plan` 优先使用 `state.plan_segments`（校验主块按原文顺序恰好覆盖、上下文块允许跨段重复），不调用 `Planner.plan_segments`；无预置计划（旧会话）时才走原 Planner/确定性 fallback。
   - `explain_kp`、`segment_assets.rows_for_segment`、`api.view.map_visuals/map_equations`、`service._open_explain_stream` 沿用既有按段 `block_ids` 裁剪逻辑：同一图可在后续段作为 `context_units` 与素材重复出现，主讲归属仍只有一次；T41 重试/换讲法（`retry_segment`）留在同一段与同一上下文；T42 证据口径、`worked_example` / `practice` / `review` 路由与计分逻辑未改。

@@ -23,6 +23,7 @@ from app.course_import import read_course, stage_course
 from app.seed import seed_ch23
 from infra.sqlite import open_store
 from infra.sqlite.plan_store import ensure_plan_schema
+from runtime.teaching.plan_runtime import session_plan
 from tests.test_api_bff import (
     ApiTestBase,
     FakeGrader,
@@ -535,6 +536,63 @@ class PlanStoreTests(unittest.TestCase):
                 conn.execute("SELECT capacity FROM (SELECT 1 AS capacity)").fetchone()[0], 1
             )
             self.assertIsNone(plan_store.load_session_plan(conn, 7))
+
+
+class PlanRuntimeTests(unittest.TestCase):
+    def test_figure_assets_align_by_full_target_order_not_selected_subset(self) -> None:
+        structure = {
+            "schema": "source-units-v1",
+            "status": "ok",
+            "source": {"path": "demo.html", "sha256": "s"},
+            "units": [
+                {"unit_id": "fig-question", "kind": "figure", "role": "content",
+                 "visibility": "student", "target": "demo", "order": 3,
+                 "text": "Question figure", "content": {"available": True}},
+                {"unit_id": "fig-teaching", "kind": "figure", "role": "content",
+                 "visibility": "student", "target": "demo", "order": 7,
+                 "text": "Teaching figure", "content": {"available": True}},
+            ],
+            "diagnostics": [],
+        }
+        plan = {
+            "schema": "source-plan-v1", "rules_version": "default-plan-v1",
+            "status": "ok", "source": structure["source"], "diagnostics": [],
+            "targets": [{
+                "target": "demo", "title": "Demo",
+                "segments": [{
+                    "segment_id": "demo:seg:1", "target": "demo", "order": 1,
+                    "title": "Teaching", "display_intent": "figure",
+                    "main_units": ["fig-teaching"], "context_units": [],
+                    "assets": [{"unit_id": "fig-teaching"}],
+                }],
+            }],
+        }
+        plan_row = {
+            "id": 1, "plan_key": "k", "rules_version": "r", "language": "en",
+            "source_sha256": "s", "structure_sha256": "t", "asset_version": "a",
+            "plan": plan, "structure": structure,
+        }
+        visuals_rows = [
+            {"id": 10, "ordinal": 1, "kind": 0, "path": "assets/question.svg",
+             "description": "Question figure"},
+            {"id": 11, "ordinal": 2, "kind": 0, "path": "assets/teaching.svg",
+             "description": "Teaching figure"},
+        ]
+
+        class ContentRepo:
+            def visuals(self, kp_id):
+                return visuals_rows
+
+        class FakeRepos:
+            content = ContentRepo()
+
+        projected = session_plan(
+            plan_row, {"id": 1, "anchor": "demo"}, repos=FakeRepos(), strategy=0, cycle=0,
+        )
+        self.assertEqual(len(projected["visuals"]), 1)
+        self.assertEqual(projected["visuals"][0]["path"], "assets/teaching.svg")
+        self.assertEqual(projected["visuals"][0]["id"], 11)
+        self.assertEqual(projected["visuals"][0]["block_id"], 7)
 
 
 @unittest.skipUnless(BANK.exists(), "requires the local V3 review snapshot")

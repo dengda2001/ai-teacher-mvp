@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from app.lesson_plan import RULES_VERSION as DEFAULT_PLAN_RULES_VERSION
-from app.lesson_plan import build_default_plan, validate_default_plan
+from app.lesson_plan import build_default_plan, is_teachable, validate_default_plan
 from app.source_units import (
     SCHEMA as STRUCTURE_SCHEMA,
     legacy_from_db_rows,
@@ -152,6 +152,65 @@ def legacy_bundle_from_db(conn: sqlite3.Connection, chapter_id: int) -> dict[str
         for row in rows
     ]
     return legacy_from_db_rows(legacy_rows, kp_anchors={k: v for k, v in anchors.items()})
+
+
+def teaching_blocks_from_structure(
+    structure: dict[str, Any],
+    chapter_code: str,
+    knowledge_points: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Build generic legacy-compatible teaching blocks from source units.
+
+    Used only when an export/review snapshot lacks lesson_blocks for a target.
+    Content is read from T43.1 source units (student-visible body only); no
+    chapter-specific rules, no answers/solutions, and source locators are kept
+    in each block payload for traceability.
+    """
+    if structure.get("status") != "ok":
+        return []
+    units = structure.get("units") or []
+    by_id = {str(u.get("unit_id")): u for u in units if isinstance(u, dict)}
+    kind_map = {
+        "eyebrow": 0,
+        "heading": 1,
+        "paragraph": 2,
+        "note": 3,
+        "list_item": 2,
+        "figure": 3,
+        "equation": 6,
+        "table": 7,
+    }
+    result: list[dict[str, Any]] = []
+    for kp in knowledge_points:
+        kp_id = str(kp.get("id") or "")
+        anchor = str(kp.get("anchor") or "")
+        if not kp_id or not anchor or kp_id != f"{chapter_code}#{anchor}":
+            continue
+        target_units = [
+            u for u in units
+            if isinstance(u, dict) and u.get("target") == anchor and is_teachable(u, by_id)
+        ]
+        target_units.sort(key=lambda u: int(u.get("order") or 0))
+        ordinal = 0
+        for unit in target_units:
+            text = str(unit.get("text") or "")
+            if not text.strip():
+                continue
+            ordinal += 1
+            kind = str(unit.get("kind") or "paragraph")
+            result.append({
+                "id": f"{chapter_code}:{anchor}:su{unit.get('order')}",
+                "chapter_id": chapter_code,
+                "knowledge_point_id": kp_id,
+                "ordinal": ordinal,
+                "kind": kind_map.get(kind, 2),
+                "text": text,
+                "source_origin": "source-units-fallback",
+                "structure_path": unit.get("unit_id"),
+                "locator": unit.get("locator"),
+                "unit_kind": kind,
+            })
+    return result
 
 
 def register_chapter_plan(

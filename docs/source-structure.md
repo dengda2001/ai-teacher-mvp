@@ -60,6 +60,12 @@ T43.1 交付原文到来源单元（source units）的对照、静态解析诊�
 
 实数导出块还暴露了分数结构丢失：整章对照时 39 条旧公式因分数被扁平拼接（如 `(F)/(1+v)` 变为 `F1 + v`）而 `legacy_equation_unmatched`，另 10 个扁平 `key_points` 块为 `flat_export`，29 个 `legacy_lost_markup`。
 
+### 通用模板与可访问文本补充（首次独立验收后共性修复）
+
+- 独立 `<svg>`、`<figure>`、`<img>` 与嵌入物的 `aria-label` 会进入 `content.aria_label`，并在缺少 `title`/`description`/`alt` 时作为替代文本回退；独立 SVG 因此具有可教学文本并进入默认计划，嵌入视频等不可用资源仍保留 `unknown_embed`/`dynamic_resource` 诊断与 `unavailable` 可见性，不静默消失。
+- 例题识别不依赖单一 `worked` 类：`article`/`details`/`.card` 内出现 `worked-label`、`teaching-label`、`calculation-title`、`worked-title` 或标题/标签文本符合 `Worked example` / `Example N` 模板时，识别为 `example` 容器；其 `details.solution`、`worked-steps` 等仍为 `teacher` 解答边界。`quiz-inline` 等内嵌练习识别为嵌套 `question` 容器，学生在解答之后的新题干不被误标为教师内容。
+- 这些规则只基于通用标签/类名与显示标签文本，不依赖章号、题号、知识点 ID 或图片名。
+
 ### 诊断代码
 
 | 代码 | 触发条件 | 定位 |

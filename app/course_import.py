@@ -8,12 +8,69 @@ from contextlib import closing
 from pathlib import Path
 
 from app.course_coverage import bank_inventory, coverage_report
-from app.plan_store import register_chapter_plan
+from app.plan_store import (
+    ROOT,
+    register_chapter_plan,
+    resolve_source_path,
+    teaching_blocks_from_structure,
+)
+from app.source_units import read_source_structure
 from app.import_review import AUTO_APPROVED, evaluate_item, review_note
 from domain.multipart import parse_spec
 
 
-def read_course(bank: Path, plan: dict) -> dict:
+def ensure_source_lesson_blocks(
+    content: dict,
+    plan: dict,
+    *,
+    source_root: Path | str | None = None,
+) -> int:
+    """Fill missing teaching blocks from generic source structure extraction."""
+    code = plan.get("chapter_id")
+    if not code:
+        return 0
+    blocks = content.setdefault("lesson_blocks", [])
+    knowledge_points = content.get("knowledge_points") or []
+    covered = {
+        b.get("knowledge_point_id") for b in blocks
+        if isinstance(b, dict) and str(b.get("text") or "").strip()
+    }
+    missing = [
+        kp for kp in knowledge_points
+        if isinstance(kp, dict) and kp.get("id") and kp.get("id") not in covered
+    ]
+    if not missing:
+        return 0
+    rel_path = (content.get("chapter") or {}).get("rel_path")
+    path = resolve_source_path(rel_path, source_root=source_root)
+    if path is None:
+        return 0
+    if path.resolve().is_relative_to(ROOT):
+        root: Path | str = ROOT
+    elif source_root is not None:
+        root = Path(source_root)
+    else:
+        root = path.parent
+    structure = read_source_structure(
+        path, root=root, expected_sha256=plan.get("sha256"),
+    )
+    if structure.get("status") != "ok":
+        return 0
+    section_titles = {
+        u.get("target"): str((u.get("content") or {}).get("title") or "")
+        for u in structure.get("units", [])
+        if isinstance(u, dict) and u.get("kind") == "section" and u.get("target")
+    }
+    for kp in missing:
+        if not str(kp.get("title") or "").strip():
+            kp["title"] = section_titles.get(kp.get("anchor")) or str(kp.get("anchor") or kp.get("id") or "")
+    synthetic = teaching_blocks_from_structure(structure, code, missing)
+    if synthetic:
+        blocks.extend(synthetic)
+    return len(synthetic)
+
+
+def read_course(bank: Path, plan: dict, *, source_root: Path | str | None = None) -> dict:
     code = plan["chapter_id"]
     with closing(sqlite3.connect(bank.resolve().as_uri() + "?mode=ro", uri=True)) as source:
         source.row_factory = sqlite3.Row
@@ -27,6 +84,7 @@ def read_course(bank: Path, plan: dict) -> dict:
         for table in ("worked_example", "candidate"):
             result[table] = [dict(r) for r in source.execute(
                 f"SELECT * FROM {table} WHERE chapter_id=? ORDER BY id", (code,))]
+    ensure_source_lesson_blocks(result["content"], plan, source_root=source_root)
     result["inventory"] = bank_inventory(result)
     return result
 
@@ -40,6 +98,7 @@ def stage_course(
     """Atomic, insert-only. Existing chapter codes are never overwritten."""
     plan = bundle["plan"]
     content = bundle["content"]
+    ensure_source_lesson_blocks(content, plan, source_root=source_root)
     code = plan["chapter_id"]
     skills = plan["skills"]
     if not skills or len(set(skills)) != len(skills):
@@ -85,23 +144,43 @@ def stage_course(
         cid = insert("chapter", subject_id=subject_id, code=code, title=chapter["title"],
                      rel_path=chapter["rel_path"], ordinal=plan["ordinal"], status=0)
         ids = {}
+        next_ordinal = max(
+            [int(p.get("ordinal") or 0) for p in points.values()] or [0]
+        )
         for key, point in points.items():
             if point["chapter_id"] != code or key != f"{code}#{point['anchor']}":
                 raise ValueError("知识点与章节不匹配")
             n = min(3, covered[key])
+            some_title = str(point.get("title") or point.get("anchor") or key)
+            ordinal = point.get("ordinal")
+            if ordinal is None:
+                next_ordinal += 1
+                ordinal = next_ordinal
             ids[key] = insert("knowledge_point", chapter_id=cid, code=key,
-                              anchor=point["anchor"], title=point["title"], ordinal=point["ordinal"],
+                              anchor=point["anchor"], title=some_title, ordinal=int(ordinal),
                               is_teachable=int(key in teach), is_required=int(key in teach),
                               assessment_mode=int(not n), min_evidence=n,
                               threshold=(1+n)/(2+n) if n else 1)
+        unplaced_content: list[dict[str, Any]] = []
         for table in ("lesson_block", "equation"):
             for block in content[table+"s"]:
                 if block["chapter_id"] != code:
                     raise ValueError("讲义与章节不匹配")
+                kp_key = block["knowledge_point_id"]
+                if kp_key not in ids:
+                    unplaced_content.append({
+                        "table": table,
+                        "id": block.get("id"),
+                        "knowledge_point_id": kp_key,
+                        "reason": "unknown_knowledge_point",
+                    })
+                    continue
                 text = block.get("text") or ""
-                attrs = (dict(kind=2, text=text, payload=json.dumps(block, ensure_ascii=False))
+                raw_kind = block.get("kind")
+                kind_int = raw_kind if isinstance(raw_kind, int) and 0 <= raw_kind <= 7 else 2
+                attrs = (dict(kind=kind_int, text=text, payload=json.dumps(block, ensure_ascii=False))
                          if table == "lesson_block" else dict(format=0, body=text, plain=text))
-                insert(table, knowledge_point_id=ids[block["knowledge_point_id"]], code=block["id"],
+                insert(table, knowledge_point_id=ids[kp_key], code=block["id"],
                        ordinal=block["ordinal"], **attrs)
         items = []
         unplaced = []
@@ -167,7 +246,8 @@ def stage_course(
                 preview_versions=items, unplaced=unplaced, visuals_pending=len(content["visuals"]),
                 review={"auto_approved": auto_approved, "pending_review": pending_review,
                         "pending": pending_codes},
-                plan=plan_info, plan_version_id=plan_info.get("plan_version_id"))
+                plan=plan_info, plan_version_id=plan_info.get("plan_version_id"),
+                unplaced_content=unplaced_content)
 
 
 def main():

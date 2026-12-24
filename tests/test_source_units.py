@@ -261,6 +261,47 @@ class DiagnosticTests(unittest.TestCase):
         resources = [u for u in structure["units"] if u["kind"] == "resource"]
         self.assertEqual({u["variant"] for u in resources}, {"iframe", "canvas"})
 
+    def test_generic_example_templates_and_aria_labels_are_preserved(self) -> None:
+        html = """<!doctype html><html><body><main><section id="demo">
+<article class="card calc-card" id="example-1">
+  <span class="pill hl calculation-title"><span class="red-mark">Example 1 · Test</span></span>
+  <h3>Worked title</h3><p>Stem text.</p>
+  <details class="solution"><summary>Show</summary><div class="details-body"><p>Answer text.</p></div></details>
+  <div class="quiz-inline"><h4>Your turn</h4><p>Try this.</p>
+    <details class="solution"><summary>Reveal</summary><div class="details-body"><p>Answer two.</p></div></details>
+  </div>
+</article>
+<svg role="img" aria-label="Standalone diagram label"><path d="M0 0"/></svg>
+<figure aria-label="Video alternative explanation"><video src="x.mp4"></video><figcaption>Loop caption</figcaption></figure>
+</section></main></body></html>"""
+        structure = su.extract_source_units(html, path="fixture/generic.html")
+        by_kind: dict[str, list[dict]] = {}
+        for unit in structure["units"]:
+            by_kind.setdefault(unit["kind"], []).append(unit)
+        example = by_kind["example"][0]
+        self.assertEqual(example["content"]["label"], "Example 1 · Test")
+        self.assertEqual(example["content"]["number"], 1)
+        self.assertEqual(example["content"]["title"], "Worked title")
+        self.assertNotIn("Answer text", example["text"])
+        solutions = by_kind["solution"]
+        self.assertEqual(len(solutions), 2)
+        self.assertTrue(all(s["visibility"] == "teacher" for s in solutions))
+        nested_quiz = by_kind["question"][0]
+        self.assertEqual(nested_quiz["visibility"], "student")
+        self.assertEqual(nested_quiz["parent"], example["unit_id"])
+        self.assertNotIn("Answer two", nested_quiz["text"])
+        figures = by_kind["figure"]
+        standalone = next(f for f in figures if f["content"]["available"] and "Standalone" in f["text"])
+        self.assertEqual(standalone["content"]["aria_label"], "Standalone diagram label")
+        self.assertEqual(standalone["content"]["alt"], "Standalone diagram label")
+        video_figure = next(f for f in figures if not f["content"]["available"])
+        self.assertEqual(video_figure["content"]["aria_label"], "Video alternative explanation")
+        self.assertEqual(video_figure["visibility"], "unavailable")
+        self.assertTrue(any(
+            d["code"] == "unknown_embed" and d["unit_id"] == video_figure["unit_id"]
+            for d in structure["diagnostics"]
+        ))
+
     def test_missing_source_and_digest_mismatch_degrade_explicitly(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             missing = su.read_source_structure(Path(tmp) / "absent.html", root=tmp)

@@ -163,12 +163,29 @@ def session_plan(
         except Exception:
             db_visuals = []
     db_visuals.sort(key=lambda row: (int(row.get("ordinal") or 0), int(row.get("id") or 0)))
-    for unit, row in zip(figure_units, db_visuals):
+    # Source figure order includes figures inside examples/questions/solutions;
+    # align all target figures to reviewed visual rows before selecting plan units
+    # so a plan figure never steals another figure's asset by index.
+    all_target_figures = sorted(
+        [
+            unit for unit in structure.get("units", [])
+            if isinstance(unit, dict)
+            and unit.get("kind") == "figure"
+            and unit.get("target") == target
+        ],
+        key=lambda unit: int(unit.get("order") or 0),
+    )
+    visual_by_unit: dict[str, dict[str, Any]] = {}
+    for unit, row in zip(all_target_figures, db_visuals):
         item = dict(row)
         item["block_id"] = int(unit.get("order") or 0)
         item["description"] = row.get("description") or unit.get("text") or ""
         item["kp_id"] = kp.get("id")
-        visuals.append(item)
+        visual_by_unit[str(unit.get("unit_id"))] = item
+    for unit in figure_units:
+        item = visual_by_unit.get(str(unit.get("unit_id")))
+        if item is not None:
+            visuals.append(dict(item))
 
     version_id = int(plan_row.get("id") or 0)
     plan_info = {

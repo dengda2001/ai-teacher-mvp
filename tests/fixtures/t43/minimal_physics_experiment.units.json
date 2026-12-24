@@ -167,6 +167,7 @@
         "title": "Ohmic resistor current–voltage graph",
         "description": "",
         "alt": "",
+        "aria_label": "",
         "available": true,
         "media": [
           {
@@ -287,6 +288,7 @@
         "title": "Measuring the current through a filament bulb and the voltage across it",
         "description": "A fixed low-voltage DC supply, switch, rheostat, ammeter and bulb form a series loop. A voltmeter is connected across the bulb.",
         "alt": "",
+        "aria_label": "",
         "available": true,
         "media": [
           {
