@@ -1,0 +1,91 @@
+{
+  "schema": "source-plan-v1",
+  "rules_version": "default-plan-v1",
+  "status": "ok",
+  "reason": null,
+  "source": {
+    "path": "tests/fixtures/t43/minimal_short_paragraphs.html",
+    "sha256": "98a2182ea6e2536d821737575d6d87b5d2127b9775f4f798716b92c4117f1d9c"
+  },
+  "targets": [
+    {
+      "target": "short-note",
+      "title": "A short note",
+      "segments": [
+        {
+          "segment_id": "short-note:seg:1",
+          "target": "short-note",
+          "order": 1,
+          "title": "A short note",
+          "display_intent": "formula",
+          "main_units": [
+            "/html[1]/body[1]/main#main[1]/section#short-note[1]/div[1]/div[1]/h2#short-note-title[1]",
+            "/html[1]/body[1]/main#main[1]/section#short-note[1]/div[1]/div[1]/p[1]",
+            "/html[1]/body[1]/main#main[1]/section#short-note[1]/div[2]/p[1]",
+            "/html[1]/body[1]/main#main[1]/section#short-note[1]/div[2]/p[2]",
+            "/html[1]/body[1]/main#main[1]/section#short-note[1]/div[2]/div[1]"
+          ],
+          "context_units": [],
+          "assets": [],
+          "source": {
+            "path": "tests/fixtures/t43/minimal_short_paragraphs.html",
+            "sha256": "98a2182ea6e2536d821737575d6d87b5d2127b9775f4f798716b92c4117f1d9c",
+            "locators": [
+              {
+                "unit_id": "/html[1]/body[1]/main#main[1]/section#short-note[1]/div[1]/div[1]/h2#short-note-title[1]",
+                "role": "main",
+                "path": "tests/fixtures/t43/minimal_short_paragraphs.html",
+                "line": 6,
+                "column": 5,
+                "element": 16
+              },
+              {
+                "unit_id": "/html[1]/body[1]/main#main[1]/section#short-note[1]/div[1]/div[1]/p[1]",
+                "role": "main",
+                "path": "tests/fixtures/t43/minimal_short_paragraphs.html",
+                "line": 7,
+                "column": 5,
+                "element": 19
+              },
+              {
+                "unit_id": "/html[1]/body[1]/main#main[1]/section#short-note[1]/div[2]/p[1]",
+                "role": "main",
+                "path": "tests/fixtures/t43/minimal_short_paragraphs.html",
+                "line": 10,
+                "column": 5,
+                "element": 25
+              },
+              {
+                "unit_id": "/html[1]/body[1]/main#main[1]/section#short-note[1]/div[2]/p[2]",
+                "role": "main",
+                "path": "tests/fixtures/t43/minimal_short_paragraphs.html",
+                "line": 11,
+                "column": 5,
+                "element": 28
+              },
+              {
+                "unit_id": "/html[1]/body[1]/main#main[1]/section#short-note[1]/div[2]/div[1]",
+                "role": "main",
+                "path": "tests/fixtures/t43/minimal_short_paragraphs.html",
+                "line": 12,
+                "column": 5,
+                "element": 31
+              }
+            ]
+          },
+          "legacy_block_ids": [],
+          "diagnostics": []
+        }
+      ],
+      "diagnostics": []
+    }
+  ],
+  "diagnostics": [],
+  "summary": {
+    "targets": 1,
+    "segments": 1,
+    "main_units": 5,
+    "context_references": 0,
+    "assets": 0
+  }
+}

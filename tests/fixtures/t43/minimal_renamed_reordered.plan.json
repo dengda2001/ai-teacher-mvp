@@ -1,0 +1,200 @@
+{
+  "schema": "source-plan-v1",
+  "rules_version": "default-plan-v1",
+  "status": "ok",
+  "reason": null,
+  "source": {
+    "path": "tests/fixtures/t43/minimal_renamed_reordered.html",
+    "sha256": "76284a3504c60c4d51646aeb0a00b421c29d8e37f70ef8c9596b6a3549a9fd91"
+  },
+  "targets": [
+    {
+      "target": "second-topic",
+      "title": "Renamed heading Z",
+      "segments": [
+        {
+          "segment_id": "second-topic:seg:1",
+          "target": "second-topic",
+          "order": 1,
+          "title": "Renamed heading Z",
+          "display_intent": "explain",
+          "main_units": [
+            "/html[1]/body[1]/main#main[1]/section#second-topic[1]/div[1]/div[1]/div[1]",
+            "/html[1]/body[1]/main#main[1]/section#second-topic[1]/div[1]/div[1]/h2#second-title[1]",
+            "/html[1]/body[1]/main#main[1]/section#second-topic[1]/div[1]/div[1]/p[1]"
+          ],
+          "context_units": [],
+          "assets": [],
+          "source": {
+            "path": "tests/fixtures/t43/minimal_renamed_reordered.html",
+            "sha256": "76284a3504c60c4d51646aeb0a00b421c29d8e37f70ef8c9596b6a3549a9fd91",
+            "locators": [
+              {
+                "unit_id": "/html[1]/body[1]/main#main[1]/section#second-topic[1]/div[1]/div[1]/div[1]",
+                "role": "main",
+                "path": "tests/fixtures/t43/minimal_renamed_reordered.html",
+                "line": 6,
+                "column": 5,
+                "element": 16
+              },
+              {
+                "unit_id": "/html[1]/body[1]/main#main[1]/section#second-topic[1]/div[1]/div[1]/h2#second-title[1]",
+                "role": "main",
+                "path": "tests/fixtures/t43/minimal_renamed_reordered.html",
+                "line": 7,
+                "column": 5,
+                "element": 19
+              },
+              {
+                "unit_id": "/html[1]/body[1]/main#main[1]/section#second-topic[1]/div[1]/div[1]/p[1]",
+                "role": "main",
+                "path": "tests/fixtures/t43/minimal_renamed_reordered.html",
+                "line": 8,
+                "column": 5,
+                "element": 22
+              }
+            ]
+          },
+          "legacy_block_ids": [],
+          "diagnostics": []
+        },
+        {
+          "segment_id": "second-topic:seg:2",
+          "target": "second-topic",
+          "order": 2,
+          "title": "Step omega",
+          "display_intent": "explain",
+          "main_units": [
+            "/html[1]/body[1]/main#main[1]/section#second-topic[1]/div[2]/h3[1]",
+            "/html[1]/body[1]/main#main[1]/section#second-topic[1]/div[2]/p[1]"
+          ],
+          "context_units": [],
+          "assets": [],
+          "source": {
+            "path": "tests/fixtures/t43/minimal_renamed_reordered.html",
+            "sha256": "76284a3504c60c4d51646aeb0a00b421c29d8e37f70ef8c9596b6a3549a9fd91",
+            "locators": [
+              {
+                "unit_id": "/html[1]/body[1]/main#main[1]/section#second-topic[1]/div[2]/h3[1]",
+                "role": "main",
+                "path": "tests/fixtures/t43/minimal_renamed_reordered.html",
+                "line": 11,
+                "column": 5,
+                "element": 28
+              },
+              {
+                "unit_id": "/html[1]/body[1]/main#main[1]/section#second-topic[1]/div[2]/p[1]",
+                "role": "main",
+                "path": "tests/fixtures/t43/minimal_renamed_reordered.html",
+                "line": 12,
+                "column": 5,
+                "element": 31
+              }
+            ]
+          },
+          "legacy_block_ids": [],
+          "diagnostics": []
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "target": "first-topic",
+      "title": "Renamed heading A",
+      "segments": [
+        {
+          "segment_id": "first-topic:seg:1",
+          "target": "first-topic",
+          "order": 1,
+          "title": "Renamed heading A",
+          "display_intent": "explain",
+          "main_units": [
+            "/html[1]/body[1]/main#main[1]/section#first-topic[2]/div[1]/div[1]/div[1]",
+            "/html[1]/body[1]/main#main[1]/section#first-topic[2]/div[1]/div[1]/h2#first-title[1]",
+            "/html[1]/body[1]/main#main[1]/section#first-topic[2]/div[1]/div[1]/p[1]"
+          ],
+          "context_units": [],
+          "assets": [],
+          "source": {
+            "path": "tests/fixtures/t43/minimal_renamed_reordered.html",
+            "sha256": "76284a3504c60c4d51646aeb0a00b421c29d8e37f70ef8c9596b6a3549a9fd91",
+            "locators": [
+              {
+                "unit_id": "/html[1]/body[1]/main#main[1]/section#first-topic[2]/div[1]/div[1]/div[1]",
+                "role": "main",
+                "path": "tests/fixtures/t43/minimal_renamed_reordered.html",
+                "line": 17,
+                "column": 5,
+                "element": 41
+              },
+              {
+                "unit_id": "/html[1]/body[1]/main#main[1]/section#first-topic[2]/div[1]/div[1]/h2#first-title[1]",
+                "role": "main",
+                "path": "tests/fixtures/t43/minimal_renamed_reordered.html",
+                "line": 18,
+                "column": 5,
+                "element": 44
+              },
+              {
+                "unit_id": "/html[1]/body[1]/main#main[1]/section#first-topic[2]/div[1]/div[1]/p[1]",
+                "role": "main",
+                "path": "tests/fixtures/t43/minimal_renamed_reordered.html",
+                "line": 19,
+                "column": 5,
+                "element": 47
+              }
+            ]
+          },
+          "legacy_block_ids": [],
+          "diagnostics": []
+        },
+        {
+          "segment_id": "first-topic:seg:2",
+          "target": "first-topic",
+          "order": 2,
+          "title": "Step alpha",
+          "display_intent": "explain",
+          "main_units": [
+            "/html[1]/body[1]/main#main[1]/section#first-topic[2]/div[2]/h3[1]",
+            "/html[1]/body[1]/main#main[1]/section#first-topic[2]/div[2]/p[1]"
+          ],
+          "context_units": [],
+          "assets": [],
+          "source": {
+            "path": "tests/fixtures/t43/minimal_renamed_reordered.html",
+            "sha256": "76284a3504c60c4d51646aeb0a00b421c29d8e37f70ef8c9596b6a3549a9fd91",
+            "locators": [
+              {
+                "unit_id": "/html[1]/body[1]/main#main[1]/section#first-topic[2]/div[2]/h3[1]",
+                "role": "main",
+                "path": "tests/fixtures/t43/minimal_renamed_reordered.html",
+                "line": 22,
+                "column": 5,
+                "element": 53
+              },
+              {
+                "unit_id": "/html[1]/body[1]/main#main[1]/section#first-topic[2]/div[2]/p[1]",
+                "role": "main",
+                "path": "tests/fixtures/t43/minimal_renamed_reordered.html",
+                "line": 23,
+                "column": 5,
+                "element": 56
+              }
+            ]
+          },
+          "legacy_block_ids": [],
+          "diagnostics": []
+        }
+      ],
+      "diagnostics": []
+    }
+  ],
+  "diagnostics": [],
+  "summary": {
+    "targets": 2,
+    "segments": 4,
+    "main_units": 10,
+    "context_references": 0,
+    "assets": 0
+  }
+}

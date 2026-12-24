@@ -1,0 +1,391 @@
+{
+  "schema": "source-units-v1",
+  "status": "ok",
+  "reason": null,
+  "source": {
+    "path": "tests/fixtures/t43/minimal_renamed_reordered.html",
+    "sha256": "76284a3504c60c4d51646aeb0a00b421c29d8e37f70ef8c9596b6a3549a9fd91"
+  },
+  "units": [
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#second-topic[1]",
+      "kind": "section",
+      "variant": null,
+      "role": "container",
+      "visibility": "student",
+      "parent": null,
+      "children": [
+        "/html[1]/body[1]/main#main[1]/section#second-topic[1]/div[1]/div[1]/div[1]",
+        "/html[1]/body[1]/main#main[1]/section#second-topic[1]/div[1]/div[1]/h2#second-title[1]",
+        "/html[1]/body[1]/main#main[1]/section#second-topic[1]/div[1]/div[1]/p[1]",
+        "/html[1]/body[1]/main#main[1]/section#second-topic[1]/div[2]"
+      ],
+      "target": "second-topic",
+      "anchor": "second-topic",
+      "order": 1,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#second-topic[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_renamed_reordered.html",
+        "line": 4,
+        "column": 1,
+        "element": 11
+      },
+      "text": "Label Z\nRenamed heading Z\nDisplay labels do not define source identity.\nStep omega\nShort body omega stays with its title.",
+      "content": {
+        "title": "Renamed heading Z",
+        "eyebrow": "Label Z"
+      },
+      "references": [
+        {
+          "relation": "aria-labelledby",
+          "target": "second-title",
+          "unit_id": "/html[1]/body[1]/main#main[1]/section#second-topic[1]/div[1]/div[1]/h2#second-title[1]"
+        }
+      ]
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#second-topic[1]/div[1]/div[1]/div[1]",
+      "kind": "eyebrow",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#second-topic[1]",
+      "children": [],
+      "target": "second-topic",
+      "anchor": null,
+      "order": 2,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#second-topic[1]/div[1]/div[1]/div[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_renamed_reordered.html",
+        "line": 6,
+        "column": 5,
+        "element": 16
+      },
+      "text": "Label Z",
+      "content": {},
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#second-topic[1]/div[1]/div[1]/h2#second-title[1]",
+      "kind": "heading",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#second-topic[1]",
+      "children": [],
+      "target": "second-topic",
+      "anchor": "second-title",
+      "order": 3,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#second-topic[1]/div[1]/div[1]/h2#second-title[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_renamed_reordered.html",
+        "line": 7,
+        "column": 5,
+        "element": 19
+      },
+      "text": "Renamed heading Z",
+      "content": {
+        "level": 2
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#second-topic[1]/div[1]/div[1]/p[1]",
+      "kind": "paragraph",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#second-topic[1]",
+      "children": [],
+      "target": "second-topic",
+      "anchor": null,
+      "order": 4,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#second-topic[1]/div[1]/div[1]/p[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_renamed_reordered.html",
+        "line": 8,
+        "column": 5,
+        "element": 22
+      },
+      "text": "Display labels do not define source identity.",
+      "content": {
+        "tag": "p"
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#second-topic[1]/div[2]",
+      "kind": "block",
+      "variant": "teaching",
+      "role": "container",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#second-topic[1]",
+      "children": [
+        "/html[1]/body[1]/main#main[1]/section#second-topic[1]/div[2]/h3[1]",
+        "/html[1]/body[1]/main#main[1]/section#second-topic[1]/div[2]/p[1]"
+      ],
+      "target": "second-topic",
+      "anchor": null,
+      "order": 5,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#second-topic[1]/div[2]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_renamed_reordered.html",
+        "line": 10,
+        "column": 3,
+        "element": 26
+      },
+      "text": "Step omega\nShort body omega stays with its title.",
+      "content": {
+        "classes": [
+          "card",
+          "teaching"
+        ]
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#second-topic[1]/div[2]/h3[1]",
+      "kind": "heading",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#second-topic[1]/div[2]",
+      "children": [],
+      "target": "second-topic",
+      "anchor": null,
+      "order": 6,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#second-topic[1]/div[2]/h3[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_renamed_reordered.html",
+        "line": 11,
+        "column": 5,
+        "element": 28
+      },
+      "text": "Step omega",
+      "content": {
+        "level": 3
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#second-topic[1]/div[2]/p[1]",
+      "kind": "paragraph",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#second-topic[1]/div[2]",
+      "children": [],
+      "target": "second-topic",
+      "anchor": null,
+      "order": 7,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#second-topic[1]/div[2]/p[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_renamed_reordered.html",
+        "line": 12,
+        "column": 5,
+        "element": 31
+      },
+      "text": "Short body omega stays with its title.",
+      "content": {
+        "tag": "p"
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#first-topic[2]",
+      "kind": "section",
+      "variant": null,
+      "role": "container",
+      "visibility": "student",
+      "parent": null,
+      "children": [
+        "/html[1]/body[1]/main#main[1]/section#first-topic[2]/div[1]/div[1]/div[1]",
+        "/html[1]/body[1]/main#main[1]/section#first-topic[2]/div[1]/div[1]/h2#first-title[1]",
+        "/html[1]/body[1]/main#main[1]/section#first-topic[2]/div[1]/div[1]/p[1]",
+        "/html[1]/body[1]/main#main[1]/section#first-topic[2]/div[2]"
+      ],
+      "target": "first-topic",
+      "anchor": "first-topic",
+      "order": 8,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#first-topic[2]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_renamed_reordered.html",
+        "line": 15,
+        "column": 1,
+        "element": 36
+      },
+      "text": "Label A\nRenamed heading A\nSource order, not alphabetical order, controls the plan.\nStep alpha\nShort body alpha stays with its title.",
+      "content": {
+        "title": "Renamed heading A",
+        "eyebrow": "Label A"
+      },
+      "references": [
+        {
+          "relation": "aria-labelledby",
+          "target": "first-title",
+          "unit_id": "/html[1]/body[1]/main#main[1]/section#first-topic[2]/div[1]/div[1]/h2#first-title[1]"
+        }
+      ]
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#first-topic[2]/div[1]/div[1]/div[1]",
+      "kind": "eyebrow",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#first-topic[2]",
+      "children": [],
+      "target": "first-topic",
+      "anchor": null,
+      "order": 9,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#first-topic[2]/div[1]/div[1]/div[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_renamed_reordered.html",
+        "line": 17,
+        "column": 5,
+        "element": 41
+      },
+      "text": "Label A",
+      "content": {},
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#first-topic[2]/div[1]/div[1]/h2#first-title[1]",
+      "kind": "heading",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#first-topic[2]",
+      "children": [],
+      "target": "first-topic",
+      "anchor": "first-title",
+      "order": 10,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#first-topic[2]/div[1]/div[1]/h2#first-title[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_renamed_reordered.html",
+        "line": 18,
+        "column": 5,
+        "element": 44
+      },
+      "text": "Renamed heading A",
+      "content": {
+        "level": 2
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#first-topic[2]/div[1]/div[1]/p[1]",
+      "kind": "paragraph",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#first-topic[2]",
+      "children": [],
+      "target": "first-topic",
+      "anchor": null,
+      "order": 11,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#first-topic[2]/div[1]/div[1]/p[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_renamed_reordered.html",
+        "line": 19,
+        "column": 5,
+        "element": 47
+      },
+      "text": "Source order, not alphabetical order, controls the plan.",
+      "content": {
+        "tag": "p"
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#first-topic[2]/div[2]",
+      "kind": "block",
+      "variant": "teaching",
+      "role": "container",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#first-topic[2]",
+      "children": [
+        "/html[1]/body[1]/main#main[1]/section#first-topic[2]/div[2]/h3[1]",
+        "/html[1]/body[1]/main#main[1]/section#first-topic[2]/div[2]/p[1]"
+      ],
+      "target": "first-topic",
+      "anchor": null,
+      "order": 12,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#first-topic[2]/div[2]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_renamed_reordered.html",
+        "line": 21,
+        "column": 3,
+        "element": 51
+      },
+      "text": "Step alpha\nShort body alpha stays with its title.",
+      "content": {
+        "classes": [
+          "card",
+          "teaching"
+        ]
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#first-topic[2]/div[2]/h3[1]",
+      "kind": "heading",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#first-topic[2]/div[2]",
+      "children": [],
+      "target": "first-topic",
+      "anchor": null,
+      "order": 13,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#first-topic[2]/div[2]/h3[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_renamed_reordered.html",
+        "line": 22,
+        "column": 5,
+        "element": 53
+      },
+      "text": "Step alpha",
+      "content": {
+        "level": 3
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#first-topic[2]/div[2]/p[1]",
+      "kind": "paragraph",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#first-topic[2]/div[2]",
+      "children": [],
+      "target": "first-topic",
+      "anchor": null,
+      "order": 14,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#first-topic[2]/div[2]/p[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_renamed_reordered.html",
+        "line": 23,
+        "column": 5,
+        "element": 56
+      },
+      "text": "Short body alpha stays with its title.",
+      "content": {
+        "tag": "p"
+      },
+      "references": []
+    }
+  ],
+  "diagnostics": [],
+  "stats": {
+    "units": 14,
+    "by_kind": {
+      "block": 2,
+      "eyebrow": 2,
+      "heading": 4,
+      "paragraph": 4,
+      "section": 2
+    },
+    "diagnostics": 0
+  }
+}

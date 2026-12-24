@@ -1,0 +1,16 @@
+{
+  "schema": "source-plan-check-v1",
+  "valid": true,
+  "errors": [],
+  "warnings": [],
+  "stats": {
+    "teachable_units": 10,
+    "main_units": 10,
+    "segments": 4,
+    "context_refs": 0,
+    "covered_by_target": {
+      "second-topic": 5,
+      "first-topic": 5
+    }
+  }
+}

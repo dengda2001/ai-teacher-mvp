@@ -1,0 +1,212 @@
+{
+  "schema": "source-units-v1",
+  "status": "ok",
+  "reason": null,
+  "source": {
+    "path": "tests/fixtures/t43/minimal_short_paragraphs.html",
+    "sha256": "98a2182ea6e2536d821737575d6d87b5d2127b9775f4f798716b92c4117f1d9c"
+  },
+  "units": [
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#short-note[1]",
+      "kind": "section",
+      "variant": null,
+      "role": "container",
+      "visibility": "student",
+      "parent": null,
+      "children": [
+        "/html[1]/body[1]/main#main[1]/section#short-note[1]/div[1]/div[1]/h2#short-note-title[1]",
+        "/html[1]/body[1]/main#main[1]/section#short-note[1]/div[1]/div[1]/p[1]",
+        "/html[1]/body[1]/main#main[1]/section#short-note[1]/div[2]"
+      ],
+      "target": "short-note",
+      "anchor": "short-note",
+      "order": 1,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#short-note[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_short_paragraphs.html",
+        "line": 4,
+        "column": 1,
+        "element": 11
+      },
+      "text": "A short note\nThree short pieces belong together.\nFirst short fact: current is measured in amperes.\nSecond short fact: voltage is measured in volts.\nP = VI",
+      "content": {
+        "title": "A short note",
+        "eyebrow": ""
+      },
+      "references": [
+        {
+          "relation": "aria-labelledby",
+          "target": "short-note-title",
+          "unit_id": "/html[1]/body[1]/main#main[1]/section#short-note[1]/div[1]/div[1]/h2#short-note-title[1]"
+        }
+      ]
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#short-note[1]/div[1]/div[1]/h2#short-note-title[1]",
+      "kind": "heading",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#short-note[1]",
+      "children": [],
+      "target": "short-note",
+      "anchor": "short-note-title",
+      "order": 2,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#short-note[1]/div[1]/div[1]/h2#short-note-title[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_short_paragraphs.html",
+        "line": 6,
+        "column": 5,
+        "element": 16
+      },
+      "text": "A short note",
+      "content": {
+        "level": 2
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#short-note[1]/div[1]/div[1]/p[1]",
+      "kind": "paragraph",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#short-note[1]",
+      "children": [],
+      "target": "short-note",
+      "anchor": null,
+      "order": 3,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#short-note[1]/div[1]/div[1]/p[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_short_paragraphs.html",
+        "line": 7,
+        "column": 5,
+        "element": 19
+      },
+      "text": "Three short pieces belong together.",
+      "content": {
+        "tag": "p"
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#short-note[1]/div[2]",
+      "kind": "block",
+      "variant": "teaching",
+      "role": "container",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#short-note[1]",
+      "children": [
+        "/html[1]/body[1]/main#main[1]/section#short-note[1]/div[2]/p[1]",
+        "/html[1]/body[1]/main#main[1]/section#short-note[1]/div[2]/p[2]",
+        "/html[1]/body[1]/main#main[1]/section#short-note[1]/div[2]/div[1]"
+      ],
+      "target": "short-note",
+      "anchor": null,
+      "order": 4,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#short-note[1]/div[2]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_short_paragraphs.html",
+        "line": 9,
+        "column": 3,
+        "element": 23
+      },
+      "text": "First short fact: current is measured in amperes.\nSecond short fact: voltage is measured in volts.\nP = VI",
+      "content": {
+        "classes": [
+          "card",
+          "teaching"
+        ]
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#short-note[1]/div[2]/p[1]",
+      "kind": "paragraph",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#short-note[1]/div[2]",
+      "children": [],
+      "target": "short-note",
+      "anchor": null,
+      "order": 5,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#short-note[1]/div[2]/p[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_short_paragraphs.html",
+        "line": 10,
+        "column": 5,
+        "element": 25
+      },
+      "text": "First short fact: current is measured in amperes.",
+      "content": {
+        "tag": "p"
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#short-note[1]/div[2]/p[2]",
+      "kind": "paragraph",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#short-note[1]/div[2]",
+      "children": [],
+      "target": "short-note",
+      "anchor": null,
+      "order": 6,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#short-note[1]/div[2]/p[2]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_short_paragraphs.html",
+        "line": 11,
+        "column": 5,
+        "element": 28
+      },
+      "text": "Second short fact: voltage is measured in volts.",
+      "content": {
+        "tag": "p"
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#short-note[1]/div[2]/div[1]",
+      "kind": "equation",
+      "variant": "equation",
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#short-note[1]/div[2]",
+      "children": [],
+      "target": "short-note",
+      "anchor": null,
+      "order": 7,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#short-note[1]/div[2]/div[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_short_paragraphs.html",
+        "line": 12,
+        "column": 5,
+        "element": 31
+      },
+      "text": "P = VI",
+      "content": {
+        "title": "",
+        "lines": [
+          "P = VI"
+        ]
+      },
+      "references": []
+    }
+  ],
+  "diagnostics": [],
+  "stats": {
+    "units": 7,
+    "by_kind": {
+      "block": 1,
+      "equation": 1,
+      "heading": 1,
+      "paragraph": 3,
+      "section": 1
+    },
+    "diagnostics": 0
+  }
+}

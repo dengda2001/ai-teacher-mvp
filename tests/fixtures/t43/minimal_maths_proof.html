@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>T43 maths proof fixture</title></head>
+<body><main id="main">
+<section class="section teaching-section" id="sum-proof" aria-labelledby="sum-proof-title">
+  <div class="section-heading"><div>
+    <div class="eyebrow">01 · Proof</div>
+    <h2 id="sum-proof-title">Sum of the first n squares</h2>
+    <p>Assume n is a positive integer and check the starting case before the algebra.</p>
+  </div></div>
+  <div class="card teaching">
+    <h4>The formula follows from a telescoping sum</h4>
+    <p>Assumption: n is a positive integer. The base case for n = 1 is checked directly.</p>
+    <div class="equation compact">1<sup>2</sup> = (1 × 2 × 3)/(6) = 1</div>
+    <p>Subtract the identity for k from the identity for k + 1.</p>
+    <div class="equation compact">(k + 1)<sup>3</sup> − k<sup>3</sup> = 3k<sup>2</sup> + 3k + 1</div>
+    <p>Divide both sides by 3 and rearrange the terms.</p>
+    <div class="equation compact">(k + 1)<sup>2</sup> = ((k + 1)(k + 2)(2k + 3))/(6) − (k(k + 1)(2k + 1))/(6) + (k + 1)<sup>2</sup></div>
+    <p>Collect the common factors in the numerator.</p>
+    <div class="equation compact">((k + 1)(k + 2)(2k + 3) + 6(k + 1)<sup>2</sup> − k(k + 1)(2k + 1))/(6) = ((k + 1)(k + 2)(2k + 3))/(6)</div>
+    <p>Conclusion: the formula holds for every positive integer n by induction.</p>
+  </div>
+</section>
+</main></body></html>

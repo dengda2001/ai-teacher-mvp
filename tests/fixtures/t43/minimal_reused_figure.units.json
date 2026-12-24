@@ -1,0 +1,342 @@
+{
+  "schema": "source-units-v1",
+  "status": "ok",
+  "reason": null,
+  "source": {
+    "path": "tests/fixtures/t43/minimal_reused_figure.html",
+    "sha256": "ddbb8902d3728802cbc3ea6da717684570598849b2398a00715abee99429a160"
+  },
+  "units": [
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#reused-figure[1]",
+      "kind": "section",
+      "variant": null,
+      "role": "container",
+      "visibility": "student",
+      "parent": null,
+      "children": [
+        "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[1]/div[1]/h2#reused-figure-title[1]",
+        "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[1]/div[1]/p[1]",
+        "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[2]"
+      ],
+      "target": "reused-figure",
+      "anchor": "reused-figure",
+      "order": 1,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#reused-figure[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_reused_figure.html",
+        "line": 4,
+        "column": 1,
+        "element": 11
+      },
+      "text": "One diagram, two explanations\nThe same diagram is used in both parts of the explanation.\nReading the diagram\nPart A: the arrows in the flow diagram show the direction of energy transfer.\nFigure 1 · Flow diagram Energy moves from the source to the surroundings.\nPart B: the labels on the diagram name the input and the useful output.\nApplying the diagram again\nPart C: return to the same flow diagram and identify the wasted transfer.\nPart D: describe one change that would increase the useful share of the input.",
+      "content": {
+        "title": "One diagram, two explanations",
+        "eyebrow": ""
+      },
+      "references": [
+        {
+          "relation": "aria-labelledby",
+          "target": "reused-figure-title",
+          "unit_id": "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[1]/div[1]/h2#reused-figure-title[1]"
+        }
+      ]
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[1]/div[1]/h2#reused-figure-title[1]",
+      "kind": "heading",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#reused-figure[1]",
+      "children": [],
+      "target": "reused-figure",
+      "anchor": "reused-figure-title",
+      "order": 2,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[1]/div[1]/h2#reused-figure-title[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_reused_figure.html",
+        "line": 6,
+        "column": 5,
+        "element": 16
+      },
+      "text": "One diagram, two explanations",
+      "content": {
+        "level": 2
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[1]/div[1]/p[1]",
+      "kind": "paragraph",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#reused-figure[1]",
+      "children": [],
+      "target": "reused-figure",
+      "anchor": null,
+      "order": 3,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[1]/div[1]/p[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_reused_figure.html",
+        "line": 7,
+        "column": 5,
+        "element": 19
+      },
+      "text": "The same diagram is used in both parts of the explanation.",
+      "content": {
+        "tag": "p"
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[2]",
+      "kind": "block",
+      "variant": "teaching",
+      "role": "container",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#reused-figure[1]",
+      "children": [
+        "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[2]/h3[1]",
+        "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[2]/p[1]",
+        "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[2]/figure#fig-flow[1]",
+        "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[2]/p[2]",
+        "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[2]/h3[2]",
+        "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[2]/p[3]",
+        "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[2]/p[4]"
+      ],
+      "target": "reused-figure",
+      "anchor": null,
+      "order": 4,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[2]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_reused_figure.html",
+        "line": 9,
+        "column": 3,
+        "element": 23
+      },
+      "text": "Reading the diagram\nPart A: the arrows in the flow diagram show the direction of energy transfer.\nFigure 1 · Flow diagram Energy moves from the source to the surroundings.\nPart B: the labels on the diagram name the input and the useful output.\nApplying the diagram again\nPart C: return to the same flow diagram and identify the wasted transfer.\nPart D: describe one change that would increase the useful share of the input.",
+      "content": {
+        "classes": [
+          "card",
+          "teaching"
+        ]
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[2]/h3[1]",
+      "kind": "heading",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[2]",
+      "children": [],
+      "target": "reused-figure",
+      "anchor": null,
+      "order": 5,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[2]/h3[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_reused_figure.html",
+        "line": 10,
+        "column": 5,
+        "element": 25
+      },
+      "text": "Reading the diagram",
+      "content": {
+        "level": 3
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[2]/p[1]",
+      "kind": "paragraph",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[2]",
+      "children": [],
+      "target": "reused-figure",
+      "anchor": null,
+      "order": 6,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[2]/p[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_reused_figure.html",
+        "line": 11,
+        "column": 5,
+        "element": 28
+      },
+      "text": "Part A: the arrows in the flow diagram show the direction of energy transfer.",
+      "content": {
+        "tag": "p"
+      },
+      "references": [
+        {
+          "relation": "anchor_link",
+          "target": "fig-flow",
+          "unit_id": "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[2]/figure#fig-flow[1]"
+        }
+      ]
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[2]/figure#fig-flow[1]",
+      "kind": "figure",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[2]",
+      "children": [],
+      "target": "reused-figure",
+      "anchor": "fig-flow",
+      "order": 7,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[2]/figure#fig-flow[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_reused_figure.html",
+        "line": 12,
+        "column": 5,
+        "element": 34
+      },
+      "text": "Figure 1 · Flow diagram Energy moves from the source to the surroundings.",
+      "content": {
+        "caption": "Figure 1 · Flow diagram Energy moves from the source to the surroundings.",
+        "title": "Flow diagram",
+        "description": "",
+        "alt": "",
+        "available": true,
+        "media": [
+          {
+            "kind": "svg",
+            "tag": "svg",
+            "src": null,
+            "alt": null,
+            "available": true,
+            "locator": {
+              "path": "tests/fixtures/t43/minimal_reused_figure.html",
+              "line": 13,
+              "column": 7,
+              "element": 36
+            },
+            "structure_path": "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[2]/figure#fig-flow[1]/svg[1]"
+          }
+        ],
+        "standalone": false
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[2]/p[2]",
+      "kind": "paragraph",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[2]",
+      "children": [],
+      "target": "reused-figure",
+      "anchor": null,
+      "order": 8,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[2]/p[2]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_reused_figure.html",
+        "line": 16,
+        "column": 5,
+        "element": 47
+      },
+      "text": "Part B: the labels on the diagram name the input and the useful output.",
+      "content": {
+        "tag": "p"
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[2]/h3[2]",
+      "kind": "heading",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[2]",
+      "children": [],
+      "target": "reused-figure",
+      "anchor": null,
+      "order": 9,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[2]/h3[2]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_reused_figure.html",
+        "line": 17,
+        "column": 5,
+        "element": 50
+      },
+      "text": "Applying the diagram again",
+      "content": {
+        "level": 3
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[2]/p[3]",
+      "kind": "paragraph",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[2]",
+      "children": [],
+      "target": "reused-figure",
+      "anchor": null,
+      "order": 10,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[2]/p[3]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_reused_figure.html",
+        "line": 18,
+        "column": 5,
+        "element": 53
+      },
+      "text": "Part C: return to the same flow diagram and identify the wasted transfer.",
+      "content": {
+        "tag": "p"
+      },
+      "references": [
+        {
+          "relation": "anchor_link",
+          "target": "fig-flow",
+          "unit_id": "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[2]/figure#fig-flow[1]"
+        }
+      ]
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[2]/p[4]",
+      "kind": "paragraph",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[2]",
+      "children": [],
+      "target": "reused-figure",
+      "anchor": null,
+      "order": 11,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[2]/p[4]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_reused_figure.html",
+        "line": 19,
+        "column": 5,
+        "element": 59
+      },
+      "text": "Part D: describe one change that would increase the useful share of the input.",
+      "content": {
+        "tag": "p"
+      },
+      "references": []
+    }
+  ],
+  "diagnostics": [],
+  "stats": {
+    "units": 11,
+    "by_kind": {
+      "block": 1,
+      "figure": 1,
+      "heading": 3,
+      "paragraph": 5,
+      "section": 1
+    },
+    "diagnostics": 0
+  }
+}

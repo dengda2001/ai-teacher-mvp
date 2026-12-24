@@ -1,0 +1,684 @@
+{
+  "schema": "source-units-v1",
+  "status": "ok",
+  "reason": null,
+  "source": {
+    "path": "tests/fixtures/t43/minimal_long_list.html",
+    "sha256": "0c38d5152deb03d07f6f2d644bbc9a41f2e638861732f99e24fbb89c53cb2492"
+  },
+  "units": [
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]",
+      "kind": "section",
+      "variant": null,
+      "role": "container",
+      "visibility": "student",
+      "parent": null,
+      "children": [
+        "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[1]/div[1]/h2#long-procedure-title[1]",
+        "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[1]/div[1]/p[1]",
+        "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]"
+      ],
+      "target": "long-procedure",
+      "anchor": "long-procedure",
+      "order": 1,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_long_list.html",
+        "line": 4,
+        "column": 1,
+        "element": 11
+      },
+      "text": "A long laboratory procedure\nFollow every stage in order and record each reading in the table.\nStage 01: assemble the stand, clamp and sensor on a level bench before any power is connected.\nStage 02: check that the sensor cable is clear of the hot surface and the bench edge.\nStage 03: record the room temperature and the starting meter reading in the first row.\nStage 04: set the control to its lowest output and wait for the reading to settle.\nStage 05: increase the output in small equal steps and note the new reading each time.\nStage 06: keep the distance between the sensor and the source fixed for every reading.\nStage 07: check that the meter range is suitable before moving to the next step.\nStage 08: repeat each reading twice and compare the two values for agreement.\nStage 09: record the average value to the same number of decimal places.\nStage 10: plot the average reading against the control setting on the graph.\nStage 11: draw a smooth trend line through the points without forcing every point.\nStage 12: describe the shape of the graph in one complete sentence.\nStage 13: identify any point that lies clearly away from the main trend.\nStage 14: repeat the measurement for the outlier and decide whether to keep it.\nStage 15: switch off the supply and allow the apparatus to cool before touching it.\nStage 16: return the control to zero and disconnect the power lead from the supply.\nStage 17: store the sensor cable without sharp bends and pack the stand securely.\nStage 18: compare the result with the accepted value and calculate the difference.\nStage 19: list two precautions that made the measurements more reliable.\nStage 20: write a short conclusion that refers back to the original question.",
+      "content": {
+        "title": "A long laboratory procedure",
+        "eyebrow": ""
+      },
+      "references": [
+        {
+          "relation": "aria-labelledby",
+          "target": "long-procedure-title",
+          "unit_id": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[1]/div[1]/h2#long-procedure-title[1]"
+        }
+      ]
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[1]/div[1]/h2#long-procedure-title[1]",
+      "kind": "heading",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]",
+      "children": [],
+      "target": "long-procedure",
+      "anchor": "long-procedure-title",
+      "order": 2,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[1]/div[1]/h2#long-procedure-title[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_long_list.html",
+        "line": 6,
+        "column": 5,
+        "element": 16
+      },
+      "text": "A long laboratory procedure",
+      "content": {
+        "level": 2
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[1]/div[1]/p[1]",
+      "kind": "paragraph",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]",
+      "children": [],
+      "target": "long-procedure",
+      "anchor": null,
+      "order": 3,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[1]/div[1]/p[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_long_list.html",
+        "line": 7,
+        "column": 5,
+        "element": 19
+      },
+      "text": "Follow every stage in order and record each reading in the table.",
+      "content": {
+        "tag": "p"
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]",
+      "kind": "block",
+      "variant": "teaching",
+      "role": "container",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]",
+      "children": [
+        "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]"
+      ],
+      "target": "long-procedure",
+      "anchor": null,
+      "order": 4,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_long_list.html",
+        "line": 9,
+        "column": 3,
+        "element": 23
+      },
+      "text": "Stage 01: assemble the stand, clamp and sensor on a level bench before any power is connected.\nStage 02: check that the sensor cable is clear of the hot surface and the bench edge.\nStage 03: record the room temperature and the starting meter reading in the first row.\nStage 04: set the control to its lowest output and wait for the reading to settle.\nStage 05: increase the output in small equal steps and note the new reading each time.\nStage 06: keep the distance between the sensor and the source fixed for every reading.\nStage 07: check that the meter range is suitable before moving to the next step.\nStage 08: repeat each reading twice and compare the two values for agreement.\nStage 09: record the average value to the same number of decimal places.\nStage 10: plot the average reading against the control setting on the graph.\nStage 11: draw a smooth trend line through the points without forcing every point.\nStage 12: describe the shape of the graph in one complete sentence.\nStage 13: identify any point that lies clearly away from the main trend.\nStage 14: repeat the measurement for the outlier and decide whether to keep it.\nStage 15: switch off the supply and allow the apparatus to cool before touching it.\nStage 16: return the control to zero and disconnect the power lead from the supply.\nStage 17: store the sensor cable without sharp bends and pack the stand securely.\nStage 18: compare the result with the accepted value and calculate the difference.\nStage 19: list two precautions that made the measurements more reliable.\nStage 20: write a short conclusion that refers back to the original question.",
+      "content": {
+        "classes": [
+          "card",
+          "teaching"
+        ]
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]",
+      "kind": "list",
+      "variant": "method",
+      "role": "container",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]",
+      "children": [
+        "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[1]",
+        "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[2]",
+        "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[3]",
+        "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[4]",
+        "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[5]",
+        "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[6]",
+        "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[7]",
+        "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[8]",
+        "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[9]",
+        "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[10]",
+        "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[11]",
+        "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[12]",
+        "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[13]",
+        "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[14]",
+        "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[15]",
+        "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[16]",
+        "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[17]",
+        "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[18]",
+        "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[19]",
+        "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[20]"
+      ],
+      "target": "long-procedure",
+      "anchor": null,
+      "order": 5,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_long_list.html",
+        "line": 10,
+        "column": 5,
+        "element": 25
+      },
+      "text": "Stage 01: assemble the stand, clamp and sensor on a level bench before any power is connected.\nStage 02: check that the sensor cable is clear of the hot surface and the bench edge.\nStage 03: record the room temperature and the starting meter reading in the first row.\nStage 04: set the control to its lowest output and wait for the reading to settle.\nStage 05: increase the output in small equal steps and note the new reading each time.\nStage 06: keep the distance between the sensor and the source fixed for every reading.\nStage 07: check that the meter range is suitable before moving to the next step.\nStage 08: repeat each reading twice and compare the two values for agreement.\nStage 09: record the average value to the same number of decimal places.\nStage 10: plot the average reading against the control setting on the graph.\nStage 11: draw a smooth trend line through the points without forcing every point.\nStage 12: describe the shape of the graph in one complete sentence.\nStage 13: identify any point that lies clearly away from the main trend.\nStage 14: repeat the measurement for the outlier and decide whether to keep it.\nStage 15: switch off the supply and allow the apparatus to cool before touching it.\nStage 16: return the control to zero and disconnect the power lead from the supply.\nStage 17: store the sensor cable without sharp bends and pack the stand securely.\nStage 18: compare the result with the accepted value and calculate the difference.\nStage 19: list two precautions that made the measurements more reliable.\nStage 20: write a short conclusion that refers back to the original question.",
+      "content": {
+        "ordered": true,
+        "item_ids": [
+          "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[1]",
+          "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[2]",
+          "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[3]",
+          "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[4]",
+          "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[5]",
+          "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[6]",
+          "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[7]",
+          "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[8]",
+          "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[9]",
+          "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[10]",
+          "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[11]",
+          "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[12]",
+          "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[13]",
+          "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[14]",
+          "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[15]",
+          "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[16]",
+          "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[17]",
+          "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[18]",
+          "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[19]",
+          "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[20]"
+        ],
+        "item_count": 20
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[1]",
+      "kind": "list_item",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]",
+      "children": [],
+      "target": "long-procedure",
+      "anchor": null,
+      "order": 6,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_long_list.html",
+        "line": 11,
+        "column": 7,
+        "element": 27
+      },
+      "text": "Stage 01: assemble the stand, clamp and sensor on a level bench before any power is connected.",
+      "content": {
+        "index": 1
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[2]",
+      "kind": "list_item",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]",
+      "children": [],
+      "target": "long-procedure",
+      "anchor": null,
+      "order": 7,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[2]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_long_list.html",
+        "line": 12,
+        "column": 7,
+        "element": 30
+      },
+      "text": "Stage 02: check that the sensor cable is clear of the hot surface and the bench edge.",
+      "content": {
+        "index": 2
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[3]",
+      "kind": "list_item",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]",
+      "children": [],
+      "target": "long-procedure",
+      "anchor": null,
+      "order": 8,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[3]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_long_list.html",
+        "line": 13,
+        "column": 7,
+        "element": 33
+      },
+      "text": "Stage 03: record the room temperature and the starting meter reading in the first row.",
+      "content": {
+        "index": 3
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[4]",
+      "kind": "list_item",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]",
+      "children": [],
+      "target": "long-procedure",
+      "anchor": null,
+      "order": 9,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[4]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_long_list.html",
+        "line": 14,
+        "column": 7,
+        "element": 36
+      },
+      "text": "Stage 04: set the control to its lowest output and wait for the reading to settle.",
+      "content": {
+        "index": 4
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[5]",
+      "kind": "list_item",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]",
+      "children": [],
+      "target": "long-procedure",
+      "anchor": null,
+      "order": 10,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[5]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_long_list.html",
+        "line": 15,
+        "column": 7,
+        "element": 39
+      },
+      "text": "Stage 05: increase the output in small equal steps and note the new reading each time.",
+      "content": {
+        "index": 5
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[6]",
+      "kind": "list_item",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]",
+      "children": [],
+      "target": "long-procedure",
+      "anchor": null,
+      "order": 11,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[6]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_long_list.html",
+        "line": 16,
+        "column": 7,
+        "element": 42
+      },
+      "text": "Stage 06: keep the distance between the sensor and the source fixed for every reading.",
+      "content": {
+        "index": 6
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[7]",
+      "kind": "list_item",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]",
+      "children": [],
+      "target": "long-procedure",
+      "anchor": null,
+      "order": 12,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[7]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_long_list.html",
+        "line": 17,
+        "column": 7,
+        "element": 45
+      },
+      "text": "Stage 07: check that the meter range is suitable before moving to the next step.",
+      "content": {
+        "index": 7
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[8]",
+      "kind": "list_item",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]",
+      "children": [],
+      "target": "long-procedure",
+      "anchor": null,
+      "order": 13,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[8]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_long_list.html",
+        "line": 18,
+        "column": 7,
+        "element": 48
+      },
+      "text": "Stage 08: repeat each reading twice and compare the two values for agreement.",
+      "content": {
+        "index": 8
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[9]",
+      "kind": "list_item",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]",
+      "children": [],
+      "target": "long-procedure",
+      "anchor": null,
+      "order": 14,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[9]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_long_list.html",
+        "line": 19,
+        "column": 7,
+        "element": 51
+      },
+      "text": "Stage 09: record the average value to the same number of decimal places.",
+      "content": {
+        "index": 9
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[10]",
+      "kind": "list_item",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]",
+      "children": [],
+      "target": "long-procedure",
+      "anchor": null,
+      "order": 15,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[10]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_long_list.html",
+        "line": 20,
+        "column": 7,
+        "element": 54
+      },
+      "text": "Stage 10: plot the average reading against the control setting on the graph.",
+      "content": {
+        "index": 10
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[11]",
+      "kind": "list_item",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]",
+      "children": [],
+      "target": "long-procedure",
+      "anchor": null,
+      "order": 16,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[11]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_long_list.html",
+        "line": 21,
+        "column": 7,
+        "element": 57
+      },
+      "text": "Stage 11: draw a smooth trend line through the points without forcing every point.",
+      "content": {
+        "index": 11
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[12]",
+      "kind": "list_item",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]",
+      "children": [],
+      "target": "long-procedure",
+      "anchor": null,
+      "order": 17,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[12]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_long_list.html",
+        "line": 22,
+        "column": 7,
+        "element": 60
+      },
+      "text": "Stage 12: describe the shape of the graph in one complete sentence.",
+      "content": {
+        "index": 12
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[13]",
+      "kind": "list_item",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]",
+      "children": [],
+      "target": "long-procedure",
+      "anchor": null,
+      "order": 18,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[13]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_long_list.html",
+        "line": 23,
+        "column": 7,
+        "element": 63
+      },
+      "text": "Stage 13: identify any point that lies clearly away from the main trend.",
+      "content": {
+        "index": 13
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[14]",
+      "kind": "list_item",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]",
+      "children": [],
+      "target": "long-procedure",
+      "anchor": null,
+      "order": 19,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[14]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_long_list.html",
+        "line": 24,
+        "column": 7,
+        "element": 66
+      },
+      "text": "Stage 14: repeat the measurement for the outlier and decide whether to keep it.",
+      "content": {
+        "index": 14
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[15]",
+      "kind": "list_item",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]",
+      "children": [],
+      "target": "long-procedure",
+      "anchor": null,
+      "order": 20,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[15]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_long_list.html",
+        "line": 25,
+        "column": 7,
+        "element": 69
+      },
+      "text": "Stage 15: switch off the supply and allow the apparatus to cool before touching it.",
+      "content": {
+        "index": 15
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[16]",
+      "kind": "list_item",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]",
+      "children": [],
+      "target": "long-procedure",
+      "anchor": null,
+      "order": 21,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[16]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_long_list.html",
+        "line": 26,
+        "column": 7,
+        "element": 72
+      },
+      "text": "Stage 16: return the control to zero and disconnect the power lead from the supply.",
+      "content": {
+        "index": 16
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[17]",
+      "kind": "list_item",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]",
+      "children": [],
+      "target": "long-procedure",
+      "anchor": null,
+      "order": 22,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[17]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_long_list.html",
+        "line": 27,
+        "column": 7,
+        "element": 75
+      },
+      "text": "Stage 17: store the sensor cable without sharp bends and pack the stand securely.",
+      "content": {
+        "index": 17
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[18]",
+      "kind": "list_item",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]",
+      "children": [],
+      "target": "long-procedure",
+      "anchor": null,
+      "order": 23,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[18]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_long_list.html",
+        "line": 28,
+        "column": 7,
+        "element": 78
+      },
+      "text": "Stage 18: compare the result with the accepted value and calculate the difference.",
+      "content": {
+        "index": 18
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[19]",
+      "kind": "list_item",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]",
+      "children": [],
+      "target": "long-procedure",
+      "anchor": null,
+      "order": 24,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[19]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_long_list.html",
+        "line": 29,
+        "column": 7,
+        "element": 81
+      },
+      "text": "Stage 19: list two precautions that made the measurements more reliable.",
+      "content": {
+        "index": 19
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[20]",
+      "kind": "list_item",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]",
+      "children": [],
+      "target": "long-procedure",
+      "anchor": null,
+      "order": 25,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#long-procedure[1]/div[2]/ol[1]/li[20]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_long_list.html",
+        "line": 30,
+        "column": 7,
+        "element": 84
+      },
+      "text": "Stage 20: write a short conclusion that refers back to the original question.",
+      "content": {
+        "index": 20
+      },
+      "references": []
+    }
+  ],
+  "diagnostics": [],
+  "stats": {
+    "units": 25,
+    "by_kind": {
+      "block": 1,
+      "heading": 1,
+      "list": 1,
+      "list_item": 20,
+      "paragraph": 1,
+      "section": 1
+    },
+    "diagnostics": 0
+  }
+}

@@ -1,0 +1,214 @@
+{
+  "schema": "source-plan-v1",
+  "rules_version": "default-plan-v1",
+  "status": "ok",
+  "reason": null,
+  "source": {
+    "path": "tests/fixtures/t43/minimal_physics_experiment.html",
+    "sha256": "9c16537795ea3aaba6ef6bfb66f868d8068340b5eb98579b56b0fc85f717fd4e"
+  },
+  "targets": [
+    {
+      "target": "filament",
+      "title": "Current, voltage, and a hot filament",
+      "segments": [
+        {
+          "segment_id": "filament:seg:1",
+          "target": "filament",
+          "order": 1,
+          "title": "Current, voltage, and a hot filament",
+          "display_intent": "figure",
+          "main_units": [
+            "/html[1]/body[1]/main#main[1]/section#filament[1]/div[1]/div[1]/div[1]",
+            "/html[1]/body[1]/main#main[1]/section#filament[1]/div[1]/div[1]/h2#title-filament[1]",
+            "/html[1]/body[1]/main#main[1]/section#filament[1]/div[1]/div[1]/p[1]",
+            "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/figure[1]"
+          ],
+          "context_units": [],
+          "assets": [
+            {
+              "unit_id": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/figure[1]",
+              "kind": "svg",
+              "kinds": [
+                "svg"
+              ],
+              "available": true,
+              "title": "Figure 23.1 · Ohmic resistor A straight line through the origin shows constant resistance.",
+              "locator": {
+                "path": "tests/fixtures/t43/minimal_physics_experiment.html",
+                "line": 11,
+                "column": 5,
+                "element": 28
+              }
+            }
+          ],
+          "source": {
+            "path": "tests/fixtures/t43/minimal_physics_experiment.html",
+            "sha256": "9c16537795ea3aaba6ef6bfb66f868d8068340b5eb98579b56b0fc85f717fd4e",
+            "locators": [
+              {
+                "unit_id": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[1]/div[1]/div[1]",
+                "role": "main",
+                "path": "tests/fixtures/t43/minimal_physics_experiment.html",
+                "line": 6,
+                "column": 5,
+                "element": 16
+              },
+              {
+                "unit_id": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[1]/div[1]/h2#title-filament[1]",
+                "role": "main",
+                "path": "tests/fixtures/t43/minimal_physics_experiment.html",
+                "line": 7,
+                "column": 5,
+                "element": 19
+              },
+              {
+                "unit_id": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[1]/div[1]/p[1]",
+                "role": "main",
+                "path": "tests/fixtures/t43/minimal_physics_experiment.html",
+                "line": 8,
+                "column": 5,
+                "element": 22
+              },
+              {
+                "unit_id": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/figure[1]",
+                "role": "main",
+                "path": "tests/fixtures/t43/minimal_physics_experiment.html",
+                "line": 11,
+                "column": 5,
+                "element": 28
+              }
+            ]
+          },
+          "legacy_block_ids": [],
+          "diagnostics": []
+        },
+        {
+          "segment_id": "filament:seg:2",
+          "target": "filament",
+          "order": 2,
+          "title": "Experiment: measure the bulb’s current and voltage",
+          "display_intent": "experiment",
+          "main_units": [
+            "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/h3[1]",
+            "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/p[1]",
+            "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/figure[1]",
+            "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/ol[1]/li[1]",
+            "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/ol[1]/li[2]",
+            "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/ol[1]/li[3]",
+            "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/ol[1]/li[4]",
+            "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/ol[1]/li[5]",
+            "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/ol[1]/li[6]"
+          ],
+          "context_units": [],
+          "assets": [
+            {
+              "unit_id": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/figure[1]",
+              "kind": "svg",
+              "kinds": [
+                "svg"
+              ],
+              "available": true,
+              "title": "Measuring the current through a filament bulb and the voltage across it",
+              "locator": {
+                "path": "tests/fixtures/t43/minimal_physics_experiment.html",
+                "line": 18,
+                "column": 7,
+                "element": 51
+              }
+            }
+          ],
+          "source": {
+            "path": "tests/fixtures/t43/minimal_physics_experiment.html",
+            "sha256": "9c16537795ea3aaba6ef6bfb66f868d8068340b5eb98579b56b0fc85f717fd4e",
+            "locators": [
+              {
+                "unit_id": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/h3[1]",
+                "role": "main",
+                "path": "tests/fixtures/t43/minimal_physics_experiment.html",
+                "line": 16,
+                "column": 7,
+                "element": 43
+              },
+              {
+                "unit_id": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/p[1]",
+                "role": "main",
+                "path": "tests/fixtures/t43/minimal_physics_experiment.html",
+                "line": 17,
+                "column": 7,
+                "element": 46
+              },
+              {
+                "unit_id": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/figure[1]",
+                "role": "main",
+                "path": "tests/fixtures/t43/minimal_physics_experiment.html",
+                "line": 18,
+                "column": 7,
+                "element": 51
+              },
+              {
+                "unit_id": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/ol[1]/li[1]",
+                "role": "main",
+                "path": "tests/fixtures/t43/minimal_physics_experiment.html",
+                "line": 26,
+                "column": 9,
+                "element": 67
+              },
+              {
+                "unit_id": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/ol[1]/li[2]",
+                "role": "main",
+                "path": "tests/fixtures/t43/minimal_physics_experiment.html",
+                "line": 27,
+                "column": 9,
+                "element": 70
+              },
+              {
+                "unit_id": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/ol[1]/li[3]",
+                "role": "main",
+                "path": "tests/fixtures/t43/minimal_physics_experiment.html",
+                "line": 28,
+                "column": 9,
+                "element": 73
+              },
+              {
+                "unit_id": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/ol[1]/li[4]",
+                "role": "main",
+                "path": "tests/fixtures/t43/minimal_physics_experiment.html",
+                "line": 29,
+                "column": 9,
+                "element": 76
+              },
+              {
+                "unit_id": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/ol[1]/li[5]",
+                "role": "main",
+                "path": "tests/fixtures/t43/minimal_physics_experiment.html",
+                "line": 30,
+                "column": 9,
+                "element": 79
+              },
+              {
+                "unit_id": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/ol[1]/li[6]",
+                "role": "main",
+                "path": "tests/fixtures/t43/minimal_physics_experiment.html",
+                "line": 31,
+                "column": 9,
+                "element": 82
+              }
+            ]
+          },
+          "legacy_block_ids": [],
+          "diagnostics": []
+        }
+      ],
+      "diagnostics": []
+    }
+  ],
+  "diagnostics": [],
+  "summary": {
+    "targets": 1,
+    "segments": 2,
+    "main_units": 13,
+    "context_references": 0,
+    "assets": 2
+  }
+}

@@ -1,0 +1,207 @@
+{
+  "schema": "source-plan-v1",
+  "rules_version": "default-plan-v1",
+  "status": "ok",
+  "reason": null,
+  "source": {
+    "path": "tests/fixtures/t43/minimal_reused_figure.html",
+    "sha256": "ddbb8902d3728802cbc3ea6da717684570598849b2398a00715abee99429a160"
+  },
+  "targets": [
+    {
+      "target": "reused-figure",
+      "title": "One diagram, two explanations",
+      "segments": [
+        {
+          "segment_id": "reused-figure:seg:1",
+          "target": "reused-figure",
+          "order": 1,
+          "title": "One diagram, two explanations",
+          "display_intent": "explain",
+          "main_units": [
+            "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[1]/div[1]/h2#reused-figure-title[1]",
+            "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[1]/div[1]/p[1]"
+          ],
+          "context_units": [],
+          "assets": [],
+          "source": {
+            "path": "tests/fixtures/t43/minimal_reused_figure.html",
+            "sha256": "ddbb8902d3728802cbc3ea6da717684570598849b2398a00715abee99429a160",
+            "locators": [
+              {
+                "unit_id": "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[1]/div[1]/h2#reused-figure-title[1]",
+                "role": "main",
+                "path": "tests/fixtures/t43/minimal_reused_figure.html",
+                "line": 6,
+                "column": 5,
+                "element": 16
+              },
+              {
+                "unit_id": "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[1]/div[1]/p[1]",
+                "role": "main",
+                "path": "tests/fixtures/t43/minimal_reused_figure.html",
+                "line": 7,
+                "column": 5,
+                "element": 19
+              }
+            ]
+          },
+          "legacy_block_ids": [],
+          "diagnostics": []
+        },
+        {
+          "segment_id": "reused-figure:seg:2",
+          "target": "reused-figure",
+          "order": 2,
+          "title": "Reading the diagram",
+          "display_intent": "figure",
+          "main_units": [
+            "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[2]/h3[1]",
+            "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[2]/p[1]",
+            "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[2]/figure#fig-flow[1]",
+            "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[2]/p[2]"
+          ],
+          "context_units": [],
+          "assets": [
+            {
+              "unit_id": "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[2]/figure#fig-flow[1]",
+              "kind": "svg",
+              "kinds": [
+                "svg"
+              ],
+              "available": true,
+              "title": "Figure 1 · Flow diagram Energy moves from the source to the surroundings.",
+              "locator": {
+                "path": "tests/fixtures/t43/minimal_reused_figure.html",
+                "line": 12,
+                "column": 5,
+                "element": 34
+              }
+            }
+          ],
+          "source": {
+            "path": "tests/fixtures/t43/minimal_reused_figure.html",
+            "sha256": "ddbb8902d3728802cbc3ea6da717684570598849b2398a00715abee99429a160",
+            "locators": [
+              {
+                "unit_id": "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[2]/h3[1]",
+                "role": "main",
+                "path": "tests/fixtures/t43/minimal_reused_figure.html",
+                "line": 10,
+                "column": 5,
+                "element": 25
+              },
+              {
+                "unit_id": "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[2]/p[1]",
+                "role": "main",
+                "path": "tests/fixtures/t43/minimal_reused_figure.html",
+                "line": 11,
+                "column": 5,
+                "element": 28
+              },
+              {
+                "unit_id": "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[2]/figure#fig-flow[1]",
+                "role": "main",
+                "path": "tests/fixtures/t43/minimal_reused_figure.html",
+                "line": 12,
+                "column": 5,
+                "element": 34
+              },
+              {
+                "unit_id": "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[2]/p[2]",
+                "role": "main",
+                "path": "tests/fixtures/t43/minimal_reused_figure.html",
+                "line": 16,
+                "column": 5,
+                "element": 47
+              }
+            ]
+          },
+          "legacy_block_ids": [],
+          "diagnostics": []
+        },
+        {
+          "segment_id": "reused-figure:seg:3",
+          "target": "reused-figure",
+          "order": 3,
+          "title": "Applying the diagram again",
+          "display_intent": "explain",
+          "main_units": [
+            "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[2]/h3[2]",
+            "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[2]/p[3]",
+            "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[2]/p[4]"
+          ],
+          "context_units": [
+            "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[2]/figure#fig-flow[1]"
+          ],
+          "assets": [
+            {
+              "unit_id": "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[2]/figure#fig-flow[1]",
+              "kind": "svg",
+              "kinds": [
+                "svg"
+              ],
+              "available": true,
+              "title": "Figure 1 · Flow diagram Energy moves from the source to the surroundings.",
+              "locator": {
+                "path": "tests/fixtures/t43/minimal_reused_figure.html",
+                "line": 12,
+                "column": 5,
+                "element": 34
+              }
+            }
+          ],
+          "source": {
+            "path": "tests/fixtures/t43/minimal_reused_figure.html",
+            "sha256": "ddbb8902d3728802cbc3ea6da717684570598849b2398a00715abee99429a160",
+            "locators": [
+              {
+                "unit_id": "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[2]/h3[2]",
+                "role": "main",
+                "path": "tests/fixtures/t43/minimal_reused_figure.html",
+                "line": 17,
+                "column": 5,
+                "element": 50
+              },
+              {
+                "unit_id": "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[2]/p[3]",
+                "role": "main",
+                "path": "tests/fixtures/t43/minimal_reused_figure.html",
+                "line": 18,
+                "column": 5,
+                "element": 53
+              },
+              {
+                "unit_id": "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[2]/p[4]",
+                "role": "main",
+                "path": "tests/fixtures/t43/minimal_reused_figure.html",
+                "line": 19,
+                "column": 5,
+                "element": 59
+              },
+              {
+                "unit_id": "/html[1]/body[1]/main#main[1]/section#reused-figure[1]/div[2]/figure#fig-flow[1]",
+                "role": "context",
+                "path": "tests/fixtures/t43/minimal_reused_figure.html",
+                "line": 12,
+                "column": 5,
+                "element": 34
+              }
+            ]
+          },
+          "legacy_block_ids": [],
+          "diagnostics": []
+        }
+      ],
+      "diagnostics": []
+    }
+  ],
+  "diagnostics": [],
+  "summary": {
+    "targets": 1,
+    "segments": 3,
+    "main_units": 9,
+    "context_references": 1,
+    "assets": 2
+  }
+}

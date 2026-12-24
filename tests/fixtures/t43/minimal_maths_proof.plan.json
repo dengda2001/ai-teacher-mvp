@@ -1,0 +1,182 @@
+{
+  "schema": "source-plan-v1",
+  "rules_version": "default-plan-v1",
+  "status": "ok",
+  "reason": null,
+  "source": {
+    "path": "tests/fixtures/t43/minimal_maths_proof.html",
+    "sha256": "4c677c1f1a56b2fdefc69fa509ecd800e29fe23ed6dfa906aa02ee26c8319c65"
+  },
+  "targets": [
+    {
+      "target": "sum-proof",
+      "title": "Sum of the first n squares",
+      "segments": [
+        {
+          "segment_id": "sum-proof:seg:1",
+          "target": "sum-proof",
+          "order": 1,
+          "title": "Sum of the first n squares",
+          "display_intent": "explain",
+          "main_units": [
+            "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[1]/div[1]/div[1]",
+            "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[1]/div[1]/h2#sum-proof-title[1]",
+            "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[1]/div[1]/p[1]"
+          ],
+          "context_units": [],
+          "assets": [],
+          "source": {
+            "path": "tests/fixtures/t43/minimal_maths_proof.html",
+            "sha256": "4c677c1f1a56b2fdefc69fa509ecd800e29fe23ed6dfa906aa02ee26c8319c65",
+            "locators": [
+              {
+                "unit_id": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[1]/div[1]/div[1]",
+                "role": "main",
+                "path": "tests/fixtures/t43/minimal_maths_proof.html",
+                "line": 6,
+                "column": 5,
+                "element": 16
+              },
+              {
+                "unit_id": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[1]/div[1]/h2#sum-proof-title[1]",
+                "role": "main",
+                "path": "tests/fixtures/t43/minimal_maths_proof.html",
+                "line": 7,
+                "column": 5,
+                "element": 19
+              },
+              {
+                "unit_id": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[1]/div[1]/p[1]",
+                "role": "main",
+                "path": "tests/fixtures/t43/minimal_maths_proof.html",
+                "line": 8,
+                "column": 5,
+                "element": 22
+              }
+            ]
+          },
+          "legacy_block_ids": [],
+          "diagnostics": []
+        },
+        {
+          "segment_id": "sum-proof:seg:2",
+          "target": "sum-proof",
+          "order": 2,
+          "title": "The formula follows from a telescoping sum",
+          "display_intent": "formula",
+          "main_units": [
+            "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]/h4[1]",
+            "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]/p[1]",
+            "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]/div[1]",
+            "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]/p[2]",
+            "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]/div[2]",
+            "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]/p[3]",
+            "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]/div[3]",
+            "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]/p[4]",
+            "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]/div[4]",
+            "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]/p[5]"
+          ],
+          "context_units": [],
+          "assets": [],
+          "source": {
+            "path": "tests/fixtures/t43/minimal_maths_proof.html",
+            "sha256": "4c677c1f1a56b2fdefc69fa509ecd800e29fe23ed6dfa906aa02ee26c8319c65",
+            "locators": [
+              {
+                "unit_id": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]/h4[1]",
+                "role": "main",
+                "path": "tests/fixtures/t43/minimal_maths_proof.html",
+                "line": 11,
+                "column": 5,
+                "element": 28
+              },
+              {
+                "unit_id": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]/p[1]",
+                "role": "main",
+                "path": "tests/fixtures/t43/minimal_maths_proof.html",
+                "line": 12,
+                "column": 5,
+                "element": 31
+              },
+              {
+                "unit_id": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]/div[1]",
+                "role": "main",
+                "path": "tests/fixtures/t43/minimal_maths_proof.html",
+                "line": 13,
+                "column": 5,
+                "element": 34
+              },
+              {
+                "unit_id": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]/p[2]",
+                "role": "main",
+                "path": "tests/fixtures/t43/minimal_maths_proof.html",
+                "line": 14,
+                "column": 5,
+                "element": 40
+              },
+              {
+                "unit_id": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]/div[2]",
+                "role": "main",
+                "path": "tests/fixtures/t43/minimal_maths_proof.html",
+                "line": 15,
+                "column": 5,
+                "element": 43
+              },
+              {
+                "unit_id": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]/p[3]",
+                "role": "main",
+                "path": "tests/fixtures/t43/minimal_maths_proof.html",
+                "line": 16,
+                "column": 5,
+                "element": 55
+              },
+              {
+                "unit_id": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]/div[3]",
+                "role": "main",
+                "path": "tests/fixtures/t43/minimal_maths_proof.html",
+                "line": 17,
+                "column": 5,
+                "element": 58
+              },
+              {
+                "unit_id": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]/p[4]",
+                "role": "main",
+                "path": "tests/fixtures/t43/minimal_maths_proof.html",
+                "line": 18,
+                "column": 5,
+                "element": 66
+              },
+              {
+                "unit_id": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]/div[4]",
+                "role": "main",
+                "path": "tests/fixtures/t43/minimal_maths_proof.html",
+                "line": 19,
+                "column": 5,
+                "element": 69
+              },
+              {
+                "unit_id": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]/p[5]",
+                "role": "main",
+                "path": "tests/fixtures/t43/minimal_maths_proof.html",
+                "line": 20,
+                "column": 5,
+                "element": 75
+              }
+            ]
+          },
+          "legacy_block_ids": [],
+          "diagnostics": []
+        }
+      ],
+      "diagnostics": []
+    }
+  ],
+  "diagnostics": [],
+  "summary": {
+    "targets": 1,
+    "segments": 2,
+    "main_units": 13,
+    "context_references": 0,
+    "assets": 0
+  }
+}

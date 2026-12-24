@@ -1,0 +1,420 @@
+{
+  "schema": "source-units-v1",
+  "status": "ok",
+  "reason": null,
+  "source": {
+    "path": "tests/fixtures/t43/minimal_maths_proof.html",
+    "sha256": "4c677c1f1a56b2fdefc69fa509ecd800e29fe23ed6dfa906aa02ee26c8319c65"
+  },
+  "units": [
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]",
+      "kind": "section",
+      "variant": null,
+      "role": "container",
+      "visibility": "student",
+      "parent": null,
+      "children": [
+        "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[1]/div[1]/div[1]",
+        "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[1]/div[1]/h2#sum-proof-title[1]",
+        "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[1]/div[1]/p[1]",
+        "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]"
+      ],
+      "target": "sum-proof",
+      "anchor": "sum-proof",
+      "order": 1,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_maths_proof.html",
+        "line": 4,
+        "column": 1,
+        "element": 11
+      },
+      "text": "01 · Proof\nSum of the first n squares\nAssume n is a positive integer and check the starting case before the algebra.\nThe formula follows from a telescoping sum\nAssumption: n is a positive integer. The base case for n = 1 is checked directly.\n1^{2} = (1 × 2 × 3)/(6) = 1\nSubtract the identity for k from the identity for k + 1.\n(k + 1)^{3} − k^{3} = 3k^{2} + 3k + 1\nDivide both sides by 3 and rearrange the terms.\n(k + 1)^{2} = ((k + 1)(k + 2)(2k + 3))/(6) − (k(k + 1)(2k + 1))/(6) + (k + 1)^{2}\nCollect the common factors in the numerator.\n((k + 1)(k + 2)(2k + 3) + 6(k + 1)^{2} − k(k + 1)(2k + 1))/(6) = ((k + 1)(k + 2)(2k + 3))/(6)\nConclusion: the formula holds for every positive integer n by induction.",
+      "content": {
+        "title": "Sum of the first n squares",
+        "eyebrow": "01 · Proof"
+      },
+      "references": [
+        {
+          "relation": "aria-labelledby",
+          "target": "sum-proof-title",
+          "unit_id": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[1]/div[1]/h2#sum-proof-title[1]"
+        }
+      ]
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[1]/div[1]/div[1]",
+      "kind": "eyebrow",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]",
+      "children": [],
+      "target": "sum-proof",
+      "anchor": null,
+      "order": 2,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[1]/div[1]/div[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_maths_proof.html",
+        "line": 6,
+        "column": 5,
+        "element": 16
+      },
+      "text": "01 · Proof",
+      "content": {},
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[1]/div[1]/h2#sum-proof-title[1]",
+      "kind": "heading",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]",
+      "children": [],
+      "target": "sum-proof",
+      "anchor": "sum-proof-title",
+      "order": 3,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[1]/div[1]/h2#sum-proof-title[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_maths_proof.html",
+        "line": 7,
+        "column": 5,
+        "element": 19
+      },
+      "text": "Sum of the first n squares",
+      "content": {
+        "level": 2
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[1]/div[1]/p[1]",
+      "kind": "paragraph",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]",
+      "children": [],
+      "target": "sum-proof",
+      "anchor": null,
+      "order": 4,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[1]/div[1]/p[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_maths_proof.html",
+        "line": 8,
+        "column": 5,
+        "element": 22
+      },
+      "text": "Assume n is a positive integer and check the starting case before the algebra.",
+      "content": {
+        "tag": "p"
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]",
+      "kind": "block",
+      "variant": "teaching",
+      "role": "container",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]",
+      "children": [
+        "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]/h4[1]",
+        "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]/p[1]",
+        "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]/div[1]",
+        "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]/p[2]",
+        "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]/div[2]",
+        "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]/p[3]",
+        "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]/div[3]",
+        "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]/p[4]",
+        "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]/div[4]",
+        "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]/p[5]"
+      ],
+      "target": "sum-proof",
+      "anchor": null,
+      "order": 5,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_maths_proof.html",
+        "line": 10,
+        "column": 3,
+        "element": 26
+      },
+      "text": "The formula follows from a telescoping sum\nAssumption: n is a positive integer. The base case for n = 1 is checked directly.\n1^{2} = (1 × 2 × 3)/(6) = 1\nSubtract the identity for k from the identity for k + 1.\n(k + 1)^{3} − k^{3} = 3k^{2} + 3k + 1\nDivide both sides by 3 and rearrange the terms.\n(k + 1)^{2} = ((k + 1)(k + 2)(2k + 3))/(6) − (k(k + 1)(2k + 1))/(6) + (k + 1)^{2}\nCollect the common factors in the numerator.\n((k + 1)(k + 2)(2k + 3) + 6(k + 1)^{2} − k(k + 1)(2k + 1))/(6) = ((k + 1)(k + 2)(2k + 3))/(6)\nConclusion: the formula holds for every positive integer n by induction.",
+      "content": {
+        "classes": [
+          "card",
+          "teaching"
+        ]
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]/h4[1]",
+      "kind": "heading",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]",
+      "children": [],
+      "target": "sum-proof",
+      "anchor": null,
+      "order": 6,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]/h4[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_maths_proof.html",
+        "line": 11,
+        "column": 5,
+        "element": 28
+      },
+      "text": "The formula follows from a telescoping sum",
+      "content": {
+        "level": 4
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]/p[1]",
+      "kind": "paragraph",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]",
+      "children": [],
+      "target": "sum-proof",
+      "anchor": null,
+      "order": 7,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]/p[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_maths_proof.html",
+        "line": 12,
+        "column": 5,
+        "element": 31
+      },
+      "text": "Assumption: n is a positive integer. The base case for n = 1 is checked directly.",
+      "content": {
+        "tag": "p"
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]/div[1]",
+      "kind": "equation",
+      "variant": "equation",
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]",
+      "children": [],
+      "target": "sum-proof",
+      "anchor": null,
+      "order": 8,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]/div[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_maths_proof.html",
+        "line": 13,
+        "column": 5,
+        "element": 34
+      },
+      "text": "1^{2} = (1 × 2 × 3)/(6) = 1",
+      "content": {
+        "title": "",
+        "lines": [
+          "1^{2} = (1 × 2 × 3)/(6) = 1"
+        ]
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]/p[2]",
+      "kind": "paragraph",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]",
+      "children": [],
+      "target": "sum-proof",
+      "anchor": null,
+      "order": 9,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]/p[2]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_maths_proof.html",
+        "line": 14,
+        "column": 5,
+        "element": 40
+      },
+      "text": "Subtract the identity for k from the identity for k + 1.",
+      "content": {
+        "tag": "p"
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]/div[2]",
+      "kind": "equation",
+      "variant": "equation",
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]",
+      "children": [],
+      "target": "sum-proof",
+      "anchor": null,
+      "order": 10,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]/div[2]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_maths_proof.html",
+        "line": 15,
+        "column": 5,
+        "element": 43
+      },
+      "text": "(k + 1)^{3} − k^{3} = 3k^{2} + 3k + 1",
+      "content": {
+        "title": "",
+        "lines": [
+          "(k + 1)^{3} − k^{3} = 3k^{2} + 3k + 1"
+        ]
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]/p[3]",
+      "kind": "paragraph",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]",
+      "children": [],
+      "target": "sum-proof",
+      "anchor": null,
+      "order": 11,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]/p[3]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_maths_proof.html",
+        "line": 16,
+        "column": 5,
+        "element": 55
+      },
+      "text": "Divide both sides by 3 and rearrange the terms.",
+      "content": {
+        "tag": "p"
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]/div[3]",
+      "kind": "equation",
+      "variant": "equation",
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]",
+      "children": [],
+      "target": "sum-proof",
+      "anchor": null,
+      "order": 12,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]/div[3]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_maths_proof.html",
+        "line": 17,
+        "column": 5,
+        "element": 58
+      },
+      "text": "(k + 1)^{2} = ((k + 1)(k + 2)(2k + 3))/(6) − (k(k + 1)(2k + 1))/(6) + (k + 1)^{2}",
+      "content": {
+        "title": "",
+        "lines": [
+          "(k + 1)^{2} = ((k + 1)(k + 2)(2k + 3))/(6) − (k(k + 1)(2k + 1))/(6) + (k + 1)^{2}"
+        ]
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]/p[4]",
+      "kind": "paragraph",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]",
+      "children": [],
+      "target": "sum-proof",
+      "anchor": null,
+      "order": 13,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]/p[4]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_maths_proof.html",
+        "line": 18,
+        "column": 5,
+        "element": 66
+      },
+      "text": "Collect the common factors in the numerator.",
+      "content": {
+        "tag": "p"
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]/div[4]",
+      "kind": "equation",
+      "variant": "equation",
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]",
+      "children": [],
+      "target": "sum-proof",
+      "anchor": null,
+      "order": 14,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]/div[4]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_maths_proof.html",
+        "line": 19,
+        "column": 5,
+        "element": 69
+      },
+      "text": "((k + 1)(k + 2)(2k + 3) + 6(k + 1)^{2} − k(k + 1)(2k + 1))/(6) = ((k + 1)(k + 2)(2k + 3))/(6)",
+      "content": {
+        "title": "",
+        "lines": [
+          "((k + 1)(k + 2)(2k + 3) + 6(k + 1)^{2} − k(k + 1)(2k + 1))/(6) = ((k + 1)(k + 2)(2k + 3))/(6)"
+        ]
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]/p[5]",
+      "kind": "paragraph",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]",
+      "children": [],
+      "target": "sum-proof",
+      "anchor": null,
+      "order": 15,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#sum-proof[1]/div[2]/p[5]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_maths_proof.html",
+        "line": 20,
+        "column": 5,
+        "element": 75
+      },
+      "text": "Conclusion: the formula holds for every positive integer n by induction.",
+      "content": {
+        "tag": "p"
+      },
+      "references": []
+    }
+  ],
+  "diagnostics": [],
+  "stats": {
+    "units": 15,
+    "by_kind": {
+      "block": 1,
+      "equation": 4,
+      "eyebrow": 1,
+      "heading": 2,
+      "paragraph": 6,
+      "section": 1
+    },
+    "diagnostics": 0
+  }
+}
