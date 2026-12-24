@@ -1,0 +1,82 @@
+{
+  "status": "ok",
+  "source": {
+    "path": "data/source/new-book/Chem/chemical_equilibrium.html",
+    "sha256": "f5cf52b0084eb6c9730a79531e429dba75e441862bb1bc8e69bbcc4dca72795a"
+  },
+  "stats": {
+    "units": 413,
+    "by_kind": {
+      "block": 37,
+      "equation": 47,
+      "eyebrow": 11,
+      "figure": 3,
+      "heading": 59,
+      "note": 8,
+      "paragraph": 211,
+      "question": 9,
+      "section": 8,
+      "solution": 12,
+      "table": 8
+    },
+    "diagnostics": 1
+  },
+  "diagnostics": [
+    {
+      "code": "unknown_embed",
+      "detail": "",
+      "line": 230,
+      "column": 1,
+      "element": 343
+    }
+  ],
+  "plan_status": "ok",
+  "plan_summary": {
+    "targets": 8,
+    "segments": 42,
+    "main_units": 196,
+    "context_references": 0,
+    "assets": 0
+  },
+  "plan_valid": true,
+  "plan_errors": [],
+  "plan_warnings": [],
+  "plan_targets": [
+    {
+      "target": "overview",
+      "segments": 3
+    },
+    {
+      "target": "equilibrium",
+      "segments": 4
+    },
+    {
+      "target": "kc",
+      "segments": 6
+    },
+    {
+      "target": "calculations",
+      "segments": 8
+    },
+    {
+      "target": "shifts",
+      "segments": 10
+    },
+    {
+      "target": "investigation",
+      "segments": 6
+    },
+    {
+      "target": "sec-practice",
+      "segments": 4
+    },
+    {
+      "target": "review",
+      "segments": 1
+    }
+  ],
+  "plan_diag_codes": {
+    "cross_target_reference_ignored": 1,
+    "unknown_embed": 1
+  }
+}

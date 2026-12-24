@@ -1,0 +1,9 @@
+{
+  "chapter_id": "chem-chemical-equilibrium",
+  "sha256": "f5cf52b0084eb6c9730a79531e429dba75e441862bb1bc8e69bbcc4dca72795a",
+  "subject_code": "chemistry",
+  "subject_name": "Chemistry",
+  "ordinal": 1,
+  "skills": ["equilibrium"],
+  "practice": {}
+}

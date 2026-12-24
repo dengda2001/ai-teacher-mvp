@@ -1,0 +1,120 @@
+{
+  "status": "ok",
+  "source": {
+    "path": "data/source/new-book/Maths/3. length_area_volume.html",
+    "sha256": "1c25e4d55f3acecfa628a0f724c9d41fe430d6afae9dab771bad5b956ffca241"
+  },
+  "stats": {
+    "units": 632,
+    "by_kind": {
+      "block": 67,
+      "equation": 24,
+      "eyebrow": 15,
+      "figure": 43,
+      "heading": 87,
+      "note": 19,
+      "paragraph": 310,
+      "question": 19,
+      "resource": 4,
+      "section": 12,
+      "solution": 27,
+      "table": 5
+    },
+    "diagnostics": 4
+  },
+  "diagnostics": [
+    {
+      "code": "dynamic_resource",
+      "detail": "canvas",
+      "line": 207,
+      "column": 6353,
+      "element": 2009
+    },
+    {
+      "code": "dynamic_resource",
+      "detail": "canvas",
+      "line": 207,
+      "column": 9388,
+      "element": 2083
+    },
+    {
+      "code": "dynamic_resource",
+      "detail": "canvas",
+      "line": 207,
+      "column": 12291,
+      "element": 2175
+    },
+    {
+      "code": "dynamic_resource",
+      "detail": "canvas",
+      "line": 211,
+      "column": 206,
+      "element": 2575
+    }
+  ],
+  "plan_status": "ok",
+  "plan_summary": {
+    "targets": 12,
+    "segments": 63,
+    "main_units": 242,
+    "context_references": 0,
+    "assets": 29
+  },
+  "plan_valid": true,
+  "plan_errors": [],
+  "plan_warnings": [],
+  "plan_targets": [
+    {
+      "target": "overview",
+      "segments": 3
+    },
+    {
+      "target": "units",
+      "segments": 4
+    },
+    {
+      "target": "length-area",
+      "segments": 9
+    },
+    {
+      "target": "circles",
+      "segments": 11
+    },
+    {
+      "target": "trapezoids",
+      "segments": 6
+    },
+    {
+      "target": "solids",
+      "segments": 7
+    },
+    {
+      "target": "studio",
+      "segments": 2
+    },
+    {
+      "target": "nets",
+      "segments": 7
+    },
+    {
+      "target": "cuts",
+      "segments": 7
+    },
+    {
+      "target": "workbook",
+      "segments": 3
+    },
+    {
+      "target": "exam",
+      "segments": 1
+    },
+    {
+      "target": "review",
+      "segments": 3
+    }
+  ],
+  "plan_diag_codes": {
+    "cross_target_reference_ignored": 1,
+    "dynamic_resource": 4
+  }
+}

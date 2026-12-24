@@ -1,0 +1,12 @@
+Traceback (most recent call last):
+  File "<frozen runpy>", line 203, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/Users/dd/projects/ai-teacher-mvp/app/course_import.py", line 186, in <module>
+    main()
+    ~~~~^^
+  File "/Users/dd/projects/ai-teacher-mvp/app/course_import.py", line 182, in main
+    print(json.dumps(stage_course(db, bundle), ensure_ascii=False))
+                     ~~~~~~~~~~~~^^^^^^^^^^^^
+  File "/Users/dd/projects/ai-teacher-mvp/app/course_import.py", line 53, in stage_course
+    raise ValueError("教学节点缺讲义或关联了其他章节")
+ValueError: 教学节点缺讲义或关联了其他章节
