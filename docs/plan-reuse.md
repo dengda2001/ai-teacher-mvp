@@ -62,7 +62,7 @@ T43.3 在不替换现有 LangGraph（prepare → review_prev/explain_plan → ex
 
 ## 6. 首验运行说明（T48、T49 同一提交）
 
-- **同一代码提交**：T43.3 实现提交为 `（待实现提交后补录）`（归档/日志提交不改代码，可视为同一代码树）。T48 化学平衡与 T49 长度、面积与体积首验须在该提交、同一配置（默认 `AIT_PLAN_LANGUAGE=en`，不覆盖规则/素材版本，不启用模型辅助分组 T43.4）下，用两份**全新临时库**分别按正常导入流程完成；先冻结两份首验报告，再修复共性缺陷。
+- **同一代码提交**：T43.3 实现提交为 `0f3cd87`（归档/日志提交不改代码，可视为同一代码树）。T48 化学平衡与 T49 长度、面积与体积首验须在该提交、同一配置（默认 `AIT_PLAN_LANGUAGE=en`，不覆盖规则/素材版本，不启用模型辅助分组 T43.4）下，用两份**全新临时库**分别按正常导入流程完成；先冻结两份首验报告，再修复共性缺陷。
 - **样本摘要核对**：T48 `data/source/new-book/Chem/chemical_equilibrium.html` = `f5cf52b0084eb6c9730a79531e429dba75e441862bb1bc8e69bbcc4dca72795a`；T49 `data/source/new-book/Maths/3. length_area_volume.html` = `1c25e4d55f3acecfa628a0f724c9d41fe430d6afae9dab771bad5b956ffca241`（与对应 PRD 一致）。首验不得修改原教材或为通过而写章节特例。
 - **记录字段**：源路径/摘要、导入阶段与结果、`source_structure_snapshot` 的 `id/source_sha256/structure_sha256`、`lesson_plan_version` 的 `id/plan_key/rules_version/asset_version/language`、课次 `plan_version_id`、`lesson.plan.mode/capability`、分段数与各段标题/主块数、覆盖报告与题目审核结果、异常/回退原因与耗时；缺导出或映射时保留失败阶段与原因，不自动发布。
 - **复现检查**：

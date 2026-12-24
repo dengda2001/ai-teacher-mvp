@@ -7,7 +7,7 @@
 
 ## 接手入口（2026-12-24）
 
-下一项为 [T43.3](../.trellis/tasks/12-24-teach-t43-3/prd.md)。先读 [背景](../.trellis/tasks/12-24-teach-t43/prd.md)、[执行交接](../.trellis/tasks/12-24-teach-t43/implement.md) 和对应子任务三份文档。T41、T42、T43.1、T43.2 已归档。下方历史批次保留原排期，实际状态查 task.json。
+T43.1–T43.3（P0 开发完成点）已归档。下一项为 [T48 化学平衡独立验收](../.trellis/tasks/12-24-teach-t48/prd.md)，随后按顺序完成 [T49 长度、面积与体积独立验收](../.trellis/tasks/12-24-teach-t49/prd.md)；两份首验须在 T43.3 实现提交 `0f3cd87` 与同一配置上完成并先冻结报告，再修复共性缺陷。先读 [背景](../.trellis/tasks/12-24-teach-t43/prd.md)、[执行交接](../.trellis/tasks/12-24-teach-t43/implement.md) 和 [计划复用运行说明](plan-reuse.md)。T41、T42 已归档。下方历史批次保留原排期，实际状态查 task.json。
 
 1. T43.1 → T43.2 → T43.3，每次只完成和提交一个子任务。保留现有教学图，默认按原文生成计划。
 2. 在同一提交上执行 T48、T49 首验，两份报告保存后再修复共性缺陷。T43.4 仅按需评估。
@@ -96,7 +96,7 @@
 |[T43 教材结构与可复用教学计划 P0](../.trellis/tasks/12-24-teach-t43/prd.md)|42|父任务，以下前三项构成 P0。|
 |[T43.1 来源结构 P0](../.trellis/tasks/archive/2026-12/12-24-teach-t43-1/prd.md)|42|保留原文、素材和题解边界。|
 |[T43.2 默认计划 P0](../.trellis/tasks/archive/2026-12/12-24-teach-t43-2/prd.md)|43.1|按结构分组，校验覆盖与顺序。|
-|[T43.3 教学图接入 P0](../.trellis/tasks/12-24-teach-t43-3/prd.md)|43.2|缓存复用、旧课续学和回退。|
+|[T43.3 教学图接入 P0](../.trellis/tasks/archive/2026-12/12-24-teach-t43-3/prd.md)|43.2|缓存复用、旧课续学和回退。|
 |[T43.4 辅助分组评估 P2 可选](../.trellis/tasks/12-24-teach-t43-4/prd.md)|48、49 首验后|存在规则难解的缺口才评估，不默认启用模型。|
 |[T44 教学策略与理解检查 P1](../.trellis/tasks/12-24-teach-t44/prd.md)|41、43.3、13|统一教学策略与理解检查，支持课堂决策。|
 |[T45 PC 课堂布局与节奏 P1](../.trellis/tasks/12-24-teach-t45/prd.md)|43.3|按内容和学生状态调整课堂布局与学习节奏。|
