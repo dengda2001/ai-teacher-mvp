@@ -2,14 +2,18 @@
 
 通过正常导入流程验证未参与开发的教材。
 
-依赖　T41–T45 完成且 T46 基线可用
+依赖　首验只依赖 T41–T43。完整复测另需 T44、T45 和 T46 全章模拟能力。
 
-原始样本 [length_area_volume.html](../../../data/source/holdout/length_area_volume.html)，SHA-256 为 `1c25e4d55f3acecfa628a0f724c9d41fe430d6afae9dab771bad5b956ffca241`。
+原始样本 [length_area_volume.html](../../../data/source/new-book/Maths/3.%20length_area_volume.html)，SHA-256 为 `1c25e4d55f3acecfa628a0f724c9d41fe430d6afae9dab771bad5b956ffca241`。
 
 逐项核对图形和题干关联、尺寸标注、面积与体积单位、多步计算及 PC 图文对照。记录跨章链接 real_numbers.html 缺失，不将其当成本章插图。
 
-## 验收
+## P0 首验
 
 - [ ] 保留首次无修改导入报告，逐项目对照原文和可用教学素材。
-- [ ] 隔离库运行 T46，抽查讲解与反馈，记录 PC 截图、人工分钟数、费用和阻塞项。
+- [ ] 核对覆盖报告、题目审核与学习证据，验证备课来源、重复开课复用和异常降级，抽查设问闭合与例题去重。无需 T46，无法导入则记录阻塞。
 - [ ] 专属代码或提示词才能通过时首次验收失败。通用修复后保留原结果并复测。
+
+## P1 完整复测
+
+- [ ] 隔离库运行 T46，抽查讲解与反馈，记录 PC 截图、人工分钟数、费用和阻塞项。

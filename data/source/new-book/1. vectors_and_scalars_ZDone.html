@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en-IE">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="description" content="A short Leaving Certificate Higher Level Physics lesson: scalars, vectors, distance and displacement, vector addition and perpendicular components. Includes an interactive diagram and worked answers.">
+<title>Vectors and Scalars | Zr Academy of Education</title>
+<style>
+:root{--ink:#211b32;--muted:#675d7d;--bg:#faf8ff;--paper:#fff;--navy:#23183f;--purple:#5a38c6;--violet:#6d4bd8;--pale:#f2ecff;--line:#e3ddf3;--red:#c93552;--shadow:0 12px 36px rgba(58,25,121,.065);--radius:18px;--sidebar:248px}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:98px}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}button,input,select{font:inherit}a{color:var(--purple);text-underline-offset:3px}button,a,input,summary{outline-offset:4px}button:focus-visible,a:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--violet)}button{cursor:pointer}button:disabled{opacity:.6;cursor:default}h1,h2,h3,h4,p,figure{margin:0 0 15px}p:last-child{margin-bottom:0}h1,h2{letter-spacing:-.035em;line-height:1.12}h1{font-size:clamp(44px,5.1vw,70px);font-weight:740}h2{font-size:clamp(28px,3vw,37px)}h3{font-size:21px;line-height:1.35;letter-spacing:-.02em}h4{font-size:16px;line-height:1.45;margin-bottom:7px}strong{font-weight:700}sub,sup{line-height:0}.small{font-size:14px;line-height:1.7}.muted{color:var(--muted)}.eyebrow{font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:.14em;margin-bottom:12px;color:var(--purple)}.pill{display:inline-flex;align-items:center;padding:4px 11px;border-radius:30px;font-size:11px;font-weight:700;letter-spacing:.04em;border:1px solid #d6cbf7;background:var(--pale);color:var(--purple)}.btn{display:inline-flex;align-items:center;justify-content:center;min-height:40px;border:1px solid #d9d1f0;border-radius:9px;padding:8px 14px;background:#fff;color:var(--ink);font-size:13px;font-weight:650;line-height:1.4;text-decoration:none;gap:7px}.btn:hover{background:var(--pale)}.btn.primary{background:var(--purple);border-color:var(--purple);color:#fff}.btn.primary:hover{background:#4527a5}.btn[aria-pressed="true"]{background:var(--purple);color:white}.btn.small-btn{padding:6px 10px;min-height:34px;font-size:12px}.actions,.button-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.button-row{margin-top:14px}.skip{position:fixed;top:-90px;left:16px;z-index:100;background:#fff;padding:10px 16px}.skip:focus{top:12px}.sidebar{width:var(--sidebar);position:fixed;inset:0 auto 0 0;z-index:40;background:var(--navy);padding:29px 23px;color:#d7ccf1;display:flex;flex-direction:column;overflow-y:auto}.brand{font-size:17px;line-height:1.4;color:white;text-decoration:none;font-weight:750;padding-bottom:27px;border-bottom:1px solid #5d4c87}.brand small{display:block;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:#d7ccf1;font-weight:500;margin-top:7px}.course-marker{display:flex;align-items:center;gap:11px;margin:24px 0 16px}.course-icon{width:43px;height:43px;display:grid;place-items:center;border:1px solid #8f7ac7;border-radius:11px;color:#e9e1ff;font:24px Georgia,serif}.course-marker .small{font-size:11px;line-height:1.6}.nav-list{display:flex;flex-direction:column;gap:5px}.nav-list a{display:flex;align-items:center;gap:10px;padding:11px;border-radius:8px;color:#d7ccf1;text-decoration:none;font-size:12px;line-height:1.45}.nav-list a span{font-size:10px;min-width:18px}.nav-list a:hover,.nav-list a.active{background:#45316f;color:#fff}.nav-list a.active{box-shadow:inset 3px 0 #ccb8ff}.sidebar-bottom{margin-top:auto;padding-top:28px}.progress-title{display:flex;justify-content:space-between;font-size:11px;margin-bottom:9px}.progress-track{height:5px;background:#4d3c76;border-radius:5px;overflow:hidden}.progress-fill{height:100%;width:0;background:#b69cff;transition:width .25s}.privacy-note{font-size:10px;line-height:1.7;color:#c8bce6;margin-top:12px}.topbar{margin-left:var(--sidebar);position:sticky;top:0;z-index:30;min-height:71px;background:rgba(250,248,255,.97);border-bottom:1px solid var(--line);padding:13px clamp(23px,4vw,60px);display:flex;align-items:center;justify-content:space-between;gap:16px;backdrop-filter:blur(8px)}.topbar-title{font-size:12px;color:var(--muted)}.topbar-title strong{color:var(--purple)}.menu-button{display:none}.page{margin-left:var(--sidebar)}main{max-width:1220px;margin:auto;padding:38px clamp(23px,4vw,60px) 40px}.hero{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(235px,1fr);gap:30px;background:linear-gradient(135deg,#25164c,#3c256f);color:#fff;border-radius:23px;padding:38px;margin-bottom:23px;overflow:hidden}.hero .eyebrow,.hero p{color:#e7defb}.hero h1{margin:15px 0 18px}.hero p{font-size:15px;max-width:40ch}.hero .pill{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.24);color:#f3eeff}.hero-visual{align-self:center;border:1px solid rgba(255,255,255,.24);border-radius:18px;background:rgba(255,255,255,.06);padding:23px}.hero-rule{padding:16px 0;border-top:1px solid rgba(255,255,255,.2)}.hero-rule:last-child{padding-bottom:0}.hero-rule .value{font:25px/1.45 Georgia,serif;white-space:nowrap;color:#fff;margin-bottom:5px}.hero-rule .caption{font-size:12px;line-height:1.55;color:#e7defb}.hero-rule .direction{color:#dccfff}.card{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:24px;box-shadow:var(--shadow);min-width:0}.card+.card{margin-top:18px}.grid{display:grid;gap:18px}.cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}.grid>.card+.card{margin:0}.section{margin-top:42px;scroll-margin-top:98px}.section-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;margin-bottom:19px}.section-heading .eyebrow{margin-bottom:9px}.section-heading h2{margin-bottom:7px}.section-heading p{font-size:14px;color:var(--muted);margin-bottom:0}.section-heading .pill{flex-shrink:0;margin-top:8px}.outcomes{display:grid;grid-template-columns:1fr 1fr;gap:10px}.outcome{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;background:#fff;border:1px solid var(--line);border-radius:9px;font-size:13px;line-height:1.6;cursor:pointer}.outcome input{width:17px;height:17px;accent-color:var(--purple);flex-shrink:0;margin-top:3px}.outcome:has(input:checked){background:var(--pale);border-color:#c8b9ed}.learning-route{padding:20px 24px}.learning-route .eyebrow{margin-bottom:12px}.definition{font:clamp(21px,2vw,25px)/1.5 Georgia,"Times New Roman",serif}.red-mark{background-image:linear-gradient(178deg,transparent 9%,rgba(244,55,70,.22) 14%,rgba(244,55,70,.25) 84%,transparent 91%);background-repeat:no-repeat;background-size:100% 100%;padding:0 .09em;box-decoration-break:clone;-webkit-box-decoration-break:clone}.red-mark.waiting{background-size:0% 100%}.red-mark.marked{background-size:100% 100%;transition:background-size .9s ease}.callout{border-left:4px solid var(--purple);background:var(--pale);padding:16px 20px;border-radius:0 11px 11px 0;margin-top:18px}.callout p{font-size:14px}.callout h4{font-size:14px}.examples{font-size:14px;margin:12px 0 0;color:var(--muted)}.examples strong{color:var(--ink)}.mini-result{display:grid;grid-template-columns:1fr 1fr;gap:15px;margin-top:17px;padding-top:15px;border-top:1px solid var(--line)}.mini-result .value{font-size:24px;color:var(--purple);font-weight:720;letter-spacing:-.02em;line-height:1.3}.mini-result .label{font-size:11px;color:var(--muted);margin-top:6px}.equation{font:21px/1.8 Georgia,"Times New Roman",serif;text-align:center;background:#f8f5ff;border:1px solid #e2daf7;border-radius:12px;padding:14px 10px;margin:16px 0;overflow-x:auto}.equation.compact{font-size:19px;padding:11px 8px}.equation:last-child{margin-bottom:0}.formula-row{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:12px 25px}.fraction{display:inline-flex;flex-direction:column;align-items:stretch;vertical-align:middle;text-align:center;margin:0 4px;line-height:1.25}.numerator{border-bottom:1px solid;padding:0 5px 4px}.denominator{padding:4px 5px 0}.root{display:inline-flex;align-items:flex-start;vertical-align:middle;line-height:1.1;white-space:nowrap}.root-sign{font-size:1.4em;line-height:1;transform:translateY(.08em);margin-right:-.08em}.root-arg{border-top:1.4px solid;padding:.08em .16em 0 .12em;margin-left:-.02em}.formula-note{font-size:12px;line-height:1.65;color:var(--muted)}.table-wrap{border:1px solid var(--line);border-radius:11px;overflow:auto;margin-top:12px}table{width:100%;border-collapse:collapse;text-align:left;font-size:14px;line-height:1.6}th,td{padding:11px 14px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:11px;letter-spacing:.03em;background:#f5f0ff;color:#55456c}tr:last-child td{border-bottom:0}.diagram{margin:0;border:1px solid var(--line);background:#fcfaff;border-radius:13px;padding:13px;min-width:0}.diagram svg{display:block;width:100%;height:auto;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}.diagram figcaption{font-size:11px;line-height:1.6;color:var(--muted);padding:6px 4px 0}.svg-label{font-size:15px;font-weight:650;paint-order:stroke;stroke:#fcfaff;stroke-width:6px;stroke-linejoin:round}.svg-small{font-size:12px;fill:#675d7d}.vector-lab{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(220px,1fr);gap:22px;align-items:center;margin-top:20px}.field{display:block;font-size:13px;font-weight:650;margin-bottom:16px}.field .readout{float:right;color:var(--purple)}input[type="range"]{width:100%;accent-color:var(--purple);cursor:pointer;margin:9px 0 0;display:block;min-height:27px}.lab-result{background:var(--pale);border:1px solid #ded3f7;border-radius:12px;padding:16px}.lab-result .big{font-size:30px;font-weight:720;color:var(--purple);line-height:1.3}.lab-result .direction{font-size:14px;color:var(--ink);margin-top:5px}.lab-result .caption{font-size:11px;color:var(--muted);margin-bottom:4px}.lab-maths{font:18px/1.9 Georgia,serif;margin-top:15px}.lab-maths>div{margin-top:8px}.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:11px;color:var(--muted);margin-top:6px}.legend span{display:flex;align-items:center;gap:6px}.swatch{display:inline-block;width:20px;border-top:3px solid #6d4bd8}.swatch.b{border-top:3px dashed #8e70ce}.swatch.r{border-color:var(--red)}.component-layout{display:grid;grid-template-columns:1.05fr 1fr;gap:25px;align-items:center}.source-link{font-size:10px;text-decoration:none;vertical-align:super;margin-left:3px;white-space:nowrap}.solution{border:1px solid #ddd3f3;border-radius:10px;margin-top:16px;background:#fff;overflow:hidden}summary{padding:12px 15px;font-size:13px;line-height:1.6;font-weight:650;cursor:pointer;background:#fbf9ff;color:var(--purple)}details[open]>summary{border-bottom:1px solid var(--line)}.details-body{padding:15px;font-size:14px}.details-body p{margin-bottom:10px}.details-body p:last-child{margin-bottom:0}.answer{color:var(--purple);font-weight:700}.quiz-card h3{font-size:17px;margin-bottom:12px}.quiz-card p{font-size:14px}.q-number{display:inline-grid;place-items:center;width:27px;height:27px;background:var(--pale);border-radius:7px;color:var(--purple);font-size:12px;margin-right:6px}.answer-inputs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:15px}.answer-inputs label{font-size:11px;font-weight:650}.answer-inputs input{width:100%;padding:9px 10px;border:1px solid #d8d0ef;border-radius:8px;background:#fff;min-height:41px;margin-top:4px;color:var(--ink)}.feedback{margin-top:12px;border-radius:8px;font-size:12px;line-height:1.65;padding:11px 13px;background:#f2ecff;border-left:3px solid var(--purple)}.feedback:empty{display:none}.feedback.bad{background:#fff0f4;border-color:var(--red)}.check-label{display:flex;align-items:center;gap:9px;font-size:12px;cursor:pointer}.check-label input{accent-color:var(--purple);width:16px;height:16px}.recap{background:var(--navy);color:#fff;border:0;margin-top:22px}.recap .eyebrow{color:#d8c7ff}.recap p{font-size:15px;color:#ece5fa}.references{margin-top:20px;border:1px solid var(--line);border-radius:11px;overflow:hidden}.references .details-body{font-size:12px}.references p{margin-bottom:10px}.references a{overflow-wrap:anywhere}.footer{margin-top:32px;padding-top:20px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:15px;font-size:11px;color:var(--muted)}.no-js{padding:12px 16px;border:1px solid var(--line);border-radius:10px;margin-bottom:18px;font-size:13px;background:var(--pale)}.print-only{display:none}[hidden]{display:none!important}
+@media(min-width:1550px){:root{--sidebar:268px}.sidebar{padding:32px 27px}.nav-list a{font-size:13px}}
+@media(max-width:1120px){:root{--sidebar:216px}.sidebar{padding:25px 17px}.topbar{padding:12px 27px}main{padding:29px 27px 38px}.hero{padding:29px;gap:23px;grid-template-columns:1.3fr 1fr}.hero h1{font-size:50px}.hero-visual{padding:17px}.hero-rule .value{font-size:22px}.card{padding:21px}.vector-lab{grid-template-columns:1.2fr 1fr;gap:16px}.component-layout{gap:18px}}
+@media(max-width:840px){:root{--sidebar:0px}.sidebar{width:248px;transform:translateX(-100%);transition:transform .2s}.sidebar.open{transform:translateX(0)}.menu-button{display:inline-flex}.topbar-title{display:none}.topbar .actions{margin-left:auto}.backdrop.show{position:fixed;inset:0;background:rgba(25,12,44,.38);z-index:35}.hero h1{font-size:52px}}
+@media(max-width:620px){body{font-size:15px}main{padding:21px 15px 30px}.topbar{min-height:61px;padding:10px 15px;gap:5px}.topbar .btn{font-size:11px;padding:8px 10px;min-height:35px}.actions{gap:5px}.hero{grid-template-columns:1fr;padding:26px 24px;gap:10px;border-radius:17px}.hero h1{font-size:47px}.hero-visual{display:none}.hero p{font-size:14px}.cols-2,.component-layout,.vector-lab,.outcomes{grid-template-columns:1fr}.section{margin-top:34px}.section-heading{gap:9px}.section-heading .pill{display:none}.section-heading h2{font-size:29px}.card{padding:20px 17px;border-radius:14px}.definition{font-size:23px}.learning-route{padding:18px}.equation{font-size:19px}.equation.compact{font-size:18px}.lab-controls{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}.lab-result,.lab-controls .button-row,.lab-maths{grid-column:1/-1}.lab-result .big{font-size:27px}.lab-maths{font-size:18px}.diagram{padding:8px}.component-layout .diagram{max-width:460px}.mini-result .value{font-size:21px}.footer{flex-direction:column;gap:4px}th,td{padding:10px;font-size:12px}.references .details-body{padding:13px}.callout{padding:14px 16px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*:before,*:after{transition:none!important;animation:none!important}.red-mark,.red-mark.waiting{background-size:100% 100%!important}}
+@page{size:A4;margin:14mm}
+@media print{*{box-shadow:none!important;text-shadow:none!important;animation:none!important;transition:none!important;print-color-adjust:exact;-webkit-print-color-adjust:exact}html{scroll-behavior:auto}body{font-size:9.5pt;line-height:1.5;background:#fff;color:#211b32}.sidebar,.topbar,.backdrop,.skip,.no-print,.lab-controls .field,.button-row,.feedback,.no-js{display:none!important}.page,main{margin:0;padding:0;max-width:none}.hero{display:block;background:white!important;color:var(--ink);padding:0 0 15px;border:0;border-bottom:2px solid var(--purple);border-radius:0;margin-bottom:16px}.hero h1{font-size:30pt;line-height:1.05;margin:8px 0}.hero h1 br{display:none}.hero .eyebrow,.hero p{color:var(--muted)}.hero p{font-size:9.5pt;max-width:none}.hero .pill{color:var(--purple);border-color:var(--line);background:white}.hero-visual{display:none}.section{margin-top:24px}.section-heading{margin-bottom:12px;break-after:avoid}.section-heading h2{font-size:20pt}.section-heading p{font-size:9pt}.section-heading .pill{display:none}.eyebrow{font-size:7.5pt;margin-bottom:6px}.card{padding:14px;border-radius:9px}.card+.card{margin-top:12px}.grid{gap:12px}.cols-2{grid-template-columns:1fr 1fr}.outcomes{grid-template-columns:1fr 1fr;gap:7px}.outcome{font-size:8pt;padding:7px 9px}.outcome input{width:12px;height:12px}.learning-route{padding:12px 14px}.definition{font-size:15pt}.small,.examples,.callout p{font-size:9pt}h3{font-size:13pt}h4{font-size:10pt}.mini-result{margin-top:10px;padding-top:10px}.mini-result .value{font-size:16pt}.mini-result .label{font-size:8pt}.equation{font-size:14pt;padding:9px;margin:10px 0}.equation.compact{font-size:13pt}.formula-note{font-size:8pt}.table-wrap{margin-top:8px}th,td{font-size:9pt;padding:7px 10px}.vector-lab{grid-template-columns:1.2fr 1fr;gap:14px;margin-top:12px}.lab-result{padding:12px}.lab-result .big{font-size:22pt}.lab-result .direction{font-size:10pt}.lab-maths{font-size:12pt}.diagram{padding:7px}.diagram figcaption,.legend{font-size:7pt}.component-layout{grid-template-columns:1fr 1fr;gap:17px}.callout{padding:12px 14px;margin-top:12px}.solution{margin-top:10px}.solution summary{font-size:9pt;padding:8px 11px}.details-body{padding:11px;font-size:9pt}.quiz-card h3{font-size:11pt}.quiz-card p{font-size:9pt}.q-number{height:21px;width:21px;font-size:8pt}.print-only{display:block}.print-working{height:42px;border-bottom:1px dotted #bdb2d1;margin-top:10px}.recap{background:#f2ecff;color:var(--ink);padding:14px}.recap p,.recap .eyebrow{color:var(--ink);font-size:9.5pt}.references{margin-top:15px}.references summary{font-size:8pt}.references .details-body{font-size:7.5pt}.footer{font-size:7.5pt;margin-top:20px;padding-top:12px}.red-mark,.red-mark.waiting{background-size:100% 100%!important}.print-no-answers .solution{display:none!important}.card,.diagram,.quiz-card,.callout,.recap,.learning-route{break-inside:avoid}#adding,#components{break-before:page}.section-heading{break-inside:avoid}.print-no-answers #practice{break-before:page}.with-print-answers #components{break-before:page}.with-print-answers #practice{break-before:page}h1,h2,h3,h4,summary{break-after:avoid}p{orphans:2;widows:2}}
+</style>
+</head>
+<body class="print-no-answers">
+<a class="skip" href="#main">Skip to lesson</a>
+<div class="backdrop" id="backdrop"></div>
+<aside class="sidebar" id="sidebar" aria-label="Lesson navigation">
+<a class="brand" href="#overview">Zr Academy<br>of Education<small>Physics classroom</small></a>
+<div class="course-marker"><span class="course-icon" aria-hidden="true">↗</span><div class="small">LEAVING CERTIFICATE<br><strong>Vectors and scalars</strong></div></div>
+<nav class="nav-list"><a class="active" href="#overview"><span>00</span>Lesson overview</a><a href="#basics"><span>01</span>Scalars and vectors</a><a href="#adding"><span>02</span>Adding vectors</a><a href="#components"><span>03</span>Resolving vectors</a><a href="#practice"><span>04</span>Practice and review</a></nav>
+<div class="sidebar-bottom"><div class="progress-title"><span>Learning outcomes checked</span><strong id="progressCount">0 / 4</strong></div><div class="progress-track" role="progressbar" id="progressBar" aria-label="Learning outcomes checked" aria-valuemin="0" aria-valuemax="4" aria-valuenow="0"><div class="progress-fill" id="progressFill"></div></div><p class="privacy-note" id="saveNotice">This lesson works offline. Your checklist is saved in this browser when available.</p></div>
+</aside>
+<header class="topbar"><button class="btn menu-button" id="menuButton" type="button" aria-controls="sidebar" aria-expanded="false">☰ Contents</button><div class="topbar-title">Leaving Certificate Physics &nbsp;/&nbsp; <strong>Higher Level</strong></div><div class="actions"><button class="btn" id="toggleAnswers" type="button" aria-pressed="false">Show all answers</button><button class="btn primary" id="printLesson" type="button">Print lesson</button></div></header>
+<div class="page"><main id="main">
+<noscript><div class="no-js">The lesson, diagrams and expandable answers are available below. Live controls need JavaScript; use your browser’s Print command to print.</div></noscript>
+<section id="overview" aria-labelledby="lessonTitle">
+<div class="hero"><div><div class="eyebrow">Leaving Certificate Physics</div><span class="pill">HIGHER LEVEL · MECHANICS</span><h1 id="lessonTitle">Vectors and<br> scalars.</h1><p>Some quantities need a size. Others need a size <strong>and a direction.</strong></p></div><div class="hero-visual"><div class="eyebrow">The central idea</div><div class="hero-rule"><div class="value">20 m s<sup>−1</sup></div><div class="caption"><strong>Speed</strong> — magnitude only.</div></div><div class="hero-rule"><div class="value">20 m s<sup>−1</sup> <span class="direction">east →</span></div><div class="caption"><strong>Velocity</strong> — direction matters too.</div></div></div></div>
+<div class="card learning-route"><div class="eyebrow">Four learning outcomes</div><div class="outcomes"><label class="outcome"><input type="checkbox" data-outcome="1"><span>Distinguish scalars from vectors.</span></label><label class="outcome"><input type="checkbox" data-outcome="2"><span>Compare distance and displacement.</span></label><label class="outcome"><input type="checkbox" data-outcome="3"><span>Find a resultant, including its direction.</span></label><label class="outcome"><input type="checkbox" data-outcome="4"><span>Resolve a vector into components.</span></label></div></div>
+</section>
+<section class="section" id="trig-start" aria-labelledby="trigStartTitle"><div class="section-heading"><div><div class="eyebrow">Start here first</div><h2 id="trigStartTitle">Trigonometry needed for this chapter.</h2><p>Before vectors at right angles and resolving vectors, remember SOH CAH TOA.</p></div></div>
+<div class="card"><div class="component-layout"><div><h3>Right-angled triangle recap</h3><p class="small">In a right-angled triangle, relative to the angle <i>θ</i>:</p><div class="equation compact"><strong>sin θ</strong> = <span class="fraction"><span class="numerator">O</span><span class="denominator">H</span></span><br><strong>cos θ</strong> = <span class="fraction"><span class="numerator">A</span><span class="denominator">H</span></span><br><strong>tan θ</strong> = <span class="fraction"><span class="numerator">O</span><span class="denominator">A</span></span></div><p class="small"><strong>A</strong> = adjacent, <strong>O</strong> = opposite, <strong>H</strong> = hypotenuse.</p><div class="callout"><p><strong>SOH CAH TOA:</strong> sine = opposite / hypotenuse, cosine = adjacent / hypotenuse, tangent = opposite / adjacent.</p></div></div><figure class="diagram"><svg viewBox="0 0 430 280" role="img" aria-labelledby="trigTitle trigDesc"><title id="trigTitle">Right-angled triangle showing adjacent, opposite and hypotenuse</title><desc id="trigDesc">A right-angled triangle with theta marked by an arc at the bottom-left corner, between adjacent side A and hypotenuse H. The 90-degree angle is marked by a square at the bottom-right corner, where adjacent side A meets opposite side O.</desc><path d="M80 220H330V90Z" fill="#f8f5ff" stroke="#6d4bd8" stroke-width="3"/><path id="trigRightAngle" d="M312 220V202H330" fill="none" stroke="#6d4bd8" stroke-width="2.2" stroke-linejoin="round"/><path id="trigThetaArc" d="M132 220A52 52 0 0 0 126.135274 196.009658" fill="none" stroke="#5a38c6" stroke-width="2.4" stroke-linecap="round"/><text x="205" y="244" text-anchor="middle" class="svg-label" fill="#5a38c6">A = adjacent</text><text x="350" y="158" text-anchor="middle" class="svg-label" fill="#7a62bb" transform="rotate(-90 350 158)">O = opposite</text><text x="228" y="142" text-anchor="middle" class="svg-label" fill="#c93552">H = hypotenuse</text><text id="trigThetaLabel" x="157.712" y="201.002" text-anchor="middle" dominant-baseline="middle" class="svg-label" fill="#5a38c6" style="font-size:18px">θ</text><text id="trigRightAngleLabel" x="304" y="191" text-anchor="middle" class="svg-label" fill="#5a38c6">90°</text></svg><figcaption>This is the triangle language used later in the lesson.</figcaption></figure></div></div>
+</section>
+
+<section class="section" id="basics" aria-labelledby="basicsTitle">
+<div class="section-heading"><div><div class="eyebrow">Vectors and scalars</div><h2 id="basicsTitle">Does direction matter?</h2></div><span class="pill">KEY DEFINITIONS</span></div>
+<div class="grid cols-2"><div class="card"><h3>A scalar</h3><p class="definition">A quantity with <span class="red-mark">magnitude only.</span></p><p class="small">Magnitude means size: the numerical value with its unit.</p><p class="examples"><strong>Examples:</strong> distance, speed, time, mass, energy and temperature.</p></div><div class="card"><h3>A vector</h3><p class="definition">A quantity with <span class="red-mark">magnitude and direction.</span></p><p class="small">Draw an arrow: its length represents magnitude; its arrowhead shows direction.</p><p class="examples"><strong>Examples:</strong> displacement, velocity, acceleration and force (including weight).</p></div></div>
+<div class="card"><h3>Distance is not displacement.</h3><p class="small"><strong>Distance</strong> is the total length of the path travelled. <strong>Displacement</strong> is the change from the initial position to the final position, with direction.</p><p class="small">Walk <strong>6 m east</strong>, then <strong>2 m west</strong> along the same straight line:</p><div class="mini-result"><div><div class="value">6 + 2 = 8 m</div><div class="label">DISTANCE · total path length</div></div><div><div class="value">6 − 2 = 4 m east</div><div class="label">DISPLACEMENT · start to finish</div></div></div></div>
+</section>
+<section class="section" id="adding" aria-labelledby="addingTitle">
+<div class="section-heading"><div><div class="eyebrow">Combining vectors</div><h2 id="addingTitle">Find the resultant.</h2><p>The resultant is the vector sum: one vector representing the combined effect.</p></div></div>
+<div class="card"><h3>Along the same line</h3><p class="small">Choose a positive direction, then add with signs. Here, east is positive.</p><div class="table-wrap"><table><thead><tr><th scope="col">Two forces</th><th scope="col">Resultant force</th></tr></thead><tbody><tr><td>8 N east + 5 N east</td><td><strong>8 + 5 = 13 N east</strong></td></tr><tr><td>8 N east + 5 N west</td><td><strong>8 + (−5) = 3 N east</strong></td></tr></tbody></table></div></div>
+<div class="card"><h3><span class="red-mark">At right angles</span></h3><p class="small">Use one horizontal force <strong>A</strong> and one vertical force <strong>B</strong>. Complete the <span class="red-mark"><strong>rectangle</strong></span>: the diagonal from the start point to the opposite corner is the resultant <strong>R</strong>. Positive values mean east or north; negative values mean west or south.</p><div class="equation formula-row"><span><i>R</i> = <span class="root"><span class="root-sign">√</span><span class="root-arg"><i>A</i><sup>2</sup> + <i>B</i><sup>2</sup></span></span></span><span>tan <i>θ</i> = <span class="fraction"><span class="numerator">|<i>B</i>|</span><span class="denominator">|<i>A</i>|</span></span> <span class="formula-note">(<i>A</i> ≠ 0)</span></span></div><p class="formula-note">First find the magnitude using Pythagoras. Then use the signs of <i>A</i> and <i>B</i> to decide whether the direction is north/south of east/west.</p>
+<div class="vector-lab"><figure class="diagram"><svg id="vectorDiagram" viewBox="0 0 500 340" role="img" aria-labelledby="vectorTitle vectorDesc"><title id="vectorTitle">Addition of two perpendicular forces with a rectangle construction</title><desc id="vectorDesc">A horizontal force and a vertical force are combined by completing a rectangle and drawing the diagonal resultant.</desc><defs><pattern id="grid" width="25" height="25" patternUnits="userSpaceOnUse"><path d="M 25 0 L 0 0 0 25" fill="none" stroke="#ece6f7" stroke-width="1"/></pattern><marker id="arrowA" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L9 4.5 L0 9 Z" fill="#6d4bd8"/></marker><marker id="arrowB" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L9 4.5 L0 9 Z" fill="#8e70ce"/></marker><marker id="arrowR" markerWidth="11" markerHeight="11" refX="10" refY="5.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L11 5.5 L0 11 Z" fill="#c93552"/></marker></defs><rect x="45" y="20" width="410" height="290" rx="9" fill="url(#grid)"/><path d="M250 28V306M55 165H445" fill="none" stroke="#b6abc9" stroke-width="1.2"/><text x="260" y="38" class="svg-small">North</text><text x="260" y="300" class="svg-small">South</text><text x="418" y="158" class="svg-small">East</text><text x="64" y="158" class="svg-small">West</text><path id="guideVertical" d="M250 165L250 115" fill="none" stroke="#beb0db" stroke-width="1.5" stroke-dasharray="6 5"/><path id="guideTop" d="M250 115L300 115" fill="none" stroke="#beb0db" stroke-width="1.5" stroke-dasharray="6 5"/><path id="rightAngle" d="M300 165L288 165L288 153L300 153" fill="none" stroke="#b6abc9" stroke-width="1.4"/><path id="aArrow" d="M250 165L300 165" stroke="#6d4bd8" stroke-width="4" fill="none" marker-end="url(#arrowA)"/><path id="bArrow" d="M300 165L300 115" stroke="#8e70ce" stroke-width="4" fill="none" marker-end="url(#arrowB)"/><path id="rArrow" d="M250 165L300 115" stroke="#c93552" stroke-width="4" fill="none" marker-end="url(#arrowR)"/><path id="angleArc" d="" fill="none" stroke="#9f8abe" stroke-width="1.4"/><circle cx="250" cy="165" r="4" fill="#23183f"/><text x="242" y="181" text-anchor="end" class="svg-small">Start</text><text id="aLabel" x="275" y="189" text-anchor="middle" class="svg-label" fill="#5a38c6">A = 4 N</text><text id="bLabel" x="316" y="140" class="svg-label" fill="#7654b1">B = 4 N</text><text id="rLabel" x="285" y="128" text-anchor="middle" class="svg-label" fill="#c93552">R = 5 N</text><text id="thetaLabel" x="286" y="150" class="svg-label" fill="#675d7d">θ</text></svg><div class="legend"><span><i class="swatch"></i>A: horizontal force</span><span><i class="swatch b"></i>B: vertical force</span><span><i class="swatch r"></i>R: resultant</span></div><figcaption>Move each force through positive, negative and zero values. The dashed sides complete the rectangle.</figcaption></figure>
+<div class="lab-controls"><p class="small" style="margin-bottom:12px"><strong>Live diagram:</strong> A can point east or west and B can point north or south.</p><label class="field" for="aInput">Horizontal force A <output class="readout" id="aOut" for="aInput">3 N east</output><input type="range" id="aInput" min="-12" max="12" step="1" value="3"></label><label class="field" for="bInput">Vertical force B <output class="readout" id="bOut" for="bInput">4 N north</output><input type="range" id="bInput" min="-12" max="12" step="1" value="4"></label><div class="lab-result" aria-live="polite" aria-atomic="true"><div class="caption">LIVE WORKED EXAMPLE</div><div class="big" id="rOut">5 N</div><div class="direction" id="directionOut">53.1° north of east</div></div><div class="lab-maths"><div><i>R</i> = <span class="root"><span class="root-sign">√</span><span class="root-arg" id="rCalculation">3² + 4²</span></span> = <span id="rCalcAnswer">5 N</span></div><div id="angleWorking"><i>θ</i> = tan<sup>−1</sup><span class="fraction"><span class="numerator" id="bCalculation">4</span><span class="denominator" id="aCalculation">3</span></span> = <span id="angleCalculation">53.1°</span></div></div><div class="button-row no-print"><button class="btn small-btn" id="resetVectors" type="button">Reset to 3 N east and 4 N north</button></div></div></div>
+<div class="callout"><p><strong>State both parts of the answer.</strong> For the starting example, write <span class="red-mark"><strong>5 N at 53.1° north of east</strong></span>, not just “5 N”.</p></div></div>
+
+<!-- Additional practice: adding vectors -->
+<div class="section-heading" style="margin-top:23px"><div><div class="eyebrow">Practice · adding vectors</div><h3>Two different situations.</h3><p>Try both questions before expanding the full worked answers.</p></div></div>
+<div class="grid cols-2">
+<article class="card quiz-card"><h3><span class="q-number">1</span> Opposing forces on a box</h3><p>Two people push a box along a straight horizontal floor. One pushes with a force of <strong>18 N west</strong> and the other with <strong>11 N east</strong>. Calculate the magnitude and direction of the resultant horizontal force on the box.</p><div class="print-only print-working"></div><details class="solution"><summary>Show worked answer</summary><div class="details-body"><p>Take east as positive and west as negative.</p><p><strong>Formula:</strong> <i>R</i> = <i>F</i><sub>1</sub> + <i>F</i><sub>2</sub> (signed forces).</p><p><strong>Substitution:</strong> <i>R</i> = (−18) + 11 = −7 N.</p><p><strong>Answer:</strong> <span class="answer">7 N west.</span> The minus sign shows that the resultant points west.</p></div></details></article>
+<article class="card quiz-card"><h3><span class="q-number">2</span> Two legs of a journey</h3><p>A hiker walks <strong>12 m west</strong> and then <strong>9 m south</strong> along two perpendicular paths. Calculate the <strong>magnitude and direction of the resultant displacement</strong> from the starting point. State the angle south of west.</p><div class="print-only print-working"></div><details class="solution"><summary>Show worked answer</summary><div class="details-body"><p><strong>Magnitude formula:</strong> <i>R</i> = <span class="root"><span class="root-sign">√</span><span class="root-arg"><i>A</i><sup>2</sup> + <i>B</i><sup>2</sup></span></span>.</p><p><strong>Substitution:</strong> <i>R</i> = <span class="root"><span class="root-sign">√</span><span class="root-arg">12² + 9²</span></span> = <span class="root"><span class="root-sign">√</span><span class="root-arg">225</span></span> = 15 m.</p><p><strong>Direction formula:</strong> tan <i>θ</i> = opposite / adjacent = 9/12.</p><p><strong>Substitution:</strong> <i>θ</i> = tan<sup>−1</sup>(9/12) = 36.9°.</p><p><strong>Answer:</strong> <span class="answer">15 m at 36.9° south of west.</span> This is the straight-line displacement, not the 21 m distance travelled.</p></div></details></article>
+</div>
+<!-- End additional vector-addition practice -->
+
+</section>
+<section class="section" id="components" aria-labelledby="componentsTitle"><div class="section-heading"><div><div class="eyebrow">The reverse process</div><h2 id="componentsTitle"><span class="red-mark">Resolve one vector into two.</span></h2><p>Components are perpendicular vectors whose sum gives the original vector.</p></div><span class="pill">HIGHER LEVEL</span></div>
+<div class="card"><h3>Use the trigonometry above.</h3><p class="small">If <i>θ</i> is measured from the horizontal, the horizontal side is <strong>adjacent</strong> and the vertical side is <strong>opposite</strong>. So <strong>cos</strong> gives the horizontal component and <strong>sin</strong> gives the vertical component.</p><div class="equation"><span class="red-mark"><i>F</i><sub>x</sub> = <i>F</i> cos <i>θ</i></span><br><span class="red-mark"><i>F</i><sub>y</sub> = <i>F</i> sin <i>θ</i></span></div><div class="vector-lab"><figure class="diagram"><svg id="resolveDiagram" viewBox="0 0 500 340" role="img" aria-labelledby="resolveTitle resolveDesc"><title id="resolveTitle">Resolving one force into horizontal and vertical components</title><desc id="resolveDesc">A force is resolved into a horizontal component and a vertical component by completing a rectangle.</desc><defs><marker id="componentArrow" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L10 5L0 10Z" fill="#5a38c6"/></marker><marker id="resolveArrow" markerWidth="11" markerHeight="11" refX="10" refY="5.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L11 5.5 L0 11 Z" fill="#c93552"/></marker></defs><rect x="45" y="20" width="410" height="290" rx="9" fill="url(#grid)"/><path d="M250 28V306M55 165H445" fill="none" stroke="#b6abc9" stroke-width="1.2"/><text x="260" y="38" class="svg-small">North</text><text x="260" y="300" class="svg-small">South</text><text x="418" y="158" class="svg-small">East</text><text x="64" y="158" class="svg-small">West</text><path id="resolveGuideVertical" d="M340 165L340 100" fill="none" stroke="#beb0db" stroke-width="1.5" stroke-dasharray="6 5"/><path id="resolveGuideHorizontal" d="M250 100L340 100" fill="none" stroke="#beb0db" stroke-width="1.5" stroke-dasharray="6 5"/><path id="resolveRightAngle" d="M340 165L328 165L328 153L340 153" fill="none" stroke="#b6abc9" stroke-width="1.4"/><path id="resolveXArrow" d="M250 165L340 165" fill="none" stroke="#5a38c6" stroke-width="3.5" marker-end="url(#componentArrow)"/><path id="resolveYArrow" d="M250 165L250 100" fill="none" stroke="#7a62bb" stroke-width="3.5" marker-end="url(#componentArrow)"/><path id="resolveVector" d="M250 165L340 100" fill="none" stroke="#c93552" stroke-width="4" marker-end="url(#resolveArrow)"/><path id="resolveAngleArc" d="" fill="none" stroke="#9f8abe" stroke-width="1.4"/><circle cx="250" cy="165" r="4" fill="#23183f"/><text id="resolveVectorLabel" x="315" y="118" text-anchor="middle" fill="#c93552" class="svg-label">F = 20 N</text><text id="resolveXLabel" x="295" y="190" text-anchor="middle" fill="#5a38c6" class="svg-label">Fₓ = 17.3 N</text><text id="resolveYLabel" x="228" y="128" text-anchor="middle" fill="#7a62bb" class="svg-label" transform="rotate(-90 228 128)">Fᵧ = 10 N</text><text id="resolveThetaLabel" x="294" y="146" fill="#675d7d" class="svg-label">θ</text></svg><figcaption>The diagonal is the original vector; the horizontal and vertical sides are its components.</figcaption></figure>
+<div class="lab-controls"><p class="small" style="margin-bottom:12px"><strong>Live diagram:</strong> here <i>θ</i> is measured anticlockwise from east, so the force can point in any direction.</p><label class="field" for="forceInput">Force magnitude F <output class="readout" id="forceOut" for="forceInput">20 N</output><input type="range" id="forceInput" min="0" max="20" step="1" value="20"></label><label class="field" for="thetaInput">Angle θ <output class="readout" id="thetaOut" for="thetaInput">30°</output><input type="range" id="thetaInput" min="0" max="360" step="1" value="30"></label><div class="lab-result" aria-live="polite" aria-atomic="true"><div class="caption">LIVE RESOLUTION</div><div class="big" id="fxOut">Fₓ = 17.3 N east</div><div class="big" id="fyOut">Fᵧ = 10 N north</div><div class="direction" id="forceDirectionOut">F = 20 N at 30.0° north of east</div></div><div class="lab-maths"><div><i>F</i><sub>x</sub> = <span id="fxCalcLead">20</span> cos <span id="thetaCalc1">30°</span> = <span id="fxCalcAnswer">17.3 N east</span></div><div><i>F</i><sub>y</sub> = <span id="fyCalcLead">20</span> sin <span id="thetaCalc2">30°</span> = <span id="fyCalcAnswer">10 N north</span></div></div><div class="button-row no-print"><button class="btn small-btn" id="resetResolve" type="button">Reset to 20 N at 30°</button></div></div></div><p class="small" style="margin-top:16px"><strong>Important:</strong> the signs tell you the directions. A positive horizontal component means east; a negative one means west. A positive vertical component means north; a negative one means south.</p></div>
+
+<!-- Additional practice: resolving vectors -->
+<div class="section-heading" style="margin-top:23px"><div><div class="eyebrow">Practice · resolving vectors</div><h3>Two different angle conventions.</h3><p>Check whether the given angle is measured from the horizontal or the vertical.</p></div></div>
+<div class="grid cols-2">
+<article class="card quiz-card"><h3><span class="q-number">1</span> A force below the horizontal</h3><p>A force of <strong>50 N</strong> acts <strong>30° below the horizontal towards the right</strong>. Resolve this force into its horizontal and vertical components. Give both the magnitude and direction of each component.</p><div class="print-only print-working"></div><details class="solution"><summary>Show worked answer</summary><div class="details-body"><p>The angle is measured from the horizontal: use cosine for the horizontal component and sine for the vertical component.</p><p><strong>Horizontal formula:</strong> <i>F</i><sub>x</sub> = <i>F</i> cos <i>θ</i>.</p><p><strong>Substitution:</strong> <i>F</i><sub>x</sub> = 50 cos 30° = 43.3 N.</p><p><strong>Vertical formula:</strong> |<i>F</i><sub>y</sub>| = <i>F</i> sin <i>θ</i>.</p><p><strong>Substitution:</strong> |<i>F</i><sub>y</sub>| = 50 sin 30° = 25.0 N.</p><p><strong>Answer:</strong> <span class="answer">43.3 N right and 25.0 N down</span> (or <i>F</i><sub>x</sub> = +43.3 N, <i>F</i><sub>y</sub> = −25.0 N if right and up are positive).</p></div></details></article>
+<article class="card quiz-card"><h3><span class="q-number">2</span> Velocity measured from north</h3><p>A boat moves at <strong>18 m s<sup>−1</sup></strong> in a direction <strong>25° east of north</strong>. Resolve its velocity into <strong>northward</strong> and <strong>eastward</strong> components.</p><div class="print-only print-working"></div><details class="solution"><summary>Show worked answer</summary><div class="details-body"><p>The angle is measured from <strong>north (the vertical)</strong>. The northward component is adjacent to the angle.</p><p><strong>Northward formula:</strong> <i>v</i><sub>N</sub> = <i>v</i> cos <i>θ</i>.</p><p><strong>Substitution:</strong> <i>v</i><sub>N</sub> = 18 cos 25° = 16.3 m s<sup>−1</sup>.</p><p><strong>Eastward formula:</strong> <i>v</i><sub>E</sub> = <i>v</i> sin <i>θ</i>.</p><p><strong>Substitution:</strong> <i>v</i><sub>E</sub> = 18 sin 25° = 7.61 m s<sup>−1</sup>.</p><p><strong>Answer:</strong> <span class="answer">16.3 m s<sup>−1</sup> north and 7.61 m s<sup>−1</sup> east.</span></p></div></details></article>
+</div>
+<div class="section-heading" style="margin-top:23px"><div><div class="eyebrow">Applied practice · four models</div><h3>Resolve vectors in physical situations.</h3><p>The components depend on the axes you choose. Diagrams are provided with the worked answers.</p></div></div>
+<div class="grid cols-2">
+<article class="card quiz-card"><h3><span class="q-number">3</span> Weight on a sloped surface</h3><p>A <strong>6.0 kg</strong> block rests on a plane inclined at <strong>25° to the horizontal</strong>. Take <strong><i>g</i> = 9.8 m s<sup>−2</sup></strong>. Calculate the components of the block’s <strong>weight</strong> (a) <strong>parallel to the slope</strong> and (b) <strong>perpendicular to the slope</strong>. State the direction of each component.</p><div class="print-only print-working"></div><details class="solution"><summary>Show worked answer and diagram</summary><div class="details-body"><p>Resolve the weight along axes parallel and perpendicular to the inclined plane. Here <i>θ</i> = 25° is the angle of the slope.</p>
+<figure class="diagram"><svg viewBox="0 0 360 230" role="img" aria-labelledby="slopePracticeTitle slopePracticeDesc"><title id="slopePracticeTitle">Weight resolved on an inclined plane</title><desc id="slopePracticeDesc">The slope rises rightwards. Weight W points vertically down, W parallel points down the slope, and W perpendicular points into the slope.</desc><defs><marker id="slopePracticeArrowW" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0 L7 3.5 L0 7 Z" fill="#c93552"/></marker><marker id="slopePracticeArrowC" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0 L7 3.5 L0 7 Z" fill="#5a38c6"/></marker></defs><path d="M27 176 L330 35 L330 176 Z" fill="#f2ecff" stroke="#8e70ce" stroke-width="2"/><rect x="168" y="59" width="43" height="32" rx="3" transform="rotate(-25 190 75)" fill="#e2daf7" stroke="#5a38c6" stroke-width="2"/><circle cx="190" cy="75" r="3" fill="#23183f"/><path d="M190 75V187" fill="none" stroke="#c93552" stroke-width="3" marker-end="url(#slopePracticeArrowW)"/><path d="M190 75L147 95" fill="none" stroke="#5a38c6" stroke-width="3" marker-end="url(#slopePracticeArrowC)"/><path d="M190 75L233 167" fill="none" stroke="#5a38c6" stroke-width="3" marker-end="url(#slopePracticeArrowC)"/><path d="M147 95L190 187L233 167" fill="none" stroke="#b6abc9" stroke-width="1.4" stroke-dasharray="5 5"/><text x="109" y="81" class="svg-label" fill="#5a38c6">W∥</text><text x="237" y="154" class="svg-label" fill="#5a38c6">W⊥</text><text x="199" y="208" class="svg-label" fill="#c93552">W = mg</text><path d="M42 176H93" stroke="#675d7d" stroke-width="1"/><path d="M84 176 A40 40 0 0 0 79.9 159.1" fill="none" stroke="#675d7d" stroke-width="1.5"/><text x="101" y="164" class="svg-small">25°</text></svg><figcaption>Weight is vertical. Its parallel component acts down the slope; its perpendicular component acts into the slope. The arrows illustrate directions, not scale.</figcaption></figure>
+<p><strong>Weight formula:</strong> <i>W</i> = <i>mg</i>.</p><p><strong>Substitution:</strong> <i>W</i> = 6.0 × 9.8 = 58.8 N.</p><p><strong>Parallel formula:</strong> <i>W</i><sub>∥</sub> = <i>mg</i> sin <i>θ</i>.</p><p><strong>Substitution:</strong> <i>W</i><sub>∥</sub> = 58.8 sin 25° = 24.8 N.</p><p><strong>Perpendicular formula:</strong> <i>W</i><sub>⊥</sub> = <i>mg</i> cos <i>θ</i>.</p><p><strong>Substitution:</strong> <i>W</i><sub>⊥</sub> = 58.8 cos 25° = 53.3 N.</p><p><strong>Answer:</strong> <span class="answer">24.8 N down the slope; 53.3 N into the slope.</span> These are components of the weight, not the total resultant force on the block.</p></div></details></article>
+<article class="card quiz-card"><h3><span class="q-number">4</span> Pulling a sled with a rope</h3><p>A person pulls a sled using a rope with a <strong>70 N tension</strong> directed <strong>35° above the horizontal towards the right</strong>. Calculate the <strong>horizontal</strong> and <strong>vertical</strong> components of the tension. State their directions.</p><div class="print-only print-working"></div><details class="solution"><summary>Show worked answer and diagram</summary><div class="details-body">
+<figure class="diagram"><svg viewBox="0 0 360 218" role="img" aria-labelledby="ropePracticeTitle ropePracticeDesc"><title id="ropePracticeTitle">A sled pulled by an upward-slanting rope</title><desc id="ropePracticeDesc">The rope tension T points right and upwards at 35 degrees, with perpendicular horizontal and vertical components.</desc><defs><marker id="ropePracticeArrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0L7 3.5L0 7Z" fill="#c93552"/></marker><marker id="ropePracticeComponent" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0L7 3.5L0 7Z" fill="#5a38c6"/></marker></defs><path d="M30 176H325" stroke="#b6abc9" stroke-width="2"/><rect x="46" y="144" width="88" height="28" rx="5" fill="#ece6f7" stroke="#5a38c6" stroke-width="1.5"/><circle cx="70" cy="175" r="7" fill="#8e70ce"/><circle cx="115" cy="175" r="7" fill="#8e70ce"/><path d="M131 144L281 39" fill="none" stroke="#c93552" stroke-width="3" marker-end="url(#ropePracticeArrow)"/><path d="M131 144H281" stroke="#5a38c6" stroke-width="2.8" marker-end="url(#ropePracticeComponent)"/><path d="M281 144V39" stroke="#5a38c6" stroke-width="2.8" marker-end="url(#ropePracticeComponent)"/><path d="M164 144A33 33 0 0 0 158 125" stroke="#675d7d" stroke-width="1.5" fill="none"/><text x="163" y="116" class="svg-small">35°</text><text x="207" y="84" class="svg-label" fill="#c93552">T = 70 N</text><text x="196" y="162" class="svg-label" fill="#5a38c6">Tₓ</text><text x="289" y="103" class="svg-label" fill="#5a38c6">Tᵧ</text></svg><figcaption>The horizontal component pulls the sled forward; the vertical component acts upwards.</figcaption></figure>
+<p><strong>Horizontal formula:</strong> <i>T</i><sub>x</sub> = <i>T</i> cos <i>θ</i>.</p><p><strong>Substitution:</strong> <i>T</i><sub>x</sub> = 70 cos 35° = 57.3 N.</p><p><strong>Vertical formula:</strong> <i>T</i><sub>y</sub> = <i>T</i> sin <i>θ</i>.</p><p><strong>Substitution:</strong> <i>T</i><sub>y</sub> = 70 sin 35° = 40.2 N.</p><p><strong>Answer:</strong> <span class="answer">57.3 N right and 40.2 N up.</span></p></div></details></article>
+<article class="card quiz-card"><h3><span class="q-number">5</span> Velocity at launch</h3><p>A ball is launched at an initial speed of <strong>24 m s<sup>−1</sup></strong> at an angle of <strong>40° above the horizontal towards the right</strong>. Calculate its <strong>initial horizontal velocity</strong> and <strong>initial vertical velocity</strong>, with directions. Consider only the instant of launch.</p><div class="print-only print-working"></div><details class="solution"><summary>Show worked answer and diagram</summary><div class="details-body">
+<figure class="diagram"><svg viewBox="0 0 360 218" role="img" aria-labelledby="launchPracticeTitle launchPracticeDesc"><title id="launchPracticeTitle">Initial velocity components for a projectile</title><desc id="launchPracticeDesc">The initial velocity is 24 metres per second at 40 degrees above the horizontal, with rightward and upward components.</desc><defs><marker id="launchPracticeArrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0L7 3.5L0 7Z" fill="#c93552"/></marker><marker id="launchPracticeComponent" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0L7 3.5L0 7Z" fill="#5a38c6"/></marker></defs><path d="M25 176H326" fill="none" stroke="#b6abc9" stroke-width="2"/><circle cx="83" cy="160" r="9" fill="#6d4bd8"/><path d="M83 160L247 22" fill="none" stroke="#c93552" stroke-width="3.5" marker-end="url(#launchPracticeArrow)"/><path d="M83 160H247" fill="none" stroke="#5a38c6" stroke-width="3" marker-end="url(#launchPracticeComponent)"/><path d="M247 160V22" fill="none" stroke="#5a38c6" stroke-width="3" marker-end="url(#launchPracticeComponent)"/><path d="M121 160A38 38 0 0 0 112.1 135.6" stroke="#675d7d" stroke-width="1.5" fill="none"/><text x="131" y="136" class="svg-small">40°</text><text x="143" y="58" class="svg-label" fill="#c93552">u = 24 m/s</text><text x="148" y="180" class="svg-label" fill="#5a38c6">uₓ</text><text x="256" y="115" class="svg-label" fill="#5a38c6">uᵧ</text></svg><figcaption>The initial velocity is resolved into horizontal and vertical velocities. The arrows are not a trajectory.</figcaption></figure>
+<p><strong>Horizontal formula:</strong> <i>u</i><sub>x</sub> = <i>u</i> cos <i>θ</i>.</p><p><strong>Substitution:</strong> <i>u</i><sub>x</sub> = 24 cos 40° = 18.4 m s<sup>−1</sup>.</p><p><strong>Vertical formula:</strong> <i>u</i><sub>y</sub> = <i>u</i> sin <i>θ</i>.</p><p><strong>Substitution:</strong> <i>u</i><sub>y</sub> = 24 sin 40° = 15.4 m s<sup>−1</sup>.</p><p><strong>Answer:</strong> <span class="answer">18.4 m s<sup>−1</sup> right; 15.4 m s<sup>−1</sup> up.</span> These are the velocity components at launch, not forces.</p></div></details></article>
+<article class="card quiz-card"><h3><span class="q-number">6</span> Weight of a displaced pendulum bob</h3><p>A <strong>2.0 kg</strong> pendulum bob hangs on a string at <strong>20° to the downward vertical</strong>. Using <strong><i>g</i> = 9.8 m s<sup>−2</sup></strong>, resolve the bob’s <strong>weight</strong> into (a) a component <strong>along the string</strong>, and (b) a component <strong>perpendicular to the string</strong>. Give their magnitudes and directions.</p><div class="print-only print-working"></div><details class="solution"><summary>Show worked answer and diagram</summary><div class="details-body"><p>Take the axis along the string from the pivot towards the bob and the other axis tangent to the bob’s circular path.</p>
+<figure class="diagram"><svg viewBox="0 0 360 250" role="img" aria-labelledby="pendulumPracticeTitle pendulumPracticeDesc"><title id="pendulumPracticeTitle">Pendulum bob weight resolved along and perpendicular to the string</title><desc id="pendulumPracticeDesc">A bob hangs to the right of the vertical at twenty degrees. Weight points down, its along-string component points away from the pivot, and its perpendicular component points towards the lowest position.</desc><defs><marker id="pendulumPracticeW" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0L7 3.5L0 7Z" fill="#c93552"/></marker><marker id="pendulumPracticeC" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0L7 3.5L0 7Z" fill="#5a38c6"/></marker></defs><rect x="145" y="15" width="65" height="8" rx="3" fill="#e2daf7" stroke="#675d7d"/><circle cx="177" cy="23" r="4" fill="#23183f"/><path d="M177 23V173" stroke="#b6abc9" stroke-width="1.5" stroke-dasharray="5 5"/><path d="M177 23L224 152" stroke="#675d7d" stroke-width="3"/><path d="M177 64A41 41 0 0 0 191 61" fill="none" stroke="#675d7d" stroke-width="1.5"/><text x="184" y="82" class="svg-small">20°</text><circle cx="224" cy="152" r="10" fill="#6d4bd8"/><path d="M224 152V235" stroke="#c93552" stroke-width="3" fill="none" marker-end="url(#pendulumPracticeW)"/><path d="M224 152L251 228" stroke="#5a38c6" stroke-width="2.7" fill="none" marker-end="url(#pendulumPracticeC)"/><path d="M224 152L197 161" stroke="#5a38c6" stroke-width="2.7" fill="none" marker-end="url(#pendulumPracticeC)"/><path d="M197 161L224 235L251 228" stroke="#b6abc9" stroke-width="1.3" fill="none" stroke-dasharray="5 5"/><text x="235" y="244" class="svg-label" fill="#c93552">W</text><text x="257" y="203" class="svg-label" fill="#5a38c6">W∥</text><text x="139" y="167" class="svg-label" fill="#5a38c6">W⊥</text></svg><figcaption>The component along the string points away from the pivot; the tangential component points towards the lowest point. The arrows illustrate directions, not scale.</figcaption></figure>
+<p><strong>Weight formula:</strong> <i>W</i> = <i>mg</i>.</p><p><strong>Substitution:</strong> <i>W</i> = 2.0 × 9.8 = 19.6 N.</p><p><strong>Along-string formula:</strong> <i>W</i><sub>∥</sub> = <i>mg</i> cos <i>θ</i>.</p><p><strong>Substitution:</strong> <i>W</i><sub>∥</sub> = 19.6 cos 20° = 18.4 N.</p><p><strong>Perpendicular formula:</strong> <i>W</i><sub>⊥</sub> = <i>mg</i> sin <i>θ</i>.</p><p><strong>Substitution:</strong> <i>W</i><sub>⊥</sub> = 19.6 sin 20° = 6.70 N.</p><p><strong>Answer:</strong> <span class="answer">18.4 N along the string away from the pivot; 6.70 N perpendicular to the string towards the lowest point.</span> These are components of weight, not the tension or net force.</p></div></details></article>
+</div>
+<!-- End additional vector-resolution practice -->
+
+</section>
+<section class="section" id="practice" aria-labelledby="practiceTitle"><div class="section-heading"><div><div class="eyebrow">Retrieval and review</div><h2 id="practiceTitle">Try these four questions.</h2><p>Original practice questions. Attempt each before opening its answer.</p></div></div>
+<div class="grid cols-2"><article class="card quiz-card"><h3><span class="q-number">1</span> Scalar or vector?</h3><p>Classify <strong>distance, speed, force and acceleration</strong>. What extra information is needed to specify a non-zero vector?</p><div class="print-only print-working"></div><details class="solution"><summary>Show answer</summary><div class="details-body"><p><strong>Scalars:</strong> distance and speed.<br><strong>Vectors:</strong> force and acceleration.</p><p>A vector requires its <strong>direction</strong> as well as its magnitude.</p></div></details></article>
+<article class="card quiz-card"><h3><span class="q-number">2</span> Back to the start</h3><p>A runner completes one <strong>400 m lap</strong>, finishing where they started. Find the distance travelled and displacement.</p><div class="print-only print-working"></div><details class="solution"><summary>Show answer</summary><div class="details-body"><p><span class="answer">Distance = 400 m.</span><br><span class="answer">Displacement = 0 m.</span></p><p>The final and initial positions coincide. Zero displacement has no defined direction.</p></div></details></article>
+<article class="card quiz-card"><h3><span class="q-number">3</span> A perpendicular resultant</h3><p>Two forces act on a particle: <strong>12 N east</strong> and <strong>5 N north</strong>. Find the resultant magnitude and direction.</p><form class="no-print" id="answerCheck"><div class="answer-inputs"><label for="magnitudeAnswer">Magnitude / N<input type="number" id="magnitudeAnswer" min="0" step="any" placeholder="e.g. 10" required inputmode="decimal"></label><label for="angleAnswer">Angle / ° north of east<input type="number" id="angleAnswer" min="0" max="90" step="any" placeholder="e.g. 30" required inputmode="decimal"></label></div><div class="button-row"><button class="btn small-btn" type="submit">Check answer</button></div><div class="feedback" id="checkFeedback" role="status" aria-live="polite"></div></form><div class="print-only print-working"></div><details class="solution"><summary>Show worked answer</summary><div class="details-body"><p><i>R</i> = <span class="root"><span class="root-sign">√</span><span class="root-arg">12² + 5²</span></span> = <strong>13 N</strong>.</p><p>θ = tan<sup>−1</sup>(5/12) = <strong>22.6°</strong>.</p><p class="answer">13 N at 22.6° north of east.</p></div></details></article>
+<article class="card quiz-card"><h3><span class="q-number">4</span> Resolve a force</h3><p>A <strong>10 N</strong> force acts <strong>60° above the horizontal, towards the right.</strong> Calculate its horizontal and vertical components.</p><div class="print-only print-working"></div><details class="solution"><summary>Show worked answer</summary><div class="details-body"><p><i>F</i><sub>x</sub> = 10 cos 60° = <span class="answer">5 N right</span>.</p><p><i>F</i><sub>y</sub> = 10 sin 60° = <span class="answer">8.66 N up</span>.</p><p>The vertical component is larger because the force is closer to vertical.</p></div></details></article></div>
+<div class="card recap"><div class="eyebrow">Remember</div><p><strong>Scalar:</strong> magnitude. &nbsp;<strong>Vector:</strong> magnitude + direction.<br>Sketch first. Use the correct angle. Include units and direction.</p></div>
+<div class="button-row no-print"><label class="check-label"><input type="checkbox" id="printAnswers">Include practice answers when printing</label></div>
+</section>
+<footer class="footer"><span>Zr Academy of Education</span><span>Vectors and Scalars · Leaving Certificate Physics · Higher Level</span></footer>
+</main></div>
+<script>
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const compact = window.matchMedia('(max-width:840px)');
+  const reduced = window.matchMedia('(prefers-reduced-motion:reduce)');
+  const sidebar = $('sidebar');
+  const menuButton = $('menuButton');
+  const backdrop = $('backdrop') || $('sidebarBackdrop');
+
+  function setMenu(open) {
+    sidebar.classList.toggle('open', open);
+    if (backdrop) backdrop.classList.toggle('show', open);
+    menuButton.setAttribute('aria-expanded', String(open));
+    sidebar.inert = compact.matches && !open;
+  }
+  setMenu(false);
+  menuButton.addEventListener('click', () => {
+    const open = menuButton.getAttribute('aria-expanded') !== 'true';
+    setMenu(open);
+    if (open) sidebar.querySelector('.nav-list a').focus();
+  });
+  if (backdrop) backdrop.addEventListener('click', () => { setMenu(false); menuButton.focus(); });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && menuButton.getAttribute('aria-expanded') === 'true') {
+      setMenu(false); menuButton.focus();
+    }
+  });
+  compact.addEventListener('change', () => setMenu(false));
+  sidebar.querySelectorAll('a').forEach(a => a.addEventListener('click', () => {
+    if (compact.matches) setMenu(false);
+  }));
+
+  const outcomes = [...document.querySelectorAll('[data-outcome]')];
+  const storageKey = 'zr-physics-vectors-scalars-v1';
+  let storageAvailable = true;
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey) || '[]');
+    if (Array.isArray(saved)) outcomes.forEach(input => { input.checked = saved.includes(input.dataset.outcome); });
+    localStorage.setItem(storageKey, JSON.stringify(outcomes.filter(x => x.checked).map(x => x.dataset.outcome)));
+  } catch (_) { storageAvailable = false; }
+  if (!storageAvailable) $('saveNotice').textContent = 'This lesson works offline. Browser storage is unavailable; the checklist will not be saved.';
+  function updateProgress(save = true) {
+    const selected = outcomes.filter(x => x.checked).map(x => x.dataset.outcome);
+    $('progressCount').textContent = `${selected.length} / ${outcomes.length}`;
+    $('progressFill').style.width = `${100 * selected.length / outcomes.length}%`;
+    $('progressBar').setAttribute('aria-valuenow', String(selected.length));
+    if (save && storageAvailable) {
+      try { localStorage.setItem(storageKey, JSON.stringify(selected)); }
+      catch (_) { storageAvailable = false; $('saveNotice').textContent = 'The checklist could not be saved in this browser.'; }
+    }
+  }
+  outcomes.forEach(input => input.addEventListener('change', () => updateProgress()));
+  updateProgress(false);
+
+  const navLinks = [...document.querySelectorAll('.nav-list a')];
+  const sections = navLinks.map(link => document.querySelector(link.getAttribute('href')));
+  let scrollPending = false;
+  function activeSection() {
+    let current = sections[0];
+    sections.forEach(section => { if (section.getBoundingClientRect().top <= 170) current = section; });
+    navLinks.forEach(link => {
+      const isCurrent = link.hash === `#${current.id}`;
+      link.classList.toggle('active', isCurrent);
+      if (isCurrent) link.setAttribute('aria-current', 'location'); else link.removeAttribute('aria-current');
+    });
+    scrollPending = false;
+  }
+  window.addEventListener('scroll', () => {
+    if (!scrollPending) { scrollPending = true; requestAnimationFrame(activeSection); }
+  }, {passive:true});
+  activeSection();
+  if ('IntersectionObserver' in window && !reduced.matches) {
+    const markerObserver = new IntersectionObserver(entries => entries.forEach(entry => {
+      if (entry.isIntersecting) { entry.target.classList.add('marked'); markerObserver.unobserve(entry.target); }
+    }), {threshold:.35});
+    document.querySelectorAll('.red-mark').forEach(mark => { mark.classList.add('waiting'); markerObserver.observe(mark); });
+  }
+
+  const solutions = [...document.querySelectorAll('details.solution')];
+  const toggle = $('toggleAnswers');
+  let printing = false;
+  let previousOpen = [];
+  function syncAnswerButton() {
+    if (printing) return;
+    const all = solutions.every(x => x.open);
+    toggle.textContent = all ? 'Hide all answers' : 'Show all answers';
+    toggle.setAttribute('aria-pressed', String(all));
+  }
+  toggle.addEventListener('click', () => {
+    const open = !solutions.every(x => x.open);
+    solutions.forEach(solution => { solution.open = open; });
+    syncAnswerButton();
+  });
+  solutions.forEach(solution => solution.addEventListener('toggle', syncAnswerButton));
+  $('printAnswers').addEventListener('change', () => {
+    document.body.classList.toggle('print-no-answers', !$('printAnswers').checked);
+    document.body.classList.toggle('with-print-answers', $('printAnswers').checked);
+  });
+  window.addEventListener('beforeprint', () => {
+    if (printing) return;
+    printing = true;
+    previousOpen = solutions.map(x => x.open);
+    solutions.forEach(x => { x.open = $('printAnswers').checked; });
+  });
+  window.addEventListener('afterprint', () => {
+    if (!printing) return;
+    solutions.forEach((x, i) => { x.open = previousOpen[i]; });
+    printing = false;
+    syncAnswerButton();
+  });
+  $('printLesson').addEventListener('click', () => window.print());
+
+  const fmt = (number, dp = 2) => {
+    const rounded = Number(number.toFixed(dp));
+    return Object.is(rounded, -0) ? '0' : String(rounded);
+  };
+  const put = (id, text) => { const el = $(id); if (el) el.textContent = text; };
+  const attrs = (id, pairs) => {
+    const el = $(id);
+    if (!el) return;
+    Object.entries(pairs).forEach(([key, value]) => el.setAttribute(key, String(value)));
+  };
+  const abs = n => Math.abs(n);
+  const nearZero = n => abs(n) < 1e-9;
+  const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+  const svgPoint = (ox, oy, radius, angle) => ({ x: ox + radius * Math.cos(angle), y: oy - radius * Math.sin(angle) });
+  function arcPolyline(ox, oy, radius, start, end) {
+    if (start === Math.PI && end < 0) end += Math.PI * 2;
+    if (nearZero(end - start)) return '';
+    const steps = 18;
+    const points = [];
+    for (let i = 0; i <= steps; i += 1) {
+      const t = i / steps;
+      const ang = start + (end - start) * t;
+      const p = svgPoint(ox, oy, radius, ang);
+      points.push(`${p.x.toFixed(1)} ${p.y.toFixed(1)}`);
+    }
+    return `M${points[0]} L${points.slice(1).join(' L')}`;
+  }
+  function horizontalText(value) {
+    if (nearZero(value)) return '0 N';
+    return `${fmt(abs(value))} N ${value > 0 ? 'east' : 'west'}`;
+  }
+  function verticalText(value) {
+    if (nearZero(value)) return '0 N';
+    return `${fmt(abs(value))} N ${value > 0 ? 'north' : 'south'}`;
+  }
+  function signedSquare(value) {
+    const shown = fmt(value, 0);
+    return value < 0 ? `(${shown})²` : `${shown}²`;
+  }
+  function quadrantPhrase(x, y) {
+    if (nearZero(x) && nearZero(y)) return 'no direction';
+    if (nearZero(x)) return y > 0 ? 'due north' : 'due south';
+    if (nearZero(y)) return x > 0 ? 'due east' : 'due west';
+    const angle = Math.atan2(abs(y), abs(x)) * 180 / Math.PI;
+    return `${angle.toFixed(1)}° ${y > 0 ? 'north' : 'south'} of ${x > 0 ? 'east' : 'west'}`;
+  }
+  function acuteAngleText(x, y) {
+    if (nearZero(x)) return 'tan not applicable';
+    if (nearZero(y)) return '0.0°';
+    return `${(Math.atan2(abs(y), abs(x)) * 180 / Math.PI).toFixed(1)}°`;
+  }
+  function resolveLabelX(value) {
+    return `Fₓ = ${horizontalText(value)}`;
+  }
+  function resolveLabelY(value) {
+    return `Fᵧ = ${verticalText(value)}`;
+  }
+
+  const angleWorking = $('angleWorking');
+  const angleFormulaMarkup = angleWorking.innerHTML;
+
+  function updateVectors() {
+    const a = Number($('aInput').value);
+    const b = Number($('bInput').value);
+    const r = Math.hypot(a, b);
+    const ox = 250, oy = 165;
+    const scaleX = 145 / Math.max(1, abs(a));
+    const scaleY = 115 / Math.max(1, abs(b));
+    const scale = Math.min(12.5, scaleX, scaleY);
+    const x = ox + a * scale;
+    const y = oy - b * scale;
+
+    attrs('aArrow', { d: `M${ox} ${oy}L${x} ${oy}` });
+    attrs('bArrow', { d: `M${x} ${oy}L${x} ${y}` });
+    attrs('rArrow', { d: `M${ox} ${oy}L${x} ${y}` });
+    attrs('guideVertical', { d: `M${ox} ${oy}L${ox} ${y}` });
+    attrs('guideTop', { d: `M${ox} ${y}L${x} ${y}` });
+
+    const square = 12;
+    const ix = a >= 0 ? -1 : 1;
+    const iy = b >= 0 ? -1 : 1;
+    attrs('rightAngle', { d: `M${x} ${oy}L${x + ix * square} ${oy}L${x + ix * square} ${oy + iy * square}L${x} ${oy + iy * square}` });
+
+    let phi = Math.atan2(b, a);
+    if (nearZero(r) || nearZero(a) || nearZero(b)) {
+      attrs('angleArc', { d: '' });
+      attrs('thetaLabel', { opacity: 0 });
+    } else {
+      const base = a >= 0 ? 0 : Math.PI;
+      const radius = 38;
+      attrs('angleArc', { d: arcPolyline(ox, oy, radius, base, phi) });
+      const end = (base === Math.PI && phi < 0) ? phi + Math.PI * 2 : phi;
+      const mid = (base + end) / 2;
+      const label = svgPoint(ox, oy, radius + 16, mid);
+      attrs('thetaLabel', { x: label.x.toFixed(1), y: (label.y + 4).toFixed(1), opacity: 1 });
+    }
+
+    attrs('aLabel', { x: clamp((ox + x) / 2, 95, 405).toFixed(1), y: clamp((b >= 0 ? oy + 24 : oy - 12), 45, 295).toFixed(1), 'text-anchor': 'middle' });
+    attrs('bLabel', { x: clamp(x + (a >= 0 ? 15 : -15), 85, 415).toFixed(1), y: clamp((oy + y) / 2 + 4, 45, 295).toFixed(1), 'text-anchor': a >= 0 ? 'start' : 'end' });
+    const length = r || 1;
+    const nx = -(y - oy) / length;
+    const ny = (x - ox) / length;
+    attrs('rLabel', { x: clamp((ox + x) / 2 + nx * 16, 90, 410).toFixed(1), y: clamp((oy + y) / 2 + ny * 16, 48, 300).toFixed(1), 'text-anchor': 'middle' });
+
+    put('aLabel', `A = ${fmt(a, 0)} N`);
+    put('bLabel', `B = ${fmt(b, 0)} N`);
+    put('rLabel', `R = ${fmt(r)} N`);
+    put('aOut', horizontalText(a));
+    put('bOut', verticalText(b));
+    $('aInput').setAttribute('aria-valuetext', horizontalText(a));
+    $('bInput').setAttribute('aria-valuetext', verticalText(b));
+    put('rOut', `${fmt(r)} N`);
+    put('directionOut', quadrantPhrase(a, b));
+    put('rCalculation', `${signedSquare(a)} + ${signedSquare(b)}`);
+    put('rCalcAnswer', `${fmt(r)} N`);
+    if (nearZero(a)) {
+      angleWorking.innerHTML = 'tan not applicable (<i>A</i> = 0)';
+    } else {
+      if (!$('aCalculation')) angleWorking.innerHTML = angleFormulaMarkup;
+      put('aCalculation', fmt(abs(a), 0));
+      put('bCalculation', nearZero(b) ? '0' : fmt(abs(b), 0));
+      put('angleCalculation', acuteAngleText(a, b));
+    }
+    put('vectorDesc', `Horizontal force ${horizontalText(a)} and vertical force ${verticalText(b)} give a resultant of ${fmt(r)} newtons, ${quadrantPhrase(a, b)}.`);
+  }
+  $('aInput').addEventListener('input', updateVectors);
+  $('bInput').addEventListener('input', updateVectors);
+  $('resetVectors').addEventListener('click', () => { $('aInput').value = '3'; $('bInput').value = '4'; updateVectors(); });
+  updateVectors();
+
+  function updateResolve() {
+    const force = Number($('forceInput').value);
+    const theta = Number($('thetaInput').value);
+    const rad = theta * Math.PI / 180;
+    const fx = force * Math.cos(rad);
+    const fy = force * Math.sin(rad);
+    const ox = 250, oy = 165;
+    const scaleX = 145 / Math.max(1, abs(fx));
+    const scaleY = 115 / Math.max(1, abs(fy));
+    const scale = Math.min(7.5, scaleX, scaleY);
+    const x = ox + fx * scale;
+    const y = oy - fy * scale;
+
+    attrs('resolveXArrow', { d: `M${ox} ${oy}L${x} ${oy}` });
+    attrs('resolveYArrow', { d: `M${ox} ${oy}L${ox} ${y}` });
+    attrs('resolveVector', { d: `M${ox} ${oy}L${x} ${y}` });
+    attrs('resolveGuideVertical', { d: `M${x} ${oy}L${x} ${y}` });
+    attrs('resolveGuideHorizontal', { d: `M${ox} ${y}L${x} ${y}` });
+
+    const square = 12;
+    const ix = fx >= 0 ? -1 : 1;
+    const iy = fy >= 0 ? -1 : 1;
+    attrs('resolveRightAngle', { d: `M${x} ${oy}L${x + ix * square} ${oy}L${x + ix * square} ${oy + iy * square}L${x} ${oy + iy * square}` });
+
+    if (nearZero(force) || nearZero(fx) || nearZero(fy)) {
+      attrs('resolveGuideVertical', { opacity: 0 });
+      attrs('resolveGuideHorizontal', { opacity: 0 });
+      attrs('resolveRightAngle', { opacity: 0 });
+      attrs('resolveAngleArc', { d: '', opacity: 0 });
+      attrs('resolveThetaLabel', { opacity: 0 });
+    } else {
+      attrs('resolveGuideVertical', { opacity: 1 });
+      attrs('resolveGuideHorizontal', { opacity: 1 });
+      attrs('resolveRightAngle', { opacity: 1 });
+      const phi = Math.atan2(fy, fx);
+      const base = fx >= 0 ? 0 : Math.PI;
+      const radius = 38;
+      attrs('resolveAngleArc', { d: arcPolyline(ox, oy, radius, base, phi), opacity: 1 });
+      const end = (base === Math.PI && phi < 0) ? phi + Math.PI * 2 : phi;
+      const mid = (base + end) / 2;
+      const label = svgPoint(ox, oy, radius + 16, mid);
+      attrs('resolveThetaLabel', { x: label.x.toFixed(1), y: (label.y + 4).toFixed(1), opacity: 1 });
+    }
+
+    attrs('resolveXLabel', { x: clamp((ox + x) / 2, 95, 405).toFixed(1), y: clamp((fy >= 0 ? oy + 24 : oy - 12), 45, 295).toFixed(1), 'text-anchor': 'middle' });
+    const ryx = clamp(ox + (fx >= 0 ? -22 : 22), 85, 415);
+    const ryy = clamp((oy + y) / 2, 45, 295);
+    attrs('resolveYLabel', { x: ryx.toFixed(1), y: ryy.toFixed(1), transform: `rotate(-90 ${ryx.toFixed(1)} ${ryy.toFixed(1)})`, 'text-anchor': 'middle' });
+    const length = force || 1;
+    const nx = -(y - oy) / length;
+    const ny = (x - ox) / length;
+    attrs('resolveVectorLabel', { x: clamp((ox + x) / 2 + nx * 16, 90, 410).toFixed(1), y: clamp((oy + y) / 2 + ny * 16, 48, 300).toFixed(1), 'text-anchor': 'middle' });
+
+    put('forceOut', `${fmt(force, 0)} N`);
+    put('thetaOut', `${fmt(theta, 0)}°`);
+    put('resolveVectorLabel', `F = ${fmt(force, 0)} N`);
+    put('resolveXLabel', `Fₓ = ${fmt(abs(fx))} N`);
+    put('resolveYLabel', `Fᵧ = ${fmt(abs(fy))} N`);
+    put('fxOut', resolveLabelX(fx));
+    put('fyOut', resolveLabelY(fy));
+    put('forceDirectionOut', force === 0 ? 'F = 0 N' : `F = ${fmt(force, 0)} N at ${quadrantPhrase(fx, fy)}`);
+    put('fxCalcLead', fmt(force, 0));
+    put('fyCalcLead', fmt(force, 0));
+    put('thetaCalc1', `${fmt(theta, 0)}°`);
+    put('thetaCalc2', `${fmt(theta, 0)}°`);
+    put('fxCalcAnswer', resolveLabelX(fx).replace('Fₓ = ', ''));
+    put('fyCalcAnswer', resolveLabelY(fy).replace('Fᵧ = ', ''));
+    put('resolveDesc', force === 0 ? 'Zero force gives zero horizontal and vertical components.' : `A force of ${fmt(force, 0)} newtons at ${quadrantPhrase(fx, fy)} resolves into ${horizontalText(fx)} horizontally and ${verticalText(fy)} vertically.`);
+  }
+  $('forceInput').addEventListener('input', updateResolve);
+  $('thetaInput').addEventListener('input', updateResolve);
+  $('resetResolve').addEventListener('click', () => { $('forceInput').value = '20'; $('thetaInput').value = '30'; updateResolve(); });
+  updateResolve();
+
+  $('answerCheck').addEventListener('submit', e => {
+    e.preventDefault();
+    const magnitude = Number($('magnitudeAnswer').value);
+    const angle = Number($('angleAnswer').value);
+    const goodR = Number.isFinite(magnitude) && Math.abs(magnitude - 13) <= .06;
+    const goodAngle = Number.isFinite(angle) && Math.abs(angle - Math.atan2(5,12)*180/Math.PI) <= .16;
+    const feedback = $('checkFeedback');
+    feedback.classList.toggle('bad', !(goodR && goodAngle));
+    if (goodR && goodAngle) feedback.textContent = 'Correct: 13 N at 22.6° north of east.';
+    else if (goodR) feedback.textContent = 'The magnitude is correct. For the angle north of east, use tan⁻¹(5/12). Give the angle to one decimal place.';
+    else if (goodAngle) feedback.textContent = 'The direction is correct. The forces are perpendicular, so use Pythagoras for the magnitude.';
+    else feedback.textContent = 'Try Pythagoras for the magnitude. Then use tan θ = northward force / eastward force, with your calculator in degrees.';
+  });
+})();
+</script>
+</body>
+</html>
