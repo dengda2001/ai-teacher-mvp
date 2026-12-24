@@ -577,3 +577,40 @@ T10 自动通过+例外队列、教师工作台（审核/学生/内容库/AI占�
 ### Next Steps
 
 - 继续 T43.3 教学图接入与计划版本复用。
+
+
+## Session 17: 完成 T43.3 教学图接入与计划版本复用收尾
+<!-- trellis-session: v=2 fp=95dfd76a76f259c6 -->
+
+**Date**: 2026-12-24
+**Task**: 完成 T43.3 教学图接入与计划版本复用收尾
+**Branch**: `feat/m1a-data-llm`
+
+### Summary
+
+完成 T43.3 版本化计划存储复用、会话固定版本、运行时裁剪、回退兼容与撤审题保护；更新首验交接。
+
+### Main Changes
+
+- 新增 app/plan_store.py、infra/sqlite/plan_store.py、runtime/teaching/plan_runtime.py，增量迁移共享快照与计划版本表。
+- 接入 prepare/explain_plan/视图与服务开课，未公开题解不进入计划；撤审题在选题前重新校验。
+- 新增 docs/plan-reuse.md、T48/T49 首验运行说明及 tests/test_plan_reuse.py；归档 T43.3。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `0f3cd87` | feat: wire versioned lesson plans into teaching graph |
+| `886853d` | chore: archive completed T43.3 task |
+
+### Testing
+
+- [OK] 定向 test_plan_reuse 11 项通过；全量 unittest 540 项通过；离线 eval 33 项通过；可靠性演练 3 项 PASS；前端 lint（5 旧 warning）与 build 通过；无真实模型调用。
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 按交接在同一实现提交上依次完成 T48、T49 首验并冻结报告。
