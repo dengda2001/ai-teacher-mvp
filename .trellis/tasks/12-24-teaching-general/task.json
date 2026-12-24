@@ -1,8 +1,8 @@
 {
   "id": "teaching-general",
   "name": "teaching-general",
-  "title": "跨学科教材自动备课与学生课堂质量",
-  "description": "同一教材版本共享备课计划，跨学科验证讲解、交互和学习证据。",
+  "title": "跨学科教材结构与课堂质量",
+  "description": "保留教材顺序与来源，用两科开发、三科四章验收，降低新增教材人工成本。",
   "status": "planning",
   "dev_type": null,
   "scope": null,

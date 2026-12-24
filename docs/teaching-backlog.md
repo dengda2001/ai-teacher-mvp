@@ -1,11 +1,19 @@
 # 教学改进任务表
 
-[诊断](teaching-diagnosis.md) · [教材盘点](material-audit.md) · 2026-12-21 · 执行进度见各任务 PRD
+[诊断](teaching-diagnosis.md) · [教材盘点](material-audit.md) · 2026-12-24 · [全部 Trellis 任务快照](task-inventory.md)
 
 每行对应独立 Trellis 子任务。依赖列为任务编号，横线表示可以立即开始。路径简写中 nodes 指 runtime/teaching/nodes.py，repos 指 infra/sqlite/repos.py，service 与 view 位于 api/，Dock 与 controller 分别指 frontend/src/components/Dock.tsx 和 frontend/src/state/useLessonController.ts。新增模块均为提议。
 
 
-## P0 跨学科题库与评分（先于 T03–T05）
+## 接手入口（2026-12-24）
+
+下一项为 [T43.1](../.trellis/tasks/12-24-teach-t43-1/prd.md)。先读 [背景](../.trellis/tasks/12-24-teach-t43/prd.md)、[执行交接](../.trellis/tasks/12-24-teach-t43/implement.md) 和对应子任务三份文档。T41、T42 已归档。下方历史批次保留原排期，实际状态查 task.json。
+
+1. T43.1 → T43.2 → T43.3，每次只完成和提交一个子任务。保留现有教学图，默认按原文生成计划。
+2. 在同一提交上执行 T48、T49 首验，两份报告保存后再修复共性缺陷。T43.4 仅按需评估。
+3. T13 完成后再接 T44，T45 可单独做。T46 基线可提前，完整模拟后复测 T48、T49，再做 T50。T47 依赖 T42、T43.3 和 T45。手机端延期。
+
+## P0 跨学科题库与评分（历史顺序）
 
 |任务|依赖|验收|
 |---|---|---|
@@ -85,11 +93,15 @@
 |---|---|---|
 |[T41 讲解完整性与降级 P0](../.trellis/tasks/archive/2026-12/12-24-teach-t41/prd.md)|—|确保讲解覆盖关键内容；模型或工具异常时可稳定降级。|
 |[T42 教材覆盖与学习证据 P0](../.trellis/tasks/archive/2026-12/12-24-teach-t42/prd.md)|—|盘点教材覆盖，补齐学习证据与来源链路。|
-|[T43 可复用备课计划 P0](../.trellis/tasks/12-24-teach-t43/prd.md)|42|沉淀可跨章节、跨学科复用的备课计划。|
-|[T44 教学策略与理解检查 P1](../.trellis/tasks/12-24-teach-t44/prd.md)|41、43、13|统一教学策略与理解检查，支持课堂决策。|
-|[T45 PC 课堂布局与节奏 P1](../.trellis/tasks/12-24-teach-t45/prd.md)|43|按内容和学生状态调整课堂布局与学习节奏。|
-|[T46 跨学科全章模拟 P1](../.trellis/tasks/12-24-teach-t46/prd.md)|—（基线）|完成跨学科全章模拟，作为最终验收；验收 T41–T45。|
-|[T47 复习笔记与自主回看 P2](../.trellis/tasks/12-24-teach-t47/prd.md)|42、43、45|支持复习笔记沉淀与学生自主回看。|
+|[T43 教材结构与可复用教学计划 P0](../.trellis/tasks/12-24-teach-t43/prd.md)|42|父任务，以下前三项构成 P0。|
+|[T43.1 来源结构 P0](../.trellis/tasks/12-24-teach-t43-1/prd.md)|42|保留原文、素材和题解边界。|
+|[T43.2 默认计划 P0](../.trellis/tasks/12-24-teach-t43-2/prd.md)|43.1|按结构分组，校验覆盖与顺序。|
+|[T43.3 教学图接入 P0](../.trellis/tasks/12-24-teach-t43-3/prd.md)|43.2|缓存复用、旧课续学和回退。|
+|[T43.4 辅助分组评估 P2 可选](../.trellis/tasks/12-24-teach-t43-4/prd.md)|48、49 首验后|存在规则难解的缺口才评估，不默认启用模型。|
+|[T44 教学策略与理解检查 P1](../.trellis/tasks/12-24-teach-t44/prd.md)|41、43.3、13|统一教学策略与理解检查，支持课堂决策。|
+|[T45 PC 课堂布局与节奏 P1](../.trellis/tasks/12-24-teach-t45/prd.md)|43.3|按内容和学生状态调整课堂布局与学习节奏。|
+|[T46 跨学科全章模拟 P1](../.trellis/tasks/12-24-teach-t46/prd.md)|—（基线）|完成跨学科全章模拟，作为最终验收；验收 T41、42、43.1–3、44、45。|
+|[T47 复习笔记与自主回看 P2](../.trellis/tasks/12-24-teach-t47/prd.md)|42、43.3、45|支持复习笔记沉淀与学生自主回看。|
 
 ## 独立教材验收（P0 首验，P1 复测）
 
@@ -97,13 +109,13 @@
 
 |任务|依赖|目标|
 |---|---|---|
-|[T48 化学平衡独立验收](../.trellis/tasks/12-24-teach-t48/prd.md)|首验 T41–T43，复测 T44–T46|通过正常导入流程验证未参与开发的教材。|
-|[T49 长度、面积与体积独立验收](../.trellis/tasks/12-24-teach-t49/prd.md)|首验 T41–T43，复测 T44–T46|通过正常导入流程验证未参与开发的教材。|
+|[T48 化学平衡独立验收](../.trellis/tasks/12-24-teach-t48/prd.md)|首验 T43.3，复测 T44–T46|通过正常导入流程验证未参与开发的教材。|
+|[T49 长度、面积与体积独立验收](../.trellis/tasks/12-24-teach-t49/prd.md)|首验 T43.3，复测 T44–T46|通过正常导入流程验证未参与开发的教材。|
 |[T50 三科四章综合验收与人工成本评估](../.trellis/tasks/12-24-teach-t50/prd.md)|T48、T49、T46|量化新增章节的维护成本，判断能否无需专属代码交付。|
 
 ## 最后阶段 · AI 自主出题与练习扩充
 
-**仅建任务，暂不实现。** 在原 T01–T35 计划之后安排。近期先推进 T03–T05。T32 继续只处理已有教材的拆题与评分草案。详见[出题与独立复核设计](ai-question-generation.md)。
+**仅建任务，暂不实现。** 在原 T01–T35 计划之后安排。T32 继续只处理已有教材的拆题与评分草案。详见[出题与独立复核设计](ai-question-generation.md)。
 
 |任务|依赖|工作|验收|
 |---|---|---|---|
