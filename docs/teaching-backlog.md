@@ -7,7 +7,7 @@
 
 ## 接手入口（2026-12-24）
 
-下一项为 [T43.1](../.trellis/tasks/12-24-teach-t43-1/prd.md)。先读 [背景](../.trellis/tasks/12-24-teach-t43/prd.md)、[执行交接](../.trellis/tasks/12-24-teach-t43/implement.md) 和对应子任务三份文档。T41、T42 已归档。下方历史批次保留原排期，实际状态查 task.json。
+下一项为 [T43.2](../.trellis/tasks/12-24-teach-t43-2/prd.md)。先读 [背景](../.trellis/tasks/12-24-teach-t43/prd.md)、[执行交接](../.trellis/tasks/12-24-teach-t43/implement.md) 和对应子任务三份文档。T41、T42、T43.1 已归档。下方历史批次保留原排期，实际状态查 task.json。
 
 1. T43.1 → T43.2 → T43.3，每次只完成和提交一个子任务。保留现有教学图，默认按原文生成计划。
 2. 在同一提交上执行 T48、T49 首验，两份报告保存后再修复共性缺陷。T43.4 仅按需评估。
@@ -94,7 +94,7 @@
 |[T41 讲解完整性与降级 P0](../.trellis/tasks/archive/2026-12/12-24-teach-t41/prd.md)|—|确保讲解覆盖关键内容；模型或工具异常时可稳定降级。|
 |[T42 教材覆盖与学习证据 P0](../.trellis/tasks/archive/2026-12/12-24-teach-t42/prd.md)|—|盘点教材覆盖，补齐学习证据与来源链路。|
 |[T43 教材结构与可复用教学计划 P0](../.trellis/tasks/12-24-teach-t43/prd.md)|42|父任务，以下前三项构成 P0。|
-|[T43.1 来源结构 P0](../.trellis/tasks/12-24-teach-t43-1/prd.md)|42|保留原文、素材和题解边界。|
+|[T43.1 来源结构 P0](../.trellis/tasks/archive/2026-12/12-24-teach-t43-1/prd.md)|42|保留原文、素材和题解边界。|
 |[T43.2 默认计划 P0](../.trellis/tasks/12-24-teach-t43-2/prd.md)|43.1|按结构分组，校验覆盖与顺序。|
 |[T43.3 教学图接入 P0](../.trellis/tasks/12-24-teach-t43-3/prd.md)|43.2|缓存复用、旧课续学和回退。|
 |[T43.4 辅助分组评估 P2 可选](../.trellis/tasks/12-24-teach-t43-4/prd.md)|48、49 首验后|存在规则难解的缺口才评估，不默认启用模型。|
