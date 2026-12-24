@@ -1,0 +1,513 @@
+{
+  "schema": "source-units-v1",
+  "status": "ok",
+  "reason": null,
+  "source": {
+    "path": "tests/fixtures/t43/minimal_physics_experiment.html",
+    "sha256": "9c16537795ea3aaba6ef6bfb66f868d8068340b5eb98579b56b0fc85f717fd4e"
+  },
+  "units": [
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#filament[1]",
+      "kind": "section",
+      "variant": null,
+      "role": "container",
+      "visibility": "student",
+      "parent": null,
+      "children": [
+        "/html[1]/body[1]/main#main[1]/section#filament[1]/div[1]/div[1]/div[1]",
+        "/html[1]/body[1]/main#main[1]/section#filament[1]/div[1]/div[1]/h2#title-filament[1]",
+        "/html[1]/body[1]/main#main[1]/section#filament[1]/div[1]/div[1]/p[1]",
+        "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]"
+      ],
+      "target": "filament",
+      "anchor": "filament",
+      "order": 1,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#filament[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_physics_experiment.html",
+        "line": 4,
+        "column": 1,
+        "element": 11
+      },
+      "text": "Part 03\nCurrent, voltage, and a hot filament\nTemperature changes the resistance of a metal filament.\nFigure 23.1 · Ohmic resistor A straight line through the origin shows constant resistance.\nExperiment: measure the bulb’s current and voltage\nSafety: Use a low-voltage supply and stay within the bulb rating. Let the bulb cool before you touch it.\nMeasuring the current through a filament bulb and the voltage across it\nWith the switch open, connect the fixed low-voltage DC supply, switch, rheostat (variable resistor), ammeter and filament bulb in series. Use one end terminal and the sliding contact of the rheostat. Connect the voltmeter in parallel across the bulb.\nSet the rheostat to maximum resistance by moving its slider to the end farthest from the connected terminal. Close the switch and record the first pair of readings once they settle.\nKeep the supply voltage fixed. Move the slider towards the connected end in small steps. Reducing the rheostat’s resistance increases the series current and raises the voltage across the bulb.\nAt each setting, let the filament temperature and the meter readings settle. Record the bulb voltage and current together. Collect at least six pairs of readings within the bulb’s rating.\nPlot current against voltage. Draw a smooth curve through the trend of the points.\nRepeat readings to check the results. Compare the curve with a resistor kept at constant temperature.",
+      "content": {
+        "title": "Current, voltage, and a hot filament",
+        "eyebrow": "Part 03"
+      },
+      "references": [
+        {
+          "relation": "aria-labelledby",
+          "target": "title-filament",
+          "unit_id": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[1]/div[1]/h2#title-filament[1]"
+        }
+      ]
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[1]/div[1]/div[1]",
+      "kind": "eyebrow",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#filament[1]",
+      "children": [],
+      "target": "filament",
+      "anchor": null,
+      "order": 2,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[1]/div[1]/div[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_physics_experiment.html",
+        "line": 6,
+        "column": 5,
+        "element": 16
+      },
+      "text": "Part 03",
+      "content": {},
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[1]/div[1]/h2#title-filament[1]",
+      "kind": "heading",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#filament[1]",
+      "children": [],
+      "target": "filament",
+      "anchor": "title-filament",
+      "order": 3,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[1]/div[1]/h2#title-filament[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_physics_experiment.html",
+        "line": 7,
+        "column": 5,
+        "element": 19
+      },
+      "text": "Current, voltage, and a hot filament",
+      "content": {
+        "level": 2
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[1]/div[1]/p[1]",
+      "kind": "paragraph",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#filament[1]",
+      "children": [],
+      "target": "filament",
+      "anchor": null,
+      "order": 4,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[1]/div[1]/p[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_physics_experiment.html",
+        "line": 8,
+        "column": 5,
+        "element": 22
+      },
+      "text": "Temperature changes the resistance of a metal filament.",
+      "content": {
+        "tag": "p"
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]",
+      "kind": "block",
+      "variant": "teaching",
+      "role": "container",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#filament[1]",
+      "children": [
+        "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/figure[1]",
+        "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]"
+      ],
+      "target": "filament",
+      "anchor": null,
+      "order": 5,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_physics_experiment.html",
+        "line": 10,
+        "column": 3,
+        "element": 26
+      },
+      "text": "Figure 23.1 · Ohmic resistor A straight line through the origin shows constant resistance.\nExperiment: measure the bulb’s current and voltage\nSafety: Use a low-voltage supply and stay within the bulb rating. Let the bulb cool before you touch it.\nMeasuring the current through a filament bulb and the voltage across it\nWith the switch open, connect the fixed low-voltage DC supply, switch, rheostat (variable resistor), ammeter and filament bulb in series. Use one end terminal and the sliding contact of the rheostat. Connect the voltmeter in parallel across the bulb.\nSet the rheostat to maximum resistance by moving its slider to the end farthest from the connected terminal. Close the switch and record the first pair of readings once they settle.\nKeep the supply voltage fixed. Move the slider towards the connected end in small steps. Reducing the rheostat’s resistance increases the series current and raises the voltage across the bulb.\nAt each setting, let the filament temperature and the meter readings settle. Record the bulb voltage and current together. Collect at least six pairs of readings within the bulb’s rating.\nPlot current against voltage. Draw a smooth curve through the trend of the points.\nRepeat readings to check the results. Compare the curve with a resistor kept at constant temperature.",
+      "content": {
+        "classes": [
+          "card",
+          "teaching"
+        ]
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/figure[1]",
+      "kind": "figure",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]",
+      "children": [],
+      "target": "filament",
+      "anchor": null,
+      "order": 6,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/figure[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_physics_experiment.html",
+        "line": 11,
+        "column": 5,
+        "element": 28
+      },
+      "text": "Figure 23.1 · Ohmic resistor A straight line through the origin shows constant resistance.",
+      "content": {
+        "caption": "Figure 23.1 · Ohmic resistor A straight line through the origin shows constant resistance.",
+        "title": "Ohmic resistor current–voltage graph",
+        "description": "",
+        "alt": "",
+        "available": true,
+        "media": [
+          {
+            "kind": "svg",
+            "tag": "svg",
+            "src": null,
+            "alt": null,
+            "available": true,
+            "locator": {
+              "path": "tests/fixtures/t43/minimal_physics_experiment.html",
+              "line": 12,
+              "column": 7,
+              "element": 30
+            },
+            "structure_path": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/figure[1]/svg[1]"
+          }
+        ],
+        "standalone": false
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]",
+      "kind": "experiment",
+      "variant": "experiment",
+      "role": "container",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]",
+      "children": [
+        "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/h3[1]",
+        "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/p[1]",
+        "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/figure[1]",
+        "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/ol[1]"
+      ],
+      "target": "filament",
+      "anchor": null,
+      "order": 7,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_physics_experiment.html",
+        "line": 15,
+        "column": 5,
+        "element": 41
+      },
+      "text": "Experiment: measure the bulb’s current and voltage\nSafety: Use a low-voltage supply and stay within the bulb rating. Let the bulb cool before you touch it.\nMeasuring the current through a filament bulb and the voltage across it\nWith the switch open, connect the fixed low-voltage DC supply, switch, rheostat (variable resistor), ammeter and filament bulb in series. Use one end terminal and the sliding contact of the rheostat. Connect the voltmeter in parallel across the bulb.\nSet the rheostat to maximum resistance by moving its slider to the end farthest from the connected terminal. Close the switch and record the first pair of readings once they settle.\nKeep the supply voltage fixed. Move the slider towards the connected end in small steps. Reducing the rheostat’s resistance increases the series current and raises the voltage across the bulb.\nAt each setting, let the filament temperature and the meter readings settle. Record the bulb voltage and current together. Collect at least six pairs of readings within the bulb’s rating.\nPlot current against voltage. Draw a smooth curve through the trend of the points.\nRepeat readings to check the results. Compare the curve with a resistor kept at constant temperature.",
+      "content": {},
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/h3[1]",
+      "kind": "heading",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]",
+      "children": [],
+      "target": "filament",
+      "anchor": null,
+      "order": 8,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/h3[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_physics_experiment.html",
+        "line": 16,
+        "column": 7,
+        "element": 43
+      },
+      "text": "Experiment: measure the bulb’s current and voltage",
+      "content": {
+        "level": 3
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/p[1]",
+      "kind": "note",
+      "variant": "safety",
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]",
+      "children": [],
+      "target": "filament",
+      "anchor": null,
+      "order": 9,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/p[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_physics_experiment.html",
+        "line": 17,
+        "column": 7,
+        "element": 46
+      },
+      "text": "Safety: Use a low-voltage supply and stay within the bulb rating. Let the bulb cool before you touch it.",
+      "content": {
+        "tag": "p"
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/figure[1]",
+      "kind": "figure",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]",
+      "children": [],
+      "target": "filament",
+      "anchor": null,
+      "order": 10,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/figure[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_physics_experiment.html",
+        "line": 18,
+        "column": 7,
+        "element": 51
+      },
+      "text": "Measuring the current through a filament bulb and the voltage across it",
+      "content": {
+        "caption": "",
+        "title": "Measuring the current through a filament bulb and the voltage across it",
+        "description": "A fixed low-voltage DC supply, switch, rheostat, ammeter and bulb form a series loop. A voltmeter is connected across the bulb.",
+        "alt": "",
+        "available": true,
+        "media": [
+          {
+            "kind": "svg",
+            "tag": "svg",
+            "src": null,
+            "alt": null,
+            "available": true,
+            "locator": {
+              "path": "tests/fixtures/t43/minimal_physics_experiment.html",
+              "line": 19,
+              "column": 9,
+              "element": 53
+            },
+            "structure_path": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/figure[1]/svg[1]"
+          }
+        ],
+        "standalone": false
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/ol[1]",
+      "kind": "list",
+      "variant": "method",
+      "role": "container",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]",
+      "children": [
+        "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/ol[1]/li[1]",
+        "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/ol[1]/li[2]",
+        "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/ol[1]/li[3]",
+        "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/ol[1]/li[4]",
+        "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/ol[1]/li[5]",
+        "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/ol[1]/li[6]"
+      ],
+      "target": "filament",
+      "anchor": null,
+      "order": 11,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/ol[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_physics_experiment.html",
+        "line": 25,
+        "column": 7,
+        "element": 65
+      },
+      "text": "With the switch open, connect the fixed low-voltage DC supply, switch, rheostat (variable resistor), ammeter and filament bulb in series. Use one end terminal and the sliding contact of the rheostat. Connect the voltmeter in parallel across the bulb.\nSet the rheostat to maximum resistance by moving its slider to the end farthest from the connected terminal. Close the switch and record the first pair of readings once they settle.\nKeep the supply voltage fixed. Move the slider towards the connected end in small steps. Reducing the rheostat’s resistance increases the series current and raises the voltage across the bulb.\nAt each setting, let the filament temperature and the meter readings settle. Record the bulb voltage and current together. Collect at least six pairs of readings within the bulb’s rating.\nPlot current against voltage. Draw a smooth curve through the trend of the points.\nRepeat readings to check the results. Compare the curve with a resistor kept at constant temperature.",
+      "content": {
+        "ordered": true,
+        "item_ids": [
+          "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/ol[1]/li[1]",
+          "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/ol[1]/li[2]",
+          "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/ol[1]/li[3]",
+          "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/ol[1]/li[4]",
+          "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/ol[1]/li[5]",
+          "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/ol[1]/li[6]"
+        ],
+        "item_count": 6
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/ol[1]/li[1]",
+      "kind": "list_item",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/ol[1]",
+      "children": [],
+      "target": "filament",
+      "anchor": null,
+      "order": 12,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/ol[1]/li[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_physics_experiment.html",
+        "line": 26,
+        "column": 9,
+        "element": 67
+      },
+      "text": "With the switch open, connect the fixed low-voltage DC supply, switch, rheostat (variable resistor), ammeter and filament bulb in series. Use one end terminal and the sliding contact of the rheostat. Connect the voltmeter in parallel across the bulb.",
+      "content": {
+        "index": 1
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/ol[1]/li[2]",
+      "kind": "list_item",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/ol[1]",
+      "children": [],
+      "target": "filament",
+      "anchor": null,
+      "order": 13,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/ol[1]/li[2]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_physics_experiment.html",
+        "line": 27,
+        "column": 9,
+        "element": 70
+      },
+      "text": "Set the rheostat to maximum resistance by moving its slider to the end farthest from the connected terminal. Close the switch and record the first pair of readings once they settle.",
+      "content": {
+        "index": 2
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/ol[1]/li[3]",
+      "kind": "list_item",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/ol[1]",
+      "children": [],
+      "target": "filament",
+      "anchor": null,
+      "order": 14,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/ol[1]/li[3]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_physics_experiment.html",
+        "line": 28,
+        "column": 9,
+        "element": 73
+      },
+      "text": "Keep the supply voltage fixed. Move the slider towards the connected end in small steps. Reducing the rheostat’s resistance increases the series current and raises the voltage across the bulb.",
+      "content": {
+        "index": 3
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/ol[1]/li[4]",
+      "kind": "list_item",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/ol[1]",
+      "children": [],
+      "target": "filament",
+      "anchor": null,
+      "order": 15,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/ol[1]/li[4]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_physics_experiment.html",
+        "line": 29,
+        "column": 9,
+        "element": 76
+      },
+      "text": "At each setting, let the filament temperature and the meter readings settle. Record the bulb voltage and current together. Collect at least six pairs of readings within the bulb’s rating.",
+      "content": {
+        "index": 4
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/ol[1]/li[5]",
+      "kind": "list_item",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/ol[1]",
+      "children": [],
+      "target": "filament",
+      "anchor": null,
+      "order": 16,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/ol[1]/li[5]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_physics_experiment.html",
+        "line": 30,
+        "column": 9,
+        "element": 79
+      },
+      "text": "Plot current against voltage. Draw a smooth curve through the trend of the points.",
+      "content": {
+        "index": 5
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/ol[1]/li[6]",
+      "kind": "list_item",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/ol[1]",
+      "children": [],
+      "target": "filament",
+      "anchor": null,
+      "order": 17,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#filament[1]/div[2]/div[1]/ol[1]/li[6]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_physics_experiment.html",
+        "line": 31,
+        "column": 9,
+        "element": 82
+      },
+      "text": "Repeat readings to check the results. Compare the curve with a resistor kept at constant temperature.",
+      "content": {
+        "index": 6
+      },
+      "references": []
+    }
+  ],
+  "diagnostics": [],
+  "stats": {
+    "units": 17,
+    "by_kind": {
+      "block": 1,
+      "experiment": 1,
+      "eyebrow": 1,
+      "figure": 2,
+      "heading": 2,
+      "list": 1,
+      "list_item": 6,
+      "note": 1,
+      "paragraph": 1,
+      "section": 1
+    },
+    "diagnostics": 0
+  }
+}

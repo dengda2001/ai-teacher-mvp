@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en-IE"><head><meta charset="utf-8"><title>T43 maths compound interest fixture</title></head>
+<body><main id="main">
+<section class="section teaching-section" id="compound" aria-labelledby="compound-title">
+  <div class="section-heading"><div>
+    <div class="eyebrow">03 · Financial Maths</div>
+    <h2 id="compound-title">Compound interest and cash flows</h2>
+    <p>Each period changes the balance that remains in the account.</p>
+  </div><span class="pill">WORKBOOK A2, B3(i)</span></div>
+  <div class="card theory">
+    <h3>Growth and timing facts</h3>
+    <ul class="key-points">
+      <li>P is the initial principal. F is its future value. The decimal interest rate per period is i. The number of periods is n.</li>
+      <li>With compound interest, each period multiplies the balance by q = 1 + i. The future value is F = P(1 + i)<sup>n</sup>.</li>
+      <li>The rate and the period count use the same unit. A monthly rate uses a number of months.</li>
+      <li>A time line places each deposit, withdrawal and rate change at its date. Interest acts up to that date. A withdrawal then reduces the balance.</li>
+      <li>A new interest rate acts on the balance from its start date. The final answer has the required currency unit and rounding.</li>
+    </ul>
+    <div class="equation compact">F = Pq<sup>n</sup>= P(1 + i)<sup>n</sup></div>
+  </div>
+  <article class="card worked-example" data-worked="3" id="example-3">
+    <div class="example-heading"><span class="teaching-label">Worked example 3</span><h3>A withdrawal after one year</h3></div>
+    <div class="example-question"><p>An investment starts at €15,000. The first year earns 3%. A withdrawal of €2,000 occurs at the start of year 2. The remaining money earns 4% per year for years 2 and 3. The required answer is the value at the end of year 3.</p></div>
+    <div class="worked-steps">
+      <div class="worked-step"><span class="step-dot" aria-hidden="true">1</span><div>At the end of year 1, the balance is €15,000 × 1.03 = <strong>€15,450</strong>.</div></div>
+      <div class="worked-step"><span class="step-dot" aria-hidden="true">2</span><div>The withdrawal occurs at time 1 year. The balance becomes €15,450 − €2,000 = <strong>€13,450</strong>.</div></div>
+      <div class="worked-step"><span class="step-dot" aria-hidden="true">3</span><div>Two further years earn 4% per year. The final value is €13,450 × 1.04² = <strong>€14,547.52</strong>.</div></div>
+    </div>
+    <div class="equation compact">F = (15,000 × 1.03 − 2,000) × 1.04<sup>2</sup>= €14,547.52</div>
+  </article>
+  <div class="practice-pair">
+    <p class="pair-label">Answer these two questions. Then open each full answer.</p>
+    <article class="card practice-question" id="wb-a2">
+      <div class="question-source">Workbook · Chapter 7 · Part A · Question 2</div>
+      <h3><span class="q-number">5</span>A change in the annual rate</h3>
+      <div class="question-text"><p>€20,000 is invested to a 4-year period financial product at an Annual Equivalent Rate (AER) of 4%. At the beginning of the second year, €5,000 is withdrawn from this product, and the AER rises to 5%. Calculate the value of the investment at the end of the 4th Year.</p></div>
+      <details class="solution">
+        <summary>Full solution with workbook answer</summary>
+        <div class="details-body">
+          <div class="worked-steps">
+            <div class="worked-step"><span class="step-dot" aria-hidden="true">1</span><div>Year 1 gives €20,000 × 1.04 = <strong>€20,800</strong>.</div></div>
+            <div class="worked-step"><span class="step-dot" aria-hidden="true">2</span><div>At the start of year 2, the withdrawal leaves €20,800 − €5,000 = <strong>€15,800</strong>.</div></div>
+            <div class="worked-step"><span class="step-dot" aria-hidden="true">3</span><div>Years 2, 3 and 4 give three growth periods at 5%. Thus F = 15,800 × 1.05³ = <strong>€18,290.475</strong>.</div></div>
+          </div>
+          <div class="equation compact">F = (20,000 × 1.04 − 5,000) × 1.05<sup>3</sup></div>
+          <p class="answer">The final value is €18,290.48, correct to the nearest cent.</p>
+        </div>
+      </details>
+    </article>
+  </div>
+</section>
+</main></body></html>

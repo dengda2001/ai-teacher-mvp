@@ -1,0 +1,850 @@
+{
+  "schema": "source-units-v1",
+  "status": "ok",
+  "reason": null,
+  "source": {
+    "path": "tests/fixtures/t43/minimal_maths_compound.html",
+    "sha256": "3ae4566e7e9bc61576c0b476b39263a136c93eb19e88b33deddc4b45fdab697e"
+  },
+  "units": [
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#compound[1]",
+      "kind": "section",
+      "variant": null,
+      "role": "container",
+      "visibility": "student",
+      "parent": null,
+      "children": [
+        "/html[1]/body[1]/main#main[1]/section#compound[1]/div[1]/div[1]/div[1]",
+        "/html[1]/body[1]/main#main[1]/section#compound[1]/div[1]/div[1]/h2#compound-title[1]",
+        "/html[1]/body[1]/main#main[1]/section#compound[1]/div[1]/div[1]/p[1]",
+        "/html[1]/body[1]/main#main[1]/section#compound[1]/div[2]",
+        "/html[1]/body[1]/main#main[1]/section#compound[1]/article#example-3[1]",
+        "/html[1]/body[1]/main#main[1]/section#compound[1]/div[3]"
+      ],
+      "target": "compound",
+      "anchor": "compound",
+      "order": 1,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#compound[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_maths_compound.html",
+        "line": 4,
+        "column": 1,
+        "element": 11
+      },
+      "text": "03 · Financial Maths\nCompound interest and cash flows\nEach period changes the balance that remains in the account.\nGrowth and timing facts\nP is the initial principal. F is its future value. The decimal interest rate per period is i. The number of periods is n.\nWith compound interest, each period multiplies the balance by q = 1 + i. The future value is F = P(1 + i)^{n}.\nThe rate and the period count use the same unit. A monthly rate uses a number of months.\nA time line places each deposit, withdrawal and rate change at its date. Interest acts up to that date. A withdrawal then reduces the balance.\nA new interest rate acts on the balance from its start date. The final answer has the required currency unit and rounding.\nF = Pq^{n}= P(1 + i)^{n}\nA withdrawal after one year\nAn investment starts at €15,000. The first year earns 3%. A withdrawal of €2,000 occurs at the start of year 2. The remaining money earns 4% per year for years 2 and 3. The required answer is the value at the end of year 3.\nA change in the annual rate\n€20,000 is invested to a 4-year period financial product at an Annual Equivalent Rate (AER) of 4%. At the beginning of the second year, €5,000 is withdrawn from this product, and the AER rises to 5%. Calculate the value of the investment at the end of the 4th Year.",
+      "content": {
+        "title": "Compound interest and cash flows",
+        "eyebrow": "03 · Financial Maths"
+      },
+      "references": [
+        {
+          "relation": "aria-labelledby",
+          "target": "compound-title",
+          "unit_id": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[1]/div[1]/h2#compound-title[1]"
+        }
+      ]
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[1]/div[1]/div[1]",
+      "kind": "eyebrow",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#compound[1]",
+      "children": [],
+      "target": "compound",
+      "anchor": null,
+      "order": 2,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[1]/div[1]/div[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_maths_compound.html",
+        "line": 6,
+        "column": 5,
+        "element": 16
+      },
+      "text": "03 · Financial Maths",
+      "content": {},
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[1]/div[1]/h2#compound-title[1]",
+      "kind": "heading",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#compound[1]",
+      "children": [],
+      "target": "compound",
+      "anchor": "compound-title",
+      "order": 3,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[1]/div[1]/h2#compound-title[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_maths_compound.html",
+        "line": 7,
+        "column": 5,
+        "element": 19
+      },
+      "text": "Compound interest and cash flows",
+      "content": {
+        "level": 2
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[1]/div[1]/p[1]",
+      "kind": "paragraph",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#compound[1]",
+      "children": [],
+      "target": "compound",
+      "anchor": null,
+      "order": 4,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[1]/div[1]/p[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_maths_compound.html",
+        "line": 8,
+        "column": 5,
+        "element": 22
+      },
+      "text": "Each period changes the balance that remains in the account.",
+      "content": {
+        "tag": "p"
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[2]",
+      "kind": "block",
+      "variant": "theory",
+      "role": "container",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#compound[1]",
+      "children": [
+        "/html[1]/body[1]/main#main[1]/section#compound[1]/div[2]/h3[1]",
+        "/html[1]/body[1]/main#main[1]/section#compound[1]/div[2]/ul[1]",
+        "/html[1]/body[1]/main#main[1]/section#compound[1]/div[2]/div[1]"
+      ],
+      "target": "compound",
+      "anchor": null,
+      "order": 5,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[2]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_maths_compound.html",
+        "line": 10,
+        "column": 3,
+        "element": 28
+      },
+      "text": "Growth and timing facts\nP is the initial principal. F is its future value. The decimal interest rate per period is i. The number of periods is n.\nWith compound interest, each period multiplies the balance by q = 1 + i. The future value is F = P(1 + i)^{n}.\nThe rate and the period count use the same unit. A monthly rate uses a number of months.\nA time line places each deposit, withdrawal and rate change at its date. Interest acts up to that date. A withdrawal then reduces the balance.\nA new interest rate acts on the balance from its start date. The final answer has the required currency unit and rounding.\nF = Pq^{n}= P(1 + i)^{n}",
+      "content": {
+        "classes": [
+          "card",
+          "theory"
+        ]
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[2]/h3[1]",
+      "kind": "heading",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[2]",
+      "children": [],
+      "target": "compound",
+      "anchor": null,
+      "order": 6,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[2]/h3[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_maths_compound.html",
+        "line": 11,
+        "column": 5,
+        "element": 30
+      },
+      "text": "Growth and timing facts",
+      "content": {
+        "level": 3
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[2]/ul[1]",
+      "kind": "list",
+      "variant": "key-points",
+      "role": "container",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[2]",
+      "children": [
+        "/html[1]/body[1]/main#main[1]/section#compound[1]/div[2]/ul[1]/li[1]",
+        "/html[1]/body[1]/main#main[1]/section#compound[1]/div[2]/ul[1]/li[2]",
+        "/html[1]/body[1]/main#main[1]/section#compound[1]/div[2]/ul[1]/li[3]",
+        "/html[1]/body[1]/main#main[1]/section#compound[1]/div[2]/ul[1]/li[4]",
+        "/html[1]/body[1]/main#main[1]/section#compound[1]/div[2]/ul[1]/li[5]"
+      ],
+      "target": "compound",
+      "anchor": null,
+      "order": 7,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[2]/ul[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_maths_compound.html",
+        "line": 12,
+        "column": 5,
+        "element": 33
+      },
+      "text": "P is the initial principal. F is its future value. The decimal interest rate per period is i. The number of periods is n.\nWith compound interest, each period multiplies the balance by q = 1 + i. The future value is F = P(1 + i)^{n}.\nThe rate and the period count use the same unit. A monthly rate uses a number of months.\nA time line places each deposit, withdrawal and rate change at its date. Interest acts up to that date. A withdrawal then reduces the balance.\nA new interest rate acts on the balance from its start date. The final answer has the required currency unit and rounding.",
+      "content": {
+        "ordered": false,
+        "item_ids": [
+          "/html[1]/body[1]/main#main[1]/section#compound[1]/div[2]/ul[1]/li[1]",
+          "/html[1]/body[1]/main#main[1]/section#compound[1]/div[2]/ul[1]/li[2]",
+          "/html[1]/body[1]/main#main[1]/section#compound[1]/div[2]/ul[1]/li[3]",
+          "/html[1]/body[1]/main#main[1]/section#compound[1]/div[2]/ul[1]/li[4]",
+          "/html[1]/body[1]/main#main[1]/section#compound[1]/div[2]/ul[1]/li[5]"
+        ],
+        "item_count": 5
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[2]/ul[1]/li[1]",
+      "kind": "list_item",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[2]/ul[1]",
+      "children": [],
+      "target": "compound",
+      "anchor": null,
+      "order": 8,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[2]/ul[1]/li[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_maths_compound.html",
+        "line": 13,
+        "column": 7,
+        "element": 35
+      },
+      "text": "P is the initial principal. F is its future value. The decimal interest rate per period is i. The number of periods is n.",
+      "content": {
+        "index": 1
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[2]/ul[1]/li[2]",
+      "kind": "list_item",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[2]/ul[1]",
+      "children": [],
+      "target": "compound",
+      "anchor": null,
+      "order": 9,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[2]/ul[1]/li[2]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_maths_compound.html",
+        "line": 14,
+        "column": 7,
+        "element": 38
+      },
+      "text": "With compound interest, each period multiplies the balance by q = 1 + i. The future value is F = P(1 + i)^{n}.",
+      "content": {
+        "index": 2
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[2]/ul[1]/li[3]",
+      "kind": "list_item",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[2]/ul[1]",
+      "children": [],
+      "target": "compound",
+      "anchor": null,
+      "order": 10,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[2]/ul[1]/li[3]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_maths_compound.html",
+        "line": 15,
+        "column": 7,
+        "element": 44
+      },
+      "text": "The rate and the period count use the same unit. A monthly rate uses a number of months.",
+      "content": {
+        "index": 3
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[2]/ul[1]/li[4]",
+      "kind": "list_item",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[2]/ul[1]",
+      "children": [],
+      "target": "compound",
+      "anchor": null,
+      "order": 11,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[2]/ul[1]/li[4]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_maths_compound.html",
+        "line": 16,
+        "column": 7,
+        "element": 47
+      },
+      "text": "A time line places each deposit, withdrawal and rate change at its date. Interest acts up to that date. A withdrawal then reduces the balance.",
+      "content": {
+        "index": 4
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[2]/ul[1]/li[5]",
+      "kind": "list_item",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[2]/ul[1]",
+      "children": [],
+      "target": "compound",
+      "anchor": null,
+      "order": 12,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[2]/ul[1]/li[5]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_maths_compound.html",
+        "line": 17,
+        "column": 7,
+        "element": 50
+      },
+      "text": "A new interest rate acts on the balance from its start date. The final answer has the required currency unit and rounding.",
+      "content": {
+        "index": 5
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[2]/div[1]",
+      "kind": "equation",
+      "variant": "equation",
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[2]",
+      "children": [],
+      "target": "compound",
+      "anchor": null,
+      "order": 13,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[2]/div[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_maths_compound.html",
+        "line": 19,
+        "column": 5,
+        "element": 54
+      },
+      "text": "F = Pq^{n}= P(1 + i)^{n}",
+      "content": {
+        "title": "",
+        "lines": [
+          "F = Pq^{n}= P(1 + i)^{n}"
+        ]
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#compound[1]/article#example-3[1]",
+      "kind": "example",
+      "variant": null,
+      "role": "container",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#compound[1]",
+      "children": [
+        "/html[1]/body[1]/main#main[1]/section#compound[1]/article#example-3[1]/div[1]/h3[1]",
+        "/html[1]/body[1]/main#main[1]/section#compound[1]/article#example-3[1]/div[2]/p[1]",
+        "/html[1]/body[1]/main#main[1]/section#compound[1]/article#example-3[1]/div[3]",
+        "/html[1]/body[1]/main#main[1]/section#compound[1]/article#example-3[1]/div[4]"
+      ],
+      "target": "compound",
+      "anchor": "example-3",
+      "order": 14,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#compound[1]/article#example-3[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_maths_compound.html",
+        "line": 21,
+        "column": 3,
+        "element": 63
+      },
+      "text": "A withdrawal after one year\nAn investment starts at €15,000. The first year earns 3%. A withdrawal of €2,000 occurs at the start of year 2. The remaining money earns 4% per year for years 2 and 3. The required answer is the value at the end of year 3.",
+      "content": {
+        "label": "Worked example 3",
+        "number": 3,
+        "title": "A withdrawal after one year",
+        "solution_unit_ids": [
+          "/html[1]/body[1]/main#main[1]/section#compound[1]/article#example-3[1]/div[3]"
+        ]
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#compound[1]/article#example-3[1]/div[1]/h3[1]",
+      "kind": "heading",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#compound[1]/article#example-3[1]",
+      "children": [],
+      "target": "compound",
+      "anchor": null,
+      "order": 15,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#compound[1]/article#example-3[1]/div[1]/h3[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_maths_compound.html",
+        "line": 22,
+        "column": 86,
+        "element": 68
+      },
+      "text": "A withdrawal after one year",
+      "content": {
+        "level": 3
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#compound[1]/article#example-3[1]/div[2]/p[1]",
+      "kind": "paragraph",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#compound[1]/article#example-3[1]",
+      "children": [],
+      "target": "compound",
+      "anchor": null,
+      "order": 16,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#compound[1]/article#example-3[1]/div[2]/p[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_maths_compound.html",
+        "line": 23,
+        "column": 35,
+        "element": 72
+      },
+      "text": "An investment starts at €15,000. The first year earns 3%. A withdrawal of €2,000 occurs at the start of year 2. The remaining money earns 4% per year for years 2 and 3. The required answer is the value at the end of year 3.",
+      "content": {
+        "tag": "p"
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#compound[1]/article#example-3[1]/div[3]",
+      "kind": "solution",
+      "variant": "worked-steps",
+      "role": "solution",
+      "visibility": "teacher",
+      "parent": "/html[1]/body[1]/main#main[1]/section#compound[1]/article#example-3[1]",
+      "children": [
+        "/html[1]/body[1]/main#main[1]/section#compound[1]/article#example-3[1]/div[3]/div[1]",
+        "/html[1]/body[1]/main#main[1]/section#compound[1]/article#example-3[1]/div[3]/div[2]",
+        "/html[1]/body[1]/main#main[1]/section#compound[1]/article#example-3[1]/div[3]/div[3]"
+      ],
+      "target": "compound",
+      "anchor": null,
+      "order": 17,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#compound[1]/article#example-3[1]/div[3]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_maths_compound.html",
+        "line": 24,
+        "column": 5,
+        "element": 75
+      },
+      "text": "At the end of year 1, the balance is €15,000 × 1.03 = €15,450.\nThe withdrawal occurs at time 1 year. The balance becomes €15,450 − €2,000 = €13,450.\nTwo further years earn 4% per year. The final value is €13,450 × 1.04² = €14,547.52.",
+      "content": {},
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#compound[1]/article#example-3[1]/div[3]/div[1]",
+      "kind": "paragraph",
+      "variant": "step",
+      "role": "content",
+      "visibility": "teacher",
+      "parent": "/html[1]/body[1]/main#main[1]/section#compound[1]/article#example-3[1]/div[3]",
+      "children": [],
+      "target": "compound",
+      "anchor": null,
+      "order": 18,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#compound[1]/article#example-3[1]/div[3]/div[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_maths_compound.html",
+        "line": 25,
+        "column": 7,
+        "element": 77
+      },
+      "text": "At the end of year 1, the balance is €15,000 × 1.03 = €15,450.",
+      "content": {
+        "tag": "div",
+        "step": true
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#compound[1]/article#example-3[1]/div[3]/div[2]",
+      "kind": "paragraph",
+      "variant": "step",
+      "role": "content",
+      "visibility": "teacher",
+      "parent": "/html[1]/body[1]/main#main[1]/section#compound[1]/article#example-3[1]/div[3]",
+      "children": [],
+      "target": "compound",
+      "anchor": null,
+      "order": 19,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#compound[1]/article#example-3[1]/div[3]/div[2]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_maths_compound.html",
+        "line": 26,
+        "column": 7,
+        "element": 86
+      },
+      "text": "The withdrawal occurs at time 1 year. The balance becomes €15,450 − €2,000 = €13,450.",
+      "content": {
+        "tag": "div",
+        "step": true
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#compound[1]/article#example-3[1]/div[3]/div[3]",
+      "kind": "paragraph",
+      "variant": "step",
+      "role": "content",
+      "visibility": "teacher",
+      "parent": "/html[1]/body[1]/main#main[1]/section#compound[1]/article#example-3[1]/div[3]",
+      "children": [],
+      "target": "compound",
+      "anchor": null,
+      "order": 20,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#compound[1]/article#example-3[1]/div[3]/div[3]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_maths_compound.html",
+        "line": 27,
+        "column": 7,
+        "element": 95
+      },
+      "text": "Two further years earn 4% per year. The final value is €13,450 × 1.04² = €14,547.52.",
+      "content": {
+        "tag": "div",
+        "step": true
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#compound[1]/article#example-3[1]/div[4]",
+      "kind": "equation",
+      "variant": "equation",
+      "role": "content",
+      "visibility": "teacher",
+      "parent": "/html[1]/body[1]/main#main[1]/section#compound[1]/article#example-3[1]",
+      "children": [],
+      "target": "compound",
+      "anchor": null,
+      "order": 21,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#compound[1]/article#example-3[1]/div[4]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_maths_compound.html",
+        "line": 29,
+        "column": 5,
+        "element": 105
+      },
+      "text": "F = (15,000 × 1.03 − 2,000) × 1.04^{2}= €14,547.52",
+      "content": {
+        "title": "",
+        "lines": [
+          "F = (15,000 × 1.03 − 2,000) × 1.04^{2}= €14,547.52"
+        ]
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[3]",
+      "kind": "block",
+      "variant": "practice-pair",
+      "role": "container",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#compound[1]",
+      "children": [
+        "/html[1]/body[1]/main#main[1]/section#compound[1]/div[3]/article#wb-a2[1]"
+      ],
+      "target": "compound",
+      "anchor": null,
+      "order": 22,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[3]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_maths_compound.html",
+        "line": 31,
+        "column": 3,
+        "element": 112
+      },
+      "text": "A change in the annual rate\n€20,000 is invested to a 4-year period financial product at an Annual Equivalent Rate (AER) of 4%. At the beginning of the second year, €5,000 is withdrawn from this product, and the AER rises to 5%. Calculate the value of the investment at the end of the 4th Year.",
+      "content": {
+        "classes": [
+          "practice-pair"
+        ]
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[3]/article#wb-a2[1]",
+      "kind": "question",
+      "variant": null,
+      "role": "container",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[3]",
+      "children": [
+        "/html[1]/body[1]/main#main[1]/section#compound[1]/div[3]/article#wb-a2[1]/h3[1]",
+        "/html[1]/body[1]/main#main[1]/section#compound[1]/div[3]/article#wb-a2[1]/div[2]/p[1]",
+        "/html[1]/body[1]/main#main[1]/section#compound[1]/div[3]/article#wb-a2[1]/details[1]"
+      ],
+      "target": "compound",
+      "anchor": "wb-a2",
+      "order": 23,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[3]/article#wb-a2[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_maths_compound.html",
+        "line": 33,
+        "column": 5,
+        "element": 117
+      },
+      "text": "A change in the annual rate\n€20,000 is invested to a 4-year period financial product at an Annual Equivalent Rate (AER) of 4%. At the beginning of the second year, €5,000 is withdrawn from this product, and the AER rises to 5%. Calculate the value of the investment at the end of the 4th Year.",
+      "content": {
+        "number": 5,
+        "title": "A change in the annual rate",
+        "source_label": "Workbook · Chapter 7 · Part A · Question 2",
+        "solution_unit_ids": [
+          "/html[1]/body[1]/main#main[1]/section#compound[1]/div[3]/article#wb-a2[1]/details[1]"
+        ]
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[3]/article#wb-a2[1]/h3[1]",
+      "kind": "heading",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[3]/article#wb-a2[1]",
+      "children": [],
+      "target": "compound",
+      "anchor": null,
+      "order": 24,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[3]/article#wb-a2[1]/h3[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_maths_compound.html",
+        "line": 35,
+        "column": 7,
+        "element": 122
+      },
+      "text": "A change in the annual rate",
+      "content": {
+        "level": 3
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[3]/article#wb-a2[1]/div[2]/p[1]",
+      "kind": "paragraph",
+      "variant": null,
+      "role": "content",
+      "visibility": "student",
+      "parent": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[3]/article#wb-a2[1]",
+      "children": [],
+      "target": "compound",
+      "anchor": null,
+      "order": 25,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[3]/article#wb-a2[1]/div[2]/p[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_maths_compound.html",
+        "line": 36,
+        "column": 34,
+        "element": 128
+      },
+      "text": "€20,000 is invested to a 4-year period financial product at an Annual Equivalent Rate (AER) of 4%. At the beginning of the second year, €5,000 is withdrawn from this product, and the AER rises to 5%. Calculate the value of the investment at the end of the 4th Year.",
+      "content": {
+        "tag": "p"
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[3]/article#wb-a2[1]/details[1]",
+      "kind": "solution",
+      "variant": "solution",
+      "role": "solution",
+      "visibility": "teacher",
+      "parent": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[3]/article#wb-a2[1]",
+      "children": [
+        "/html[1]/body[1]/main#main[1]/section#compound[1]/div[3]/article#wb-a2[1]/details[1]/div[1]/div[1]/div[1]",
+        "/html[1]/body[1]/main#main[1]/section#compound[1]/div[3]/article#wb-a2[1]/details[1]/div[1]/div[1]/div[2]",
+        "/html[1]/body[1]/main#main[1]/section#compound[1]/div[3]/article#wb-a2[1]/details[1]/div[1]/div[1]/div[3]",
+        "/html[1]/body[1]/main#main[1]/section#compound[1]/div[3]/article#wb-a2[1]/details[1]/div[1]/div[2]",
+        "/html[1]/body[1]/main#main[1]/section#compound[1]/div[3]/article#wb-a2[1]/details[1]/div[1]/p[1]"
+      ],
+      "target": "compound",
+      "anchor": null,
+      "order": 26,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[3]/article#wb-a2[1]/details[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_maths_compound.html",
+        "line": 37,
+        "column": 7,
+        "element": 131
+      },
+      "text": "Year 1 gives €20,000 × 1.04 = €20,800.\nAt the start of year 2, the withdrawal leaves €20,800 − €5,000 = €15,800.\nYears 2, 3 and 4 give three growth periods at 5%. Thus F = 15,800 × 1.05³ = €18,290.475.\nF = (20,000 × 1.04 − 5,000) × 1.05^{3}\nThe final value is €18,290.48, correct to the nearest cent.",
+      "content": {},
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[3]/article#wb-a2[1]/details[1]/div[1]/div[1]/div[1]",
+      "kind": "paragraph",
+      "variant": "step",
+      "role": "content",
+      "visibility": "teacher",
+      "parent": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[3]/article#wb-a2[1]/details[1]",
+      "children": [],
+      "target": "compound",
+      "anchor": null,
+      "order": 27,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[3]/article#wb-a2[1]/details[1]/div[1]/div[1]/div[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_maths_compound.html",
+        "line": 41,
+        "column": 13,
+        "element": 140
+      },
+      "text": "Year 1 gives €20,000 × 1.04 = €20,800.",
+      "content": {
+        "tag": "div",
+        "step": true
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[3]/article#wb-a2[1]/details[1]/div[1]/div[1]/div[2]",
+      "kind": "paragraph",
+      "variant": "step",
+      "role": "content",
+      "visibility": "teacher",
+      "parent": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[3]/article#wb-a2[1]/details[1]",
+      "children": [],
+      "target": "compound",
+      "anchor": null,
+      "order": 28,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[3]/article#wb-a2[1]/details[1]/div[1]/div[1]/div[2]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_maths_compound.html",
+        "line": 42,
+        "column": 13,
+        "element": 149
+      },
+      "text": "At the start of year 2, the withdrawal leaves €20,800 − €5,000 = €15,800.",
+      "content": {
+        "tag": "div",
+        "step": true
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[3]/article#wb-a2[1]/details[1]/div[1]/div[1]/div[3]",
+      "kind": "paragraph",
+      "variant": "step",
+      "role": "content",
+      "visibility": "teacher",
+      "parent": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[3]/article#wb-a2[1]/details[1]",
+      "children": [],
+      "target": "compound",
+      "anchor": null,
+      "order": 29,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[3]/article#wb-a2[1]/details[1]/div[1]/div[1]/div[3]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_maths_compound.html",
+        "line": 43,
+        "column": 13,
+        "element": 158
+      },
+      "text": "Years 2, 3 and 4 give three growth periods at 5%. Thus F = 15,800 × 1.05³ = €18,290.475.",
+      "content": {
+        "tag": "div",
+        "step": true
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[3]/article#wb-a2[1]/details[1]/div[1]/div[2]",
+      "kind": "equation",
+      "variant": "equation",
+      "role": "content",
+      "visibility": "teacher",
+      "parent": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[3]/article#wb-a2[1]/details[1]",
+      "children": [],
+      "target": "compound",
+      "anchor": null,
+      "order": 30,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[3]/article#wb-a2[1]/details[1]/div[1]/div[2]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_maths_compound.html",
+        "line": 45,
+        "column": 11,
+        "element": 168
+      },
+      "text": "F = (20,000 × 1.04 − 5,000) × 1.05^{3}",
+      "content": {
+        "title": "",
+        "lines": [
+          "F = (20,000 × 1.04 − 5,000) × 1.05^{3}"
+        ]
+      },
+      "references": []
+    },
+    {
+      "unit_id": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[3]/article#wb-a2[1]/details[1]/div[1]/p[1]",
+      "kind": "paragraph",
+      "variant": "answer",
+      "role": "content",
+      "visibility": "teacher",
+      "parent": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[3]/article#wb-a2[1]/details[1]",
+      "children": [],
+      "target": "compound",
+      "anchor": null,
+      "order": 31,
+      "structure_path": "/html[1]/body[1]/main#main[1]/section#compound[1]/div[3]/article#wb-a2[1]/details[1]/div[1]/p[1]",
+      "locator": {
+        "path": "tests/fixtures/t43/minimal_maths_compound.html",
+        "line": 46,
+        "column": 11,
+        "element": 173
+      },
+      "text": "The final value is €18,290.48, correct to the nearest cent.",
+      "content": {
+        "tag": "p"
+      },
+      "references": []
+    }
+  ],
+  "diagnostics": [],
+  "stats": {
+    "units": 31,
+    "by_kind": {
+      "block": 2,
+      "equation": 3,
+      "example": 1,
+      "eyebrow": 1,
+      "heading": 4,
+      "list": 1,
+      "list_item": 5,
+      "paragraph": 10,
+      "question": 1,
+      "section": 1,
+      "solution": 2
+    },
+    "diagnostics": 0
+  }
+}
