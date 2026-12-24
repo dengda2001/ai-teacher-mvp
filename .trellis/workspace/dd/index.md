@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 12
-- **Last Active**: 2026-12-23
+- **Total Sessions**: 13
+- **Last Active**: 2026-12-24
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~435 | Active |
+| `journal-1.md` | ~470 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 13 | 2026-12-24 | 完成 T41 讲解完整性与降级收尾 | `2a45e20`, `3d35e3d` | `feat/m1a-data-llm` |
 | 12 | 2026-12-23 | 教师工作台与 T10 自动通过、讲解分段修复 | `71f4535`, `14ef4ea`, `1685557`, `8eea22b`, `41bd4b5` | `feat/m1a-data-llm` |
 | 11 | 2026-12-23 | T21 单生学情报告提交归档 | `6f5319f` | `feat/m1a-data-llm` |
 | 10 | 2026-12-23 | 教材媒体核对与 V4 预览验证 | `afa0fd6` | `feat/m1a-data-llm` |

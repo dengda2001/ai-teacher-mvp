@@ -433,3 +433,38 @@ T10 自动通过+例外队列、教师工作台（审核/学生/内容库/AI占�
 ### Next Steps
 
 - 在 /teacher 审核 ch23 的 8 道例外题后归档 T10；下一步 T22 或 T26。
+
+
+## Session 13: 完成 T41 讲解完整性与降级收尾
+<!-- trellis-session: v=2 fp=2819494a79bccd2b -->
+
+**Date**: 2026-12-24
+**Task**: 完成 T41 讲解完整性与降级收尾
+**Branch**: `feat/m1a-data-llm`
+
+### Summary
+
+完成 T41 实现、测试、提交与 Trellis 归档；修正 backlog 和父任务实施计划链接。
+
+### Main Changes
+
+- 提交 T41 代码、测试、文档并归档任务。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `2a45e20` | feat: complete T41 explanation integrity and fallback |
+| `3d35e3d` | chore: archive completed T41 task |
+
+### Testing
+
+- [OK] 已由开发方回报全量 494、后续 66、20 测试，eval 33，前端 2，build，lint 5 旧警告，PC1366。
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 继续 T42。
