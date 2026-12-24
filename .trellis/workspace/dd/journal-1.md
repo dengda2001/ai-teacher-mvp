@@ -468,3 +468,38 @@ T10 自动通过+例外队列、教师工作台（审核/学生/内容库/AI占�
 ### Next Steps
 
 - 继续 T42。
+
+
+## Session 14: 完成 T42 教材覆盖与学习证据收尾
+<!-- trellis-session: v=2 fp=8a45f2df29b655a8 -->
+
+**Date**: 2026-12-24
+**Task**: 完成 T42 教材覆盖与学习证据收尾
+**Branch**: `feat/m1a-data-llm`
+
+### Summary
+
+完成 T42 教材覆盖与学习证据实现、测试、提交与 Trellis 归档；修正 backlog 和父任务实施计划链接。
+
+### Main Changes
+
+- 提交 T42 实现、测试、文档并归档任务。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `5ebaffa` | feat: add T42 course coverage and evidence reporting |
+| `7db8a58` | chore: archive completed T42 task |
+
+### Testing
+
+- [OK] 已由开发方回报全量 497、eval 33、最终定向 15、前端 build、lint 5 旧警告、PC 检查通过。
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 继续 T43。
