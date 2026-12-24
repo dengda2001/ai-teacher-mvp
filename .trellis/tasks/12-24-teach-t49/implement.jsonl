@@ -1,0 +1,4 @@
+{"file": ".trellis/tasks/12-24-teaching-general/design.md", "reason": "共享版本、证据与职责边界"}
+{"file": "docs/architecture.md", "reason": "architecture 现有契约与验证约定"}
+{"file": "docs/contracts.md", "reason": "contracts 现有契约与验证约定"}
+{"file": "docs/frontend-api.md", "reason": "frontend-api 现有契约与验证约定"}
