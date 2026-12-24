@@ -540,3 +540,40 @@ T10 自动通过+例外队列、教师工作台（审核/学生/内容库/AI占�
 ### Next Steps
 
 - 继续 T43.2 按教材结构生成默认教学计划。
+
+
+## Session 16: 完成 T43.2 默认教学计划与结构校验收尾
+<!-- trellis-session: v=2 fp=7f2de416c6f2a263 -->
+
+**Date**: 2026-12-24
+**Task**: 完成 T43.2 默认教学计划与结构校验收尾
+**Branch**: `feat/m1a-data-llm`
+
+### Summary
+
+完成 T43.2 零模型默认计划、校验器、可读差异、夹具与归档；交接指向 T43.3。
+
+### Main Changes
+
+- 新增 app/lesson_plan.py 与 docs/lesson-plan.md，按原文边界分组并校验覆盖、顺序、图示与题解边界。
+- 新增 T43.2 夹具及 plan/check JSON，补充 tests/test_lesson_plan.py。
+- 提交实现并归档任务，修正 backlog 与父任务交接链接。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `cf6a1a1` | feat: build deterministic default lesson plans from textbook structure |
+| `b431a6b` | chore: archive completed T43.2 task |
+
+### Testing
+
+- [OK] 定向 test_lesson_plan 20 项通过；全量 unittest 529 项通过；离线 eval 33 项通过（无真实模型调用）；未改前端。
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 继续 T43.3 教学图接入与计划版本复用。
