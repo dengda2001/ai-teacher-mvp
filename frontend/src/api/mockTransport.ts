@@ -707,6 +707,8 @@ function summarize(
     text,
     chapter_complete: chapterComplete,
     covered_kp_ids: covered,
+    lesson_evidence: Object.fromEntries(local.map(kp => [kp.id, kp.correct_by_support ?? {}])),
+    unavailable_kp_ids: [],
     weak_kp_ids: weak,
     explained_kp_ids: kps.filter(kp => kp.assessment_mode === 'explanation_only' && covered.includes(kp.id)).map(kp => kp.id),
     mastered_kp_ids: local.filter(kp => kp.status === 'passed').map(kp => kp.id),

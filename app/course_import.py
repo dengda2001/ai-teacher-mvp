@@ -7,6 +7,7 @@ from collections import Counter
 from contextlib import closing
 from pathlib import Path
 
+from app.course_coverage import bank_inventory, coverage_report
 from app.import_review import AUTO_APPROVED, evaluate_item, review_note
 from domain.multipart import parse_spec
 
@@ -25,6 +26,7 @@ def read_course(bank: Path, plan: dict) -> dict:
         for table in ("worked_example", "candidate"):
             result[table] = [dict(r) for r in source.execute(
                 f"SELECT * FROM {table} WHERE chapter_id=? ORDER BY id", (code,))]
+    result["inventory"] = bank_inventory(result)
     return result
 
 
@@ -57,7 +59,7 @@ def stage_course(db: sqlite3.Connection, bundle: dict) -> dict:
         covered[q["skill_id"]] += 1
         matched.add(loc)
     if matched != chosen.keys():
-        raise ValueError("题源定位缺失")
+        raise ValueError(f"题源定位缺失：{sorted(chosen.keys() - matched)}")
 
     def insert(table, **values):
         values["created_at"] = now
@@ -144,7 +146,8 @@ def stage_course(db: sqlite3.Connection, bundle: dict) -> dict:
                     else:
                         pending_review += 1
                         pending_codes.append(question["id"])
-    return dict(chapter_id=cid, code=code, skills=len(teach), practices=len(matched),
+        coverage = coverage_report(db, bundle.get("inventory") or bank_inventory(bundle))
+    return dict(coverage=coverage, chapter_id=cid, code=code, skills=len(teach), practices=len(matched),
                 preview_versions=items, unplaced=unplaced, visuals_pending=len(content["visuals"]),
                 review={"auto_approved": auto_approved, "pending_review": pending_review,
                         "pending": pending_codes})

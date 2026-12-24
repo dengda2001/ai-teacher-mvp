@@ -9,6 +9,7 @@ from pathlib import Path
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
 
+from api.view import SnapshotBuilder, kp_ext
 from app.seed import seed_ch23
 from domain.enums import (
     AnswerSource,
@@ -185,6 +186,8 @@ class FullChapterSqliteTest(unittest.TestCase):
             conn.execute("UPDATE answer SET cycle=1 WHERE id=?", (answers[4]["id"],))
             conn.execute("UPDATE answer SET attempt_no=2 WHERE id=?", (answers[5]["id"],))
             counts = self.store.bff.correct_evidence(2, 1)
+            self.assertEqual(counts, self.store.bff.correct_evidence(2, 1, lesson_id=session_id))
+            self.assertEqual(self.store.bff.correct_evidence(2, 1, lesson_id=session_id + 1), {})
             totals = {}
             for categories in counts.values():
                 for kind, count in categories.items():
@@ -200,6 +203,12 @@ class FullChapterSqliteTest(unittest.TestCase):
         self.assertEqual(session["ended_reason"], int(LessonEndReason.COMPLETED))
         memories = self.repos.memory.list(2, kind=int(MemoryKind.LESSON_SUMMARY))
         self.assertEqual(len(memories), 1)
+        prompt, entry = SnapshotBuilder(self.store, session, 3_400_000).build_summary({}, None, [])
+        self.assertEqual(prompt["lesson_evidence"], {kp_ext(k): v for k, v in evidence.items()})
+        self.assertEqual(prompt["unavailable_kp_ids"], [kp_ext(8), kp_ext(9)])
+        self.assertEqual(entry["unavailable_kp_ids"], prompt["unavailable_kp_ids"])
+        for private in ("answer_spec", "review_note", "item_version_id", "pending_review"):
+            self.assertNotIn(private, json.dumps(prompt))
         summary = json.loads(memories[0]["structured"])
         self.assertEqual(summary["chapter_progress"], {"mastered": 5, "total": 5})
         self.assertEqual(summary["explained_kp_ids"], [3, 7, 8, 9])

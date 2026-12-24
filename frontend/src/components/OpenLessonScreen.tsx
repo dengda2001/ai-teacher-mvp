@@ -35,7 +35,7 @@ export function OpenLessonScreen({
   const isComplete = Boolean(chapters?.length === 1 && openCompleteSnapshot)
   const summaryPrompt =
     openCompleteSnapshot?.prompt?.kind === 'summary' ? openCompleteSnapshot.prompt : null
-  const completeText = summaryPrompt?.text ?? openError?.message ?? '本章已全部掌握，无需再开新节。'
+  const completeText = summaryPrompt?.text ?? openError?.message ?? '本章已完成，无需再开新节。'
   const kps = openCompleteSnapshot?.progress.kps ?? []
 
   return (

@@ -859,6 +859,8 @@ M1a 按方案 1 实现，§1.1 接缝可复用，但升级到持久 SSE **不只
 
 自 T12 起，结课摘要的 `explained_kp_ids` 单列本节涉及的纯讲解知识点。这些点参与章节完成判定，排除在 `chapter_progress.mastered` 和 `chapter_progress.total` 之外。旧摘要沿用原快照。
 
+T42 新结课快照在总结提示和时间线中附带两个可选字段。`lesson_evidence` 按知识点 ID 汇总本课答对次数，分类沿用 `correct_by_support`。缺失的帮助信息记作 `unknown`。`unavailable_kp_ids` 是 `explained_kp_ids` 中教材有题但当前不可练的子集，不包含题目内容或审核信息。旧快照缺字段时保持原分组，切勿用后续课次的累计作答回填。
+
 ### 自动分段讲解（T16.1–3）
 
 只有活动课次的讲解流结束，当前提示允许 continue，且同一知识点还有后续讲解段时，客户端才可定时发送一次已有的 continue。进入例题、练习或其他阶段仍由学生操作。服务端协议、课时计时及判分规则不变。

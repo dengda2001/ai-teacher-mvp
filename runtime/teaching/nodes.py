@@ -2825,8 +2825,10 @@ def summary(
     content = (
         f"本节覆盖 {len(covered)} 个知识点，已掌握 {len(mastered)} 个，"
         f"需复习 {len(weak)} 个，待验证 {len(unverified)} 个。"
-        f"已讲解 {len(explained)} 个无练习知识点。本章累计掌握 {len(passed)}/{len(assessable)} 个可考核知识点。"
     )
+    if explained:
+        content += f"另有 {len(explained)} 个知识点仅完成讲解，尚未验证。"
+    content += f"本章累计掌握 {len(passed)}/{len(assessable)} 个可考核知识点。"
 
     # 幂等写入：memory_key / client_event_id 都按 lesson_session 固定。
     # 记忆写失败不能让本节无法收尾（见 graph-handoff 契约）；session/event 必须继续。

@@ -34,6 +34,7 @@ from app.ch23_source import (
     lesson_blocks_json,
     parse_ch23,
 )
+from app.course_coverage import coverage_report, part_keys, source_inventory
 from app.import_review import (
     AUTO_APPROVED,
     evaluate_item,
@@ -400,6 +401,22 @@ def migrate_legacy_review(db_path: str | Path) -> int:
             return changed
 
 
+def seed_inventory(parsed, sha):
+    chapter = parsed["chapter"]
+    code = chapter["code"]
+    points = {f"{code}#{s['anchor']}": s["anchor"] for s in parsed["sections"]}
+    questions = []
+    for purpose, kind, group in ((0, "ex", "examples"), (1, "q", "questions")):
+        for q in parsed[group]:
+            anchor, number = q["anchor"], q["number"]
+            spec = PRACTICE_RULES.get((anchor, number), {}).get("answer_spec", {}) if purpose else {}
+            questions.append(dict(target=f"{code}#{anchor}", code=f"{code}:{kind}:{anchor}:{number}",
+                                  purpose=purpose, locator=f"{anchor}:{kind}:{number}", parts=part_keys(spec)))
+    visuals = [dict(knowledge_point_id=f"{code}#{v['anchor']}", id=f"{v['anchor']}:figure:{v['ordinal']}",
+                    path=v["path"]) for v in parsed["visuals"]]
+    return source_inventory(chapter, sha, points, questions, visuals)
+
+
 def seed_ch23(
     db_path: str | Path | None = None,
     *,
@@ -663,7 +680,7 @@ def seed_ch23(
             kp_id = kp_ids[anchor]
             asset = ROOT / visual["path"]
             if not asset.exists():
-                raise RuntimeError(f"visual 资产不存在：{asset}")
+                raise RuntimeError(f"visual 资产不存在：{anchor}:figure:{visual['ordinal']} {asset}")
             with conn:
                 upsert(conn, "visual", {
                     "id": int(visual["index"]),
@@ -731,7 +748,8 @@ def seed_ch23(
                     })
 
         if report_path is not None:
-            write_report(conn, report_path, CHAPTER_CODE)
+            write_report(conn, report_path, CHAPTER_CODE,
+                         coverage=coverage_report(conn, seed_inventory(parsed, source_sha)))
 
         # 统计返回
         tables = [

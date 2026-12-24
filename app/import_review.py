@@ -580,9 +580,12 @@ def report_for_db(db_path: str | Path, chapter_code: str | None = None) -> dict[
 
 
 def write_report(
-    conn: sqlite3.Connection, output_path: str | Path, chapter_code: str | None = None
+    conn: sqlite3.Connection, output_path: str | Path, chapter_code: str | None = None,
+    *, coverage: dict | None = None,
 ) -> dict[str, Any]:
     report = build_report(conn, chapter_code)
+    if coverage is not None:
+        report["coverage"] = coverage
     path = Path(output_path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")

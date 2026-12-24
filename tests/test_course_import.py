@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from api.dev_components import DevPlanner, DevTeacher
 from api.view import iv_ext
+from app.course_coverage import coverage_report
 from app.course_import import read_course, stage_course
 from infra.sqlite import open_store
 from llm.grader import LLMGrader
@@ -47,9 +48,16 @@ class CourseImportTests(ApiTestBase):
             con.execute("PRAGMA foreign_keys=ON")
             report = stage_course(con, bundle)
             cid = report["chapter_id"]
+            coverage = report["coverage"]
+            bundle["inventory"]["questions"].reverse()
+            self.assertEqual(coverage_report(con, bundle["inventory"]), coverage)
+            self.assertEqual(coverage["source_sha256"], plan["sha256"])
+            self.assertEqual(sum(t["practices"]["available"] for t in coverage["targets"].values()), 10)
+            self.assertIn("missing_visual", {i["reason"] for i in coverage["issues"]})
             with self.assertRaises(ValueError):
                 stage_course(con, bundle)
             self.assertEqual(len(client.get("/api/chapters").json()["chapters"]), 1)
+            self.assertTrue(set(report["preview_versions"]) <= set(coverage["item_versions"].values()))
             self.assertEqual(len(report["preview_versions"]), 20)
             self.assertEqual(report["review"]["auto_approved"], 20)
             self.assertEqual(report["review"]["pending_review"], 0)
@@ -103,6 +111,13 @@ class CourseImportTests(ApiTestBase):
         self.assertCountEqual(seen, answers)
         self.assertTrue(state["progress"]["chapter_complete"])
         self.assertEqual(state["status"], "ended")
+        self.assertEqual(sum(v.get("independent", 0) for v in state["prompt"]["lesson_evidence"].values()), 10)
+        self.assertNotIn("source_sha256", json.dumps(state["prompt"]))
+        with closing(sqlite3.connect(db)) as con:
+            after = coverage_report(con, bundle["inventory"], student_id=2)
+            self.assertEqual(sum(t["practices"]["answered"] for t in after["targets"].values()), 10)
+            other = coverage_report(con, bundle["inventory"], student_id=1)
+            self.assertFalse(any(t["practices"]["answered"] for t in other["targets"].values()))
         gateway.complete_json.assert_called_once()
         self.assertEqual(self.state(client, physics["lesson_id"])["version"], physics["snapshot"]["version"])
         statuses = {c["chapter_id"]: c["status"] for c in client.get("/api/chapters").json()["chapters"]}

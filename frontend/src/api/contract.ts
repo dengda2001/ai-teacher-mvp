@@ -370,6 +370,8 @@ export interface SummaryPrompt {
   mastered_kp_ids?: string[];
   explained_kp_ids?: string[];
   unverified_kp_ids?: string[];
+  lesson_evidence?: Record<string, Partial<Record<PracticeSupport, number>>>;
+  unavailable_kp_ids?: string[];
   /** 结课时的章节累计快照。 */
   chapter_progress?: { mastered: number; total: number };
   /**
@@ -491,7 +493,7 @@ export interface ReviewEntry extends GradedQuestionEntryBase {
 }
 
 /** 本节总结。 */
-export interface SummaryEntry {
+export interface SummaryEntry extends Pick<SummaryPrompt, 'lesson_evidence' | 'unavailable_kp_ids'> {
   id: string;
   at_ms: EpochMs;
   kind: 'summary';

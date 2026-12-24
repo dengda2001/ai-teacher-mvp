@@ -1221,6 +1221,17 @@ class SnapshotBuilder:
         for key in ("mastered_kp_ids", "explained_kp_ids", "unverified_kp_ids"):
             if isinstance(data.get(key), list):
                 fields[key] = [kp_ext(value) for value in _ints(data[key])]
+        if "explained_kp_ids" in fields:
+            evidence = self.bff.correct_evidence(
+                self.student_id, self.chapter_id, lesson_id=self.session_id
+            )
+            practices = self.bff.practice_targets(self.chapter_id)
+            fields["lesson_evidence"] = {
+                kp_ext(kp): evidence[kp] for kp in covered_internal if kp in evidence
+            }
+            fields["unavailable_kp_ids"] = [
+                kp_ext(kp) for kp in _ints(data["explained_kp_ids"]) if kp in practices
+            ]
         chapter_progress = data.get("chapter_progress")
         if isinstance(chapter_progress, dict) and {"mastered", "total"} <= chapter_progress.keys():
             fields["chapter_progress"] = chapter_progress
@@ -1233,9 +1244,9 @@ class SnapshotBuilder:
             if "mastered_kp_ids" in fields and "unverified_kp_ids" in fields:
                 text += f"已掌握 {len(fields['mastered_kp_ids'])} 个，待验证 {len(fields['unverified_kp_ids'])} 个。"
             if fields.get("explained_kp_ids"):
-                text += f"已讲解 {len(fields['explained_kp_ids'])} 个无练习知识点。"
+                text += f"另有 {len(fields['explained_kp_ids'])} 个知识点仅完成讲解，尚未验证。"
             if "chapter_progress" in fields:
-                text += f"本章累计掌握 {chapter_progress['mastered']}/{chapter_progress['total']} 个知识点。"
+                text += f"本章累计掌握 {chapter_progress['mastered']}/{chapter_progress['total']} 个可考核知识点。"
         legacy_list = "需要复习的 KP：" + ", ".join(str(value) for value in weak_internal) + "。"
         if weak_internal and legacy_list in text:
             titles = [str((self.kp_row(kp) or {}).get("title") or kp_ext(kp)) for kp in weak_internal]

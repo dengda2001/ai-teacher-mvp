@@ -7,9 +7,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from app.ch23_source import CHAPTER_CODE, SRC
+from app.ch23_source import CHAPTER_CODE, SRC, parse_ch23
+from app.course_coverage import coverage_report
 from app.import_review import AUTO_APPROVED, PENDING_REVIEW, build_report, write_report
-from app.seed import migrate_legacy_review, retire_legacy_drawing, seed_ch23
+from app.seed import migrate_legacy_review, retire_legacy_drawing, seed_ch23, seed_inventory
 from domain.enums import ChapterStatus, EventName, ItemPurpose, KPStatus, Verdict
 from infra.sqlite import open_store
 from runtime.teaching.contracts import RunContext
@@ -37,6 +38,31 @@ class SeedAndSqliteTest(unittest.TestCase):
         self.assertEqual(self.counts["item_version"], 22)
         counts_again = seed_ch23(self.db)
         self.assertEqual(counts_again, self.counts)
+
+    def test_source_coverage_is_read_only_and_locates_import_gaps(self):
+        path = Path(self.tmp.name) / "review.json"
+        seed_ch23(self.db, report_path=path)
+        report = json.loads(path.read_text())["coverage"]
+        inventory = seed_inventory(parse_ch23(), hashlib.sha256(SRC.read_bytes()).hexdigest())
+        conn = self.store.conn
+        before = conn.total_changes
+        self.assertEqual(coverage_report(conn, inventory), report)
+        self.assertEqual(conn.total_changes, before)
+        self.assertEqual(sum(t["practices"]["available"] for t in report["targets"].values()), 6)
+        self.assertTrue({"pending_review", "explanation_only", "available"} <=
+                        {t["practice_state"] for t in report["targets"].values()})
+        q = next(q for q in inventory["questions"] if len(q["parts"]) > 1)
+        inventory["questions"].append(dict(q, code="moved", locator="annex:82"))
+        inventory["visuals"][0]["path"] = "assets/not-present.svg"
+        conn.execute("UPDATE item_version SET answer_spec='{}' WHERE item_id=(SELECT id FROM item WHERE code=?)",
+                     (q["code"],))
+        issues = coverage_report(conn, inventory)["issues"]
+        self.assertTrue(any(i["reason"] == "missing_item" and i["locator"] == "annex:82" for i in issues))
+        self.assertTrue(any(i["reason"] == "missing_parts" and i["locator"] == q["locator"] for i in issues))
+        self.assertTrue(any(i["reason"] == "missing_visual" and i["locator"] for i in issues))
+        stale = coverage_report(conn, dict(inventory, source_sha256="changed"))
+        self.assertFalse(any(t["practices"]["available"] for t in stale["targets"].values()))
+        self.assertIn("version_mismatch", {i["reason"] for i in stale["issues"]})
 
     def test_thresholds_and_explanation_only(self) -> None:
         rows = self.store.conn.execute(

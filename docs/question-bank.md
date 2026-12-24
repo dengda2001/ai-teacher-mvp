@@ -158,3 +158,9 @@ Financial Maths has 14 sections, 10 teaching points, 10 worked examples, 21 prac
 - `provenance.review` 保留原自动规则证据并追加教师决定（首次教师决定时保留 `auto_decision`）；每次动作在只追加的 `content_review` 表写一行历史（前后状态/决策、备注、reviewer、可选 `request_id`），可重审改判，最新行决定当前状态。`expected_status` / `expected_review_id` 乐观锁与 `request_id` 幂等防重复/并发覆盖（409 `review_conflict` / `idempotency_conflict`）。
 - 写回是单事务：更新 `item_version` + 追加 `content_review` + 重算受影响知识点的 `assessment_mode/min_evidence/threshold`（仅统计 active、current、approved、gradeable=1 练习；与 T10 `kp_modes` 一致）。立即影响运行时新选题；不修改 `answer` / `kp_progress` / `lesson_session` / `event` / `turn_log`，历史作答、旧版本与已打开课次保持可追溯。已退役 Q5 即使版本通过仍不进入新题池。
 - 旧库迁移通过 `ensure_review_schema` 增量 `CREATE TABLE IF NOT EXISTS` 完成，不升 `user_version`、不重建库。规则原因/用例见 `tests/test_teacher_workbench.py`；人工内容结论仍需教师填写，未自动批准任何例外题。
+
+## 教材覆盖核对（T42）
+
+物理导入的 `--report` JSON 和 `stage_course` 返回值均含内部 `coverage`。按教材路径、SHA-256 与目标核对例题和练习。`original` 取 HTML 题卡或同版本 V3 题源快照，`parsed` 只计已入库且来源版本一致的题。`pending_review` 和 `retired` 可重叠。`available` 表示题目符合投放条件，章节仍受发布开关限制。`answered` 按匹配版本去重计题，重试不重复计数。
+
+只读复核用 `app.course_coverage.coverage_report(conn, inventory, student_id=...)`，省略学生时统计全部作答。物理清单用 `seed_inventory(parse_ch23(), 教材摘要)`，数学清单取 `read_course(...)["inventory"]`。原文定位见 `issues`，题目版本见 `item_versions`。小问按导入配置的稳定字段和小问标识核对，未结构化的多问文本沿用 T10 的审核提示。报告不写回审核状态，不触发出题。

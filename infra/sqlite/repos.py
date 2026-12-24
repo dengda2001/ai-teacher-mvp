@@ -1047,7 +1047,14 @@ class SqliteBffRepo:
         ).fetchone()
         return int(row["balance"] if row is not None else 0)
 
-    def correct_evidence(self, student_id: int, chapter_id: int) -> dict[int, dict[str, int]]:
+    def practice_targets(self, chapter_id: int) -> set[int]:
+        """Only disclose the existence of source exercises, never draft content."""
+        return {row[0] for row in self.conn.execute(
+            "SELECT DISTINCT kp.id FROM knowledge_point kp JOIN item i ON i.knowledge_point_id=kp.id "
+            "WHERE kp.chapter_id=? AND i.purpose=1", (chapter_id,)
+        )}
+
+    def correct_evidence(self, student_id: int, chapter_id: int, *, lesson_id: int | None = None) -> dict[int, dict[str, int]]:
         """Count correct practices by assistance. Never infer support for legacy answers."""
         rows = self.conn.execute(
             """SELECT i.knowledge_point_id, a.attempt_no, a.cycle, e.props,
@@ -1059,8 +1066,9 @@ class SqliteBffRepo:
                LEFT JOIN event e ON e.client_event_id=a.submission_id AND e.student_id=a.student_id
                  AND e.name=? AND e.lesson_session_id=a.lesson_session_id
                WHERE a.student_id=? AND kp.chapter_id=? AND a.source=0 AND a.verdict=1
-                 AND i.status=0 AND i.purpose=1 AND kp.assessment_mode=0""",
-            (int(EventName.ANSWER_SUBMITTED), student_id, chapter_id),
+                 AND i.status=0 AND i.purpose=1 AND kp.assessment_mode=0
+                 AND (? IS NULL OR a.lesson_session_id=?)""",
+            (int(EventName.ANSWER_SUBMITTED), student_id, chapter_id, lesson_id, lesson_id),
         )
         totals: dict[int, dict[str, int]] = {}
         for kp, attempt, cycle, props, prior in rows:
