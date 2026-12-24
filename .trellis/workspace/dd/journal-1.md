@@ -503,3 +503,40 @@ T10 自动通过+例外队列、教师工作台（审核/学生/内容库/AI占�
 ### Next Steps
 
 - 继续 T43。
+
+
+## Session 15: 完成 T43.1 教材结构保留与来源定位收尾
+<!-- trellis-session: v=2 fp=2f13d813ca0f1f94 -->
+
+**Date**: 2026-12-24
+**Task**: 完成 T43.1 教材结构保留与来源定位收尾
+**Branch**: `feat/m1a-data-llm`
+
+### Summary
+
+完成 T43.1 来源单元解析、诊断、旧路径对照、最小夹具与归档；更新交接指向 T43.2。
+
+### Main Changes
+
+- 新增 app/source_units.py 与 docs/source-structure.md，交付来源单元、原文对照表、兼容读取与诊断。
+- 新增 tests/fixtures/t43 无外部依赖夹具及 tests/test_source_units.py。
+- 提交 T43.1 实现并归档任务，修正 backlog 与父任务交接链接。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `fe5ab66` | feat: preserve textbook source structure and locators |
+| `696dbb6` | chore: archive completed T43.1 task |
+
+### Testing
+
+- [OK] 定向 test_source_units 12 项通过；全量 unittest 509 项通过；离线 eval 33 项通过（无真实模型调用）。本地 V3 快照对照用例执行通过，未跳过；未改前端。
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 继续 T43.2 按教材结构生成默认教学计划。

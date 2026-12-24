@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 14
+- **Total Sessions**: 15
 - **Last Active**: 2026-12-24
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~505 | Active |
+| `journal-1.md` | ~542 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 15 | 2026-12-24 | 完成 T43.1 教材结构保留与来源定位收尾 | `fe5ab66`, `696dbb6` | `feat/m1a-data-llm` |
 | 14 | 2026-12-24 | 完成 T42 教材覆盖与学习证据收尾 | `5ebaffa`, `7db8a58` | `feat/m1a-data-llm` |
 | 13 | 2026-12-24 | 完成 T41 讲解完整性与降级收尾 | `2a45e20`, `3d35e3d` | `feat/m1a-data-llm` |
 | 12 | 2026-12-23 | 教师工作台与 T10 自动通过、讲解分段修复 | `71f4535`, `14ef4ea`, `1685557`, `8eea22b`, `41bd4b5` | `feat/m1a-data-llm` |
