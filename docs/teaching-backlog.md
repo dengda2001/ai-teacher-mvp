@@ -7,7 +7,7 @@
 
 ## 接手入口（2026-12-24）
 
-T43.1–T43.3（P0 开发完成点）已归档。T48、T49 P0 首验已在同一实现提交 `0f3cd87`、同一配置下分别用全新临时库完成并冻结报告：[T48 首验报告](../.trellis/tasks/12-24-teach-t48/research/first-validation-p0.md)、[T49 首验报告](../.trellis/tasks/12-24-teach-t49/research/first-validation-p0.md)。两份均失败并阻塞在正常导入阶段（导出/快照 `lesson_blocks=0` 触发 `stage_course` 校验报错），另有内嵌视频/独立 SVG 替代说明、动态 canvas、非标准例题模板、候选缺提取规格与技能映射等共性问题记录在报告中。下一步在两份冻结结果基础上评估并实施共性修复，再在独立临时库复测；T48/T49 保留至 P1 复测后再归档。先读 [背景](../.trellis/tasks/12-24-teach-t43/prd.md)、[执行交接](../.trellis/tasks/12-24-teach-t43/implement.md) 和 [计划复用运行说明](plan-reuse.md)。T41、T42 已归档。下方历史批次保留原排期，实际状态查 task.json。
+T43.1–T43.3（P0 开发完成点）已归档。T48、T49 P0 首验已在同一实现提交 `0f3cd87`、同一配置下分别用全新临时库完成并冻结报告：[T48 首验报告](../.trellis/tasks/12-24-teach-t48/research/first-validation-p0.md)、[T49 首验报告](../.trellis/tasks/12-24-teach-t49/research/first-validation-p0.md)。首验均因导出/快照 `lesson_blocks=0` 阻塞在正常导入阶段。通用修复提交 `c20d4bf` 已恢复缺失讲义（来源单元回退，不改教材/不加章节特例）、补全 aria-label/非标准例题/动态资源诊断与图示顺序对齐；两份复测记录见 [T48 复测](../.trellis/tasks/12-24-teach-t48/research/retest-after-generic-fix.md)、[T49 复测](../.trellis/tasks/12-24-teach-t49/research/retest-after-generic-fix.md)，导入均成功且 47 个其他快照章节批量导入 47/47。P0 剩余共性缺口（源例题入题/去重、候选技能与评分配置、动态资源/视觉安装、待审投放）仍需通用修复与隔离临时库复验；T48/T49 保留至 P1 复测后再归档。先读 [背景](../.trellis/tasks/12-24-teach-t43/prd.md)、[执行交接](../.trellis/tasks/12-24-teach-t43/implement.md) 和 [计划复用运行说明](plan-reuse.md)。T41、T42 已归档。下方历史批次保留原排期，实际状态查 task.json。
 
 1. T43.1 → T43.2 → T43.3，每次只完成和提交一个子任务。保留现有教学图，默认按原文生成计划。
 2. 在同一提交上执行 T48、T49 首验，两份报告保存后再修复共性缺陷。T43.4 仅按需评估。
