@@ -1,3 +1,4 @@
+import { distinctSolution } from './solution'
 import { FigureMedia } from './FigureMedia'
 import { type RefObject, useEffect, useLayoutEffect, useRef } from 'react'
 import type {
@@ -159,6 +160,7 @@ function FollowupBlock({ entry, streaming }: { entry: FollowupEntry; streaming: 
 }
 
 function ExampleBlock({ entry }: { entry: ExampleEntry }) {
+  const { text, steps } = distinctSolution(entry.solution?.text ?? '', entry.solution?.steps ?? [])
   const vm = entry.self_check ? verdictMeta(entry.self_check.verdict) : null
   return (
     <article className="entry entry-example">
@@ -197,10 +199,10 @@ function ExampleBlock({ entry }: { entry: ExampleEntry }) {
         ) : null}
         <div className="solution-box">
           <b>解答：</b>
-          <Markdown text={entry.solution?.text ?? ''} />
+          {text && <Markdown text={text} />}
         </div>
         <ol className="steps">
-          {(entry.solution?.steps ?? []).map((step, idx) => (
+          {steps.map((step, idx) => (
             <li key={idx}>{step}</li>
           ))}
         </ol>

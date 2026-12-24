@@ -591,6 +591,31 @@ class SnapshotBuilder:
                 break
         return results
 
+    @staticmethod
+    def _project_retries(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        # Keep immutable attempt logs, but render a retried turn at its original ID.
+        timeline: list[dict[str, Any]] = []
+        segment = None
+        for entry in entries:
+            kind = entry["kind"]
+            if kind == "followup":
+                previous = timeline[-1] if timeline else None
+                keys = ("kind", "kp_id", "stage", "question")
+            else:
+                previous = segment if kind == "explain" else None
+                keys = ("kind", "kp_id", "segment_id", "segment_index")
+            if previous and previous.get("incomplete") and all(
+                entry.get(key) == previous.get(key) for key in keys
+            ):
+                original_id = previous["id"]
+                previous.clear()
+                previous.update(entry, id=original_id)
+                continue
+            timeline.append(entry)
+            if kind != "followup":
+                segment = entry if kind == "explain" else None
+        return timeline
+
     def build_snapshot(
         self,
         *,
@@ -623,6 +648,7 @@ class SnapshotBuilder:
                 prompt_meta = latest_meta
         else:
             prompt_obj = prompt
+        timeline = self._project_retries(timeline)
         regrades = self._project_regrades(timeline, prompt_obj, submission_ids)
         frozen = (prompt_meta or {}).get("progress")
         progress = frozen if isinstance(frozen, dict) else self.build_progress()
@@ -897,6 +923,9 @@ class SnapshotBuilder:
         options = payload.get("options") or ["continue", "question"]
         # Explain-stage ContinuePrompt always offers stage helpers in server order:
         # continue(primary) -> rephrase(secondary) -> skip(secondary) -> question(ghost).
+        previous = next((message for message in reversed(state.get("messages") or [])
+                         if getattr(message, "response_metadata", {}).get("meta", {}).get("kind") == "explain"), None)
+        retry = bool(previous and previous.response_metadata["meta"].get("incomplete"))
         explain_options = list(options)
         for helper in ("rephrase", "skip"):
             if helper not in explain_options:
@@ -910,7 +939,7 @@ class SnapshotBuilder:
             ordered,
             {
                 "continue": (label, "primary"),
-                "rephrase": ("换种讲法", "secondary"),
+                "rephrase": ("重试本段" if retry else "换种讲法", "secondary"),
                 "skip": ("跳过讲解，自己试", "secondary"),
                 "question": ("问老师", "ghost"),
             },

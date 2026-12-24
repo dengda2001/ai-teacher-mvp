@@ -6,6 +6,7 @@ from typing import Any, Callable
 
 from llm.multipart_grade import grade_multipart
 from llm.numeric_grade import grade_numeric
+from runtime.teaching.explanation import source_reading
 from runtime.teaching.contracts import Explanation, GradeResult
 
 
@@ -21,26 +22,7 @@ class DevTeacher:
 
     @staticmethod
     def _explain_text(kp: dict[str, Any], material: dict[str, Any]) -> str:
-        blocks = material.get("blocks") or []
-        texts = []
-        for block in blocks:
-            text = str(block.get("text") or "").strip()
-            if text:
-                texts.append(text.replace("\n", " "))
-        equations = []
-        for row in material.get("equations") or []:
-            text = str(row.get("plain") or row.get("body") or "").strip()
-            if text:
-                equations.append(text.replace("\n", " "))
-        parts = []
-        title = str((kp or {}).get("title") or "").strip()
-        if title:
-            parts.append(f"我们来学习：{title}。")
-        if texts:
-            parts.append(" ".join(texts)[:280])
-        if equations:
-            parts.append("相关公式：" + "；".join(equations[:2]))
-        return " ".join(parts) or (title or "这一段的讲解。")
+        return source_reading(kp, material)
 
     def explain_stream(self, kp, material, state, strategy, on_chunk: Callable[[str], None]):
         text = self._explain_text(kp, material)
@@ -60,17 +42,12 @@ class DevTeacher:
         return "这次还没完全正确，看看反馈后再试一次。"
 
     def answer(self, question, kp, material, state):
-        return self._answer_text(question)
-
-    @staticmethod
-    def _answer_text(question: str) -> str:
-        return (
-            f"关于「{question.strip()[:80]}」：先回到这一节的核心定义和公式，"
-            "按题意逐步写出已知量、公式和单位；如果还不清楚，可以继续问具体哪一步。"
-        )
+        if state.get("last_node") == "explain_kp":
+            return source_reading(kp, {**material, "segment": state.get("current_segment")})
+        return "离线模式下无法核实这个问题的答案。可对照题干和已给提示检查当前步骤。"
 
     def answer_stream(self, question, kp, material, state, on_chunk: Callable[[str], None]):
-        text = self._answer_text(question)
+        text = self.answer(question, kp, material, state)
         for chunk in _split_chunks(text):
             on_chunk(chunk)
         return text

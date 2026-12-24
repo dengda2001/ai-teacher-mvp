@@ -43,6 +43,7 @@ from .contracts import (
     Teacher,
 )
 from .events import EventType, get_event_type
+from .explanation import fallback_reading, incomplete
 from .hints import fallback_hint, generate_hint
 
 # M1a 边界：3 种讲法（default/worked_example/step_by_step）对应 cycle 0/1/2。
@@ -243,15 +244,6 @@ def _projection_from_first_attempts(
         row for row in rows if row.get("source") == AnswerSource.PRACTICE
     ]
     return first_attempt_projection(practice_first)
-
-
-def _fallback_explanation(kp: dict[str, Any]) -> str:
-    """LLM 不可用时的确定性讲解，不包含任何练习答案。"""
-    title = kp.get("title") or "当前知识点"
-    return (
-        f"我们先梳理 {title} 的定义、关键公式和解题步骤。"
-        "先看定义，再看一个最小例子，最后把步骤总结成可复用的方法。"
-    )
 
 
 def _call_grader(
@@ -1347,21 +1339,22 @@ def explain_kp(
                 strategy,
             )
             on_chunk(explanation.text)
+        text = explanation.text
     except Exception:
-        text = _fallback_explanation(kp)
-        on_chunk(text)
-        explanation = Explanation(text=text, strategy=strategy)
+        text = ""
 
-    text = explanation.text or "".join(chunks)
-    if not text:
-        text = _fallback_explanation(kp)
-        on_chunk(text)
+    failed = incomplete(text)
+    if failed:
+        text = "讲解未完成，可重试本段。\n\n" + fallback_reading(kp, material)
+        if not chunks:
+            on_chunk(text)
 
     message = AIMessage(
         content=text,
         response_metadata={
             "meta": {
                 "kind": "explain",
+                "incomplete": failed,
                 "node": "explain_kp",
                 "kp_id": state.get("kp_id"),
                 "segment_index": index,
@@ -1376,7 +1369,7 @@ def explain_kp(
         "messages": [message],
         "last_node": "explain_kp",
         "review_timeout": False,
-        "explain_done": is_last_segment,
+        "explain_done": is_last_segment and not failed,
         "explain_segments": segments,
     }
 
@@ -2230,6 +2223,9 @@ def student_turn(
     event_type = get_event_type(event)
     synced = _sync_regrade(state, repos)
 
+    if last_node == "explain_kp" and event_type is EventType.QUESTION and event.get("retry_segment"):
+        return Command(goto="explain_kp", update={**synced, "explain_done": False})
+
     if event_type is EventType.QUESTION:
         text = str(event.get("text", "")).strip()
         if not text:
@@ -2420,11 +2416,14 @@ def followup_agent(
             ) or ""
             on_chunk(text)
     except Exception:
-        text = "这个问题老师暂时没法回答，我们先继续当前内容。"
-        on_chunk(text)
+        text = ""
 
-    if not text:
-        text = "".join(chunks) or "这个问题老师暂时没法回答，我们先继续当前内容。"
+    failed = incomplete(text)
+    if failed:
+        text = "回答未完成，老师暂时没法回答。可重新发送这个问题。"
+        if last_node == "explain_kp":
+            material = {**context_pack, "segment": teacher_state.get("current_segment")}
+            text += "\n\n" + fallback_reading(kp, material)
         if not chunks:
             on_chunk(text)
 
@@ -2433,6 +2432,7 @@ def followup_agent(
         response_metadata={
             "meta": {
                 "kind": "followup",
+                "incomplete": failed,
                 "node": "followup_agent",
                 "last_node": last_node,
                 "visibility": "student",
@@ -2441,6 +2441,8 @@ def followup_agent(
         },
     )
     update = {"messages": [message], "pending_question": None}
+    if failed:
+        return Command(goto=return_node, update=update)
     previous = state.get("last_verdict") or {}
     candidate = previous.get("diagnosis") or {}
     if last_node == "grade" and candidate.get("status") in ("candidate", "discussed", "revised"):

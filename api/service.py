@@ -491,7 +491,8 @@ class _TurnExecution:
             entry["answer"] = chosen
             if self.active_followup_id == stream_id:
                 self.active_followup_id = None
-        self.emit("stream_ended", stream_id=stream_id)
+        replacement = {"replacement_text": chosen} if chosen != buffer_text else {}
+        self.emit("stream_ended", stream_id=stream_id, **replacement)
 
     def close_all_streams(self) -> None:
         for stream_id in list(self.open_streams.keys()):
@@ -541,6 +542,8 @@ class _TurnExecution:
                 if message is None and messages:
                     message = messages[-1]
                 self._finalize_explain_message(message)
+                if message and self._message_meta(message).get("incomplete"):
+                    self.pending_entries[-1]["incomplete"] = True
             elif node == "followup_agent" and isinstance(merged, dict):
                 messages = merged.get("messages") or []
                 message = None
@@ -551,6 +554,8 @@ class _TurnExecution:
                 if message is None and messages:
                     message = messages[-1]
                 self._finalize_followup_message(message)
+                if message and self._message_meta(message).get("incomplete"):
+                    self.pending_entries[-1]["incomplete"] = True
                 diagnosis = (merged.get("last_verdict") or {}).get("diagnosis")
                 if diagnosis and self.pending_entries and self.pending_entries[-1]["kind"] == "followup":
                     self.pending_entries[-1]["_meta"]["diagnosis"] = diagnosis
@@ -1556,6 +1561,10 @@ class BffService:
                 raise errs.invalid_input("问题不能为空。", field="text")
             return {"type": "question", "text": text.strip()}
         if action_type == "rephrase":
+            current = next((entry for entry in reversed(snapshot.get("timeline", []))
+                            if entry["kind"] != "followup"), None)
+            if current and current["kind"] == "explain" and current.get("incomplete"):
+                return {"type": "question", "text": REPHRASE_REQUEST_TEXT, "retry_segment": True}
             return {"type": "question", "text": REPHRASE_REQUEST_TEXT}
         if action_type == "check_step":
             draft = action.get("draft")

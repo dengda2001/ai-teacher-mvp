@@ -279,3 +279,16 @@ summary 字段（summary JSON 顶层 `summary`）：
   案例（`llm_quality` rubric（评分细则））尚未纳入。
 - 未接入 LangSmith 同步；case source of truth 在本仓库
   `evals/cases/*.yaml`，结果 JSON 可按需导出。
+
+### T41 讲解完整性回放
+
+在仓库根目录运行 `.venv/bin/python -m unittest tests.test_explanation_integrity tests.test_api_bff.TurnFlowApiTest.test_failed_explain_and_followup_replace_same_entry_on_retry`。例题去重另运行 `node --test frontend/tests/solution.test.mjs`。
+
+| 回放样本 | 离线检查 | 2026-12-24 结果 |
+| --- | --- | --- |
+| 物理教材 | 临时库读取可教目标的最长正文，替换块 ID，加入无关段落。对照离线展示和超时回退 | 原文和出处完整，无关段落未展示 |
+| 金融数学试点 | 本地审核快照按试点清单导入临时库，执行相同的段落检查 | 原文和出处完整，未开放试点 |
+| 讲解与追问 | 模拟空正文、流中断、长度限制、超时和未闭合设问。重试后重新读取课次 | 失败保留当前阶段，快照沿用原条目 ID |
+| 例题 | 比较整组重复、单步重复、单位、不同解法和独有结论 | 只过滤相同内容 |
+
+缺少本地审核快照时，两科对照用例会跳过。离线断言只验证数据、状态和可识别的文本特征。自然过渡、术语复用、事实与数值是否有依据、设问是否真正答完，仍需单独抽检两科真实模型输出。本次没有调用外部模型，未记录人工处理耗时。

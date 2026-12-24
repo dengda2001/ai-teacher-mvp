@@ -2582,7 +2582,10 @@ def scenario_explain_fallback_llm_error(case: EvalCase, ctx: EvalContext) -> dic
             "interrupt_last_node": payload.get("last_node"),
             "explain_message_count": len(explain_messages),
             "explain_text_nonempty": any(bool(text.strip()) for text in contents),
-            "explain_contains_fallback": any("我们先梳理" in text for text in contents),
+            "explain_contains_fallback": any(
+                _message_meta(message).get("incomplete") and _message_content(message).strip()
+                for message in explain_messages
+            ),
             "llm_calls": len(calls),
             "trace_error_count": len(errors),
             "explain_purpose_seen": any((e.get("purpose") or "") == "explain" for e in calls),

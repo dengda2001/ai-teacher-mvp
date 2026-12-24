@@ -414,6 +414,7 @@ export interface EquationView {
 
 /** 老师讲解的一段（对应 explain_kp 的一次流式输出）。 */
 export interface ExplainEntry {
+  incomplete?: boolean;
   id: string;
   at_ms: EpochMs;
   kind: 'explain';
@@ -432,6 +433,7 @@ export interface ExplainEntry {
 
 /** 学生提问 + 老师流式回答的一轮（不论发生在哪个阶段）。 */
 export interface FollowupEntry {
+  incomplete?: boolean;
   id: string;
   at_ms: EpochMs;
   kind: 'followup';
@@ -672,6 +674,7 @@ export interface StreamDeltaEvent extends TurnEventBase {
 
 export interface StreamEndedEvent extends TurnEventBase {
   type: 'stream_ended';
+  replacement_text?: string;
   stream_id: string;
 }
 

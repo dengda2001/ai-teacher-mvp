@@ -40,7 +40,8 @@ export function ReadingPace(props: Props) {
     snapshot.status !== 'active' || snapshot.in_progress_turn_id ||
     prompt?.kind !== 'continue' || prompt.stage !== 'explain' ||
     !prompt.actions.some(action => action.id === 'continue') ||
-    entry?.kind !== 'explain' || !entry.kp_id || entry.kp_id !== prompt.kp_id ||
+    entry?.kind !== 'explain' || entry.incomplete || (latest?.kind === 'followup' && latest.incomplete) ||
+    !entry.kp_id || entry.kp_id !== prompt.kp_id ||
     !entry.text.trim() || !(entry.segment_index >= 1 && entry.segment_index < entry.segment_total) ||
     controller.state.failedAction || controller.state.inlineError || controller.timing.lessonExpired
   ) return null

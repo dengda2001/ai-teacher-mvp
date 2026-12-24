@@ -439,13 +439,14 @@ Verdict 中文映射（前端统一）：
 | `turn_started` | `turn_id`, `action_type`（含 `"start"`）, `expected_version` | 进入 `streaming/submitting` 状态；立即锁定提交按钮（防双击）；禁用 prompt 按钮与发送；记下 `turn_id` |
 | `stream_started` | `stream: { stream_id, entry_id, kind, … }` | 按 `stream_id`/`entry_id` 在时间线追加流式占位条目（可多个）；explain 显示段标题/图示/公式，followup 显示学生问题气泡；显示「正在输入」光标 |
 | `stream_delta` | `stream_id`, `text` | 把 `text` 追加到 `stream_id` 对应的占位条目（`text += …`），按用户滚动位置智能跟随（仅当距底 <120px） |
-| `stream_ended` | `stream_id` | 移除该流的流式光标，对应占位条目进入已完成展示（其他流不受影响） |
+| `stream_ended` | `stream_id`，可选 `replacement_text` | 有替换文本时先覆盖该流全文，再移除该流光标。最终以快照为准。 |
 | `prompt` | `prompt` | 更新固定交互区（若发送，必须与终帧 `snapshot.prompt` 深相等；终帧到达后统一以快照为准） |
 | `error` | `error: ApiError` | 保留输入草稿；在交互区显示错误提示条（`retryable` 时显示「重试」，复用同一 `action_id`）；随后仍会收到 `turn_completed` |
 | `turn_completed` | `snapshot`, `replayed?` | 用 `snapshot` 整体替换本地状态（时间线、prompt、进度、version、deadlines）；退出 streaming；若 `snapshot.status==="ended"` 进入结束态；`replayed:true` 仅用于幂等回放（回放流只含这一条事件），普通完成不带该字段（绝不发送 `replayed:false`） |
 
 客户端事件归约原则：
 
+- **讲解与追问未完成**　`explain` 和 `followup` 条目的可选字段 `incomplete: true` 会暂停自动阅读。讲解失败后 `rephrase` 显示“重试本段”，重跑当前段。追问失败可重新发送原问题。重试保留独立的流和追加日志，快照沿用原失败条目的 ID 并替换正文。旧条目缺省视为完整。
 - **多流多条目**：`stream_started`/`stream_delta`/`stream_ended` 全部按 `stream_id` 归档并映射到 `entry_id`；一个 turn 可出现 0..N 个流、0..N 个新条目（例如追问+超时讲解双流）。未知 `TurnEvent.type` 忽略并记日志，不阻塞 `turn_completed`。
 - **单飞 + 提交锁**：`streaming` 期间用户不能发新动作；一次逻辑提交只生成一个 `action_id`，点击瞬间锁定按钮，直到终帧或可重试错误恢复。
 - **幂等重试**：收到 `error` 且 `error.retryable`（或网络错误）时，重试按钮再次发送同一个 action 对象（同一 `action_id`，`expected_version` 不变）。服务端先按 `action_id` 查幂等记录（先于 `expected_version`）：

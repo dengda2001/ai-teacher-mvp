@@ -894,6 +894,44 @@ class TurnFlowApiTest(ApiTestBase):
             conn.execute("DELETE FROM turn_log WHERE id=?", (logs[0]["id"],))
         conn.close()
 
+    def test_failed_explain_and_followup_replace_same_entry_on_retry(self) -> None:
+        teacher = FakeTeacher()
+        teacher.explain_chunks = ["半截流"]
+        teacher.explain_return_text = ""
+        client = TestClient(self.make_app(self.make_db(), teacher=teacher))
+        self.login(client)
+        lesson = self.open_lesson(client)["lesson_id"]
+        events = self.turn(client, lesson, self.action("start", 1))
+        snapshot = events[-1]["snapshot"]
+        first, = snapshot["timeline"]
+        self.assertTrue(first["incomplete"])
+        self.assertNotIn("半截流", first["text"])
+        self.assertIn("教材原文", first["text"])
+        self.assertEqual(next(e for e in events if e["type"] == "stream_ended")["replacement_text"], first["text"])
+        self.assertEqual(snapshot["prompt"]["actions"][1]["label"], "重试本段")
+        teacher.explain_return_text = "这一段已讲完。"
+        snapshot = self.turn(client, lesson, self.action("rephrase", snapshot["version"]))[-1]["snapshot"]
+        retried, = snapshot["timeline"]
+        self.assertEqual(retried["id"], first["id"])
+        self.assertEqual(retried["text"], teacher.explain_return_text)
+        self.assertFalse(retried.get("incomplete"))
+        self.assertEqual(self.state(client, lesson)["timeline"], snapshot["timeline"])
+
+        teacher.answer_return_text = "你觉得呢？"
+        for attempt in range(2):
+            action = self.action("question", snapshot["version"], text="为什么？")
+            snapshot = self.turn(client, lesson, action)[-1]["snapshot"]
+            _, reply = snapshot["timeline"]
+            if attempt == 0:
+                self.assertTrue(reply["incomplete"])
+                reply_id = reply["id"]
+                teacher.answer_return_text = "原因在教材中。"
+            else:
+                self.assertEqual(reply["id"], reply_id)
+                self.assertEqual(reply["answer"], teacher.answer_return_text)
+                self.assertFalse(reply.get("incomplete"))
+        self.assertEqual(self.state(client, lesson)["timeline"], snapshot["timeline"])
+
     def test_final_message_content_replaces_partial_stream_in_snapshot(self) -> None:
         db = self.make_db()
         teacher = FakeTeacher()

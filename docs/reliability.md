@@ -65,7 +65,7 @@
 - 使用 fake（假）provider：`complete()` 和 `stream()` 都抛 `LLMError("timeout", retryable=True)`；通过 `build_llm_components(provider=..., max_retries=1, retry_delay_s=0, trace_sink=...)` 装配真实 `LLMGateway` / `LLMTeacher` / `LLMPlanner` / `LLMGrader`。
 - 临时 seed（种子）数据库 + 初始课时，用 API `start` turn 走完整图：
   - planner（规划器）超时 → `explain_plan` 捕获异常 → 确定性 fallback segments（分段）：从 checkpoint 读出 `explain_segments`，断言 goal 为确定性文案且覆盖全部 7/7 blocks（内容块）；
-  - explain（讲解）超时 → 确定性模板文本（「我们先梳理 … 的定义、关键公式和解题步骤…」），SSE 正常结束并产出 `continue` prompt，无 `error` 事件；
+  - explain（讲解）超时 → 标记讲解未完成，保留本段教材原文及出处并提供重试，SSE 正常结束并产出 `continue` prompt，无 `error` 事件；
   - grader（判分器）对真实 `short_text`（短文本）练习题调用 → `needs_judge`（待人工判定）`verdict=2`，detail 含 `judge 失败：timeout`；
   - hint（提示）经 `generate_hint` 调用真实 `LLMTeacher.hint` → 超时后返回确定性 `fallback_hint`；
 - 汇总 trace（链路追踪）：8 条 `llm_call` 错误事件（`explain_plan` 2、`explain` 2、`judge` 2、`hint` 2，均 `retryable=true`、`error=timeout`），无成功 LLM 调用；provider 总调用 `complete=6, stream=2`。
@@ -90,7 +90,7 @@
    - 第 4 次在调用 provider 前抛 `LLMError("LLM cost cap exceeded", retryable=False)`，provider 调用数停在 3；
    - trace 记录 `cost_cap_exceeded`（`spent_rmb=0.012`、`cap_rmb=0.01`、`mode/purpose/trace_id/provider`）；随后 `stream()` 同样被拦截且 provider 未被调用。
 2. **环境变量路径**：用 `patch.dict` 临时设置 `LLM_MAX_COST_RMB=0.004`（不污染真实环境，结束后恢复）→ `build_llm_components(provider=...)` 生效：第一次 `Teacher.hint` 成功并花完预算，第二次抛不可重试错误且 provider 不再调用；`generate_hint` 随后返回确定性 `fallback_hint`。
-3. **API 集成降级**：临时 DB 上以 `max_cost_rmb=0.004` 启动 API：planner 成功返回合法 JSON 分段（从 checkpoint 确认是 LLM 分段）并花完预算；随后 explain 的 stream 被 cap 拦截 → 确定性模板讲解，turn 正常完成（无 500、无 `error` 事件）；grader 被拦截返回 `needs_judge`（detail 含 `cost cap exceeded`）；hint 被拦截返回确定性提示；`cost_cap_exceeded` 事件用途依次为 `explain`、`judge`、`hint`。
+3. **API 集成降级**：临时 DB 上以 `max_cost_rmb=0.004` 启动 API：planner 成功返回合法 JSON 分段（从 checkpoint 确认是 LLM 分段）并花完预算；随后 explain 的 stream 被 cap 拦截 → 保留本段教材并提供重试，turn 正常完成（无 500、无 `error` 事件）；grader 被拦截返回 `needs_judge`（detail 含 `cost cap exceeded`）；hint 被拦截返回确定性提示；`cost_cap_exceeded` 事件用途依次为 `explain`、`judge`、`hint`。
 
 **证明了什么**
 

@@ -18,4 +18,4 @@
 
 如果 last_node 是 grade 或 review_feedback（已经出过 feedback）：
 - 可以讲当前题的错因、对照错答和关键步骤。
-- 最后一句问学生：grade 时问“继续、再问，还是 retry？”；review_feedback 时问“继续，还是再问？”（复习题没有 retry）。
+- 以纠正后的思路或结论收尾，后续操作由课堂按钮提供。

@@ -258,6 +258,7 @@ interrupt payload 带 `fields: [{key,label,unit}]`（`_fields_from_spec` 白名�
 
 **学生节奏辅助动作（T16）**：不新增图事件类型。服务端 `api/view.py` 在 prompt `actions` 下发阶段辅助动作，`api/service.py` 映射为既有图事件；前端只原样渲染并按已知 id 白名单执行，未知 id 忽略。
 
+- 未完成的讲解保留教材段和出处，`explain_done=false`。此时 `rephrase` 通过内部 `question.retry_segment` 回到 `explain_kp` 重试原段，不推进游标。普通追问仍回原阶段。
 - explain `ContinuePrompt`：`actions` 顺序 `continue(primary) → rephrase(secondary，换种讲法) → skip(secondary，跳过讲解，自己试) → question(ghost)`。`rephrase` → 图 `question` 固定讲解请求文本（复用 `followup_agent` 讲解期追问路径，作答前可见性不泄露答案；`explain_index` 不变，不写 answer/mastery）；`skip` → 图 `skip`，图 `student_turn` 在 `last_node="explain_kp"` 收到 SKIP 时跳转 `worked_example`，置 `explain_done=true`、`explain_index=len(explain_segments)`、`pending_question=null`（无例题时继续进入 practice）；其它阶段收到 `skip` 仍报错。
 - practice / example `QuestionPrompt`：`actions` 追加 `check_step(secondary，检查一步)`（practice 顺序 `submit → hint → check_step → question`；example 顺序 `submit → skip → check_step → question`）；review 题不提供 hint/辅助。`check_step {draft?}` → 图 `question` 文本（服务端校验 `draft` 为字符串且 ≤1000 字；空/缺省用通用第一步检查请求），复用原题追问路径，回答后回同一题；不提交、不判分、不消耗作答机会、不写 answer/mastery。
 - 发送 `rephrase` / `check_step` / `skip` 不清空表单 `values`、`askDraft`，也不改变 `askOpen`；只有真正发送 `question` 才按现有 `ASK_SENT` 清空 `askDraft`。新题仍按 `question_id` + attempt epoch 清空，hint/追问/辅助回到同一题时保留已填值（沿用 P5）。

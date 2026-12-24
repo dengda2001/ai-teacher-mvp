@@ -32,7 +32,21 @@ from .explain_agent import (
     deterministic_fallback_explanation,
 )
 from .gateway import LLMGateway
-from .types import LLMRequest
+from .types import LLMRequest, LLMResponse
+
+
+def _finished_text(response: LLMResponse) -> str:
+    if response.finish_reason in ("stream_error", "length", "content_filter"):
+        raise ValueError("Incomplete teacher response")
+    return response.text or ""
+
+
+def _previous_explanation(state: dict[str, Any]) -> str:
+    for message in reversed(state.get("messages") or []):
+        meta = getattr(message, "response_metadata", {}).get("meta", {})
+        if meta.get("kind") == "explain" and not meta.get("incomplete"):
+            return str(message.content)[-500:]
+    return ""
 
 
 def _parse_bool_env(name: str, default: bool) -> bool:
@@ -59,6 +73,7 @@ def _context_payload(
     return {
         "kp": kp,
         "segment": material.get("segment"),
+        "previous_explanation": _previous_explanation(state),
         "blocks": material.get("blocks", []),
         "equations": material.get("equations", []),
         "visuals": material.get("visuals", []),
@@ -174,7 +189,7 @@ class LLMTeacher:
             max_tokens=self.explain_max_tokens,
         )
         response = self.gateway.complete(request)
-        return Explanation(text=response.text, strategy=strategy)
+        return Explanation(text=_finished_text(response), strategy=strategy)
 
     def _provider_supports_tools(self) -> bool:
         provider = self.gateway.provider
@@ -255,14 +270,9 @@ class LLMTeacher:
         summary["formula_used"] = bool(grounding["formula_used"])
         summary["ungrounded_detected"] = bool(grounding["ungrounded_formulas"])
         if not str(raw_text or "").strip():
-            fallback_text = deterministic_fallback_explanation(kp, allowed)
-            fallback_check = check_grounding(fallback_text, allowed)
-            summary["grounded"] = bool(fallback_check["grounded"])
-            summary["formula_used"] = bool(fallback_check["formula_used"])
-            summary["fallback"] = fallback_prefix or "empty"
+            summary["fallback"] = "empty"
             summary["fallback_used"] = True
-            on_chunk(fallback_text)
-            return fallback_text
+            return ""
         if not grounding["grounded"]:
             fallback_text = deterministic_fallback_explanation(kp, allowed)
             fallback_check = check_grounding(fallback_text, allowed)
@@ -285,32 +295,18 @@ class LLMTeacher:
         *,
         raw_text: str,
         allowed: list[str],
-        kp: dict[str, Any],
         summary: dict[str, Any],
-        on_chunk: Callable[[str], None],
-        emitted: bool,
     ) -> str:
-        """流式输出后的 grounding 检查：已流出的 token 不撤回；不合格时返回 fallback 文本供快照替换。"""
+        """流式输出校验失败时返回空正文，由教学节点用当前段原文替换。"""
         grounding = check_grounding(raw_text, allowed)
         summary["grounding_checked"] = True
         summary["grounded"] = bool(grounding["grounded"])
         summary["formula_used"] = bool(grounding["formula_used"])
         summary["ungrounded_detected"] = bool(grounding["ungrounded_formulas"])
-        is_empty = not str(raw_text or "").strip()
-        if is_empty:
-            fallback_text = deterministic_fallback_explanation(kp, allowed)
-            fallback_check = check_grounding(fallback_text, allowed)
-            summary["grounded"] = bool(fallback_check["grounded"])
-            summary["formula_used"] = bool(fallback_check["formula_used"])
-            summary["fallback"] = "empty"
+        if not raw_text.strip() or not grounding["grounded"]:
+            summary["fallback"] = "ungrounded" if raw_text.strip() else "empty"
             summary["fallback_used"] = True
-            if not emitted:
-                on_chunk(fallback_text)
-            return fallback_text
-        if not grounding["grounded"]:
-            # 流式模式已把 token 发给前端，不能撤回；保留原文并在 trace 里标记 ungrounded。
-            # （严格的“不合格即替换为确定性 fallback”只在非流式/缓冲路径生效。）
-            return raw_text
+            return ""
         return raw_text
 
     def _explain_stream_with_tools_live(
@@ -374,13 +370,6 @@ class LLMTeacher:
             "kp_id": kp_id,
             "segment_id": segment_id,
         }
-        emitted = False
-
-        def forward(chunk: str) -> None:
-            nonlocal emitted
-            if chunk:
-                emitted = True
-                on_chunk(chunk)
 
         def finish() -> None:
             self._emit_tool_summary(summary, started)
@@ -399,7 +388,7 @@ class LLMTeacher:
                 tool_choice="auto",
             )
             try:
-                plan_response = self.gateway.stream(plan_request, forward)
+                plan_response = self.gateway.stream(plan_request, on_chunk)
             except Exception:
                 # tools 流式规划失败：降级为无工具流式讲解（仍受 max_steps=2 限制）。
                 summary["steps"] += 1
@@ -410,32 +399,25 @@ class LLMTeacher:
                     metadata={**task_metadata, "purpose": "explain"},
                     max_tokens=self.explain_max_tokens,
                 )
-                before = emitted
-                response = self.gateway.stream(stream_request, forward)
-                raw_text = response.text or ""
+                response = self.gateway.stream(stream_request, on_chunk)
+                raw_text = _finished_text(response)
                 allowed = collect_allowed_formulas(material, None)
                 text = self._finalize_stream_grounding(
                     raw_text=raw_text,
                     allowed=allowed,
-                    kp=kp,
                     summary=summary,
-                    on_chunk=on_chunk,
-                    emitted=emitted or before,
                 )
                 finish()
                 return Explanation(text=text, strategy=strategy)
 
             tool_calls = list(getattr(plan_response, "tool_calls", None) or [])
             if not tool_calls:
-                raw_text = plan_response.text or ""
+                raw_text = _finished_text(plan_response)
                 allowed = collect_allowed_formulas(material, None)
                 text = self._finalize_stream_grounding(
                     raw_text=raw_text,
                     allowed=allowed,
-                    kp=kp,
                     summary=summary,
-                    on_chunk=on_chunk,
-                    emitted=emitted,
                 )
                 finish()
                 return Explanation(text=text, strategy=strategy)
@@ -523,18 +505,15 @@ class LLMTeacher:
                 },
                 max_tokens=self.explain_max_tokens,
             )
-            response = self.gateway.stream(final_request, forward)
-            raw_text = response.text or ""
+            response = self.gateway.stream(final_request, on_chunk)
+            raw_text = _finished_text(response)
             allowed = collect_allowed_formulas(
                 material, tool_data if result.ok else None
             )
             text = self._finalize_stream_grounding(
                 raw_text=raw_text,
                 allowed=allowed,
-                kp=kp,
                 summary=summary,
-                on_chunk=on_chunk,
-                emitted=emitted,
             )
             finish()
             return Explanation(text=text, strategy=strategy)
@@ -644,7 +623,7 @@ class LLMTeacher:
                 )
                 chunks: list[str] = []
                 response = self.gateway.stream(stream_request, chunks.append)
-                raw_text = response.text or "".join(chunks)
+                raw_text = _finished_text(response)
                 allowed = collect_allowed_formulas(material, None)
                 text = self._ground_and_emit(
                     raw_text=raw_text,
@@ -661,7 +640,7 @@ class LLMTeacher:
             tool_calls = list(getattr(plan_response, "tool_calls", None) or [])
             if not tool_calls:
                 # 不需要工具：planning 调用本身即最终讲解（steps=1）。
-                raw_text = plan_response.text or ""
+                raw_text = _finished_text(plan_response)
                 if not raw_text.strip():
                     # 模型没给正文：用无工具流式补一次（仍是第 2 步）。
                     summary["steps"] += 1
@@ -672,7 +651,7 @@ class LLMTeacher:
                     )
                     chunks = []
                     response = self.gateway.stream(stream_request, chunks.append)
-                    raw_text = response.text or "".join(chunks)
+                    raw_text = _finished_text(response)
                     allowed = collect_allowed_formulas(material, None)
                     text = self._ground_and_emit(
                         raw_text=raw_text,
@@ -783,7 +762,7 @@ class LLMTeacher:
             )
             chunks = []
             response = self.gateway.stream(final_request, chunks.append)
-            raw_text = response.text or "".join(chunks)
+            raw_text = _finished_text(response)
             allowed = collect_allowed_formulas(material, tool_data if result.ok else None)
             text = self._ground_and_emit(
                 raw_text=raw_text,
@@ -851,7 +830,7 @@ class LLMTeacher:
             max_tokens=self.explain_max_tokens,
         )
         response = self.gateway.stream(request, on_chunk)
-        return Explanation(text=response.text, strategy=strategy)
+        return Explanation(text=_finished_text(response), strategy=strategy)
 
     def answer(
         self,
@@ -875,6 +854,7 @@ class LLMTeacher:
             "current_item_version_id": state.get("current_item_version_id"),
             "current_item": state.get("current_item"),
             "current_segment": state.get("current_segment"),
+            "previous_explanation": _previous_explanation(state),
             "last_node": state.get("last_node"),
             "last_feedback": state.get("last_feedback"),
             "last_verdict": state.get("last_verdict"),
@@ -891,7 +871,7 @@ class LLMTeacher:
                 system,
                 payload,
                 "只输出 feedback、diagnosis 两个字段的 JSON。证据从 question 逐字复制，保留原符号和空格。"
-                if clarify else "请回答学生追问；回答完把话筒交还给学生。",
+                if clarify else "请直接回答学生追问，以完整的陈述句收尾。",
             ),
             max_tokens=self.feedback_max_tokens if clarify else self.followup_max_tokens,
             metadata={
@@ -901,7 +881,7 @@ class LLMTeacher:
                 "last_node": state.get("last_node"),
             },
         )
-        raw = self.gateway.complete(request).text
+        raw = _finished_text(self.gateway.complete(request))
         if clarify:
             return _parse_feedback(raw, "clarification", question)
         return raw
@@ -932,6 +912,7 @@ class LLMTeacher:
             "current_item_version_id": state.get("current_item_version_id"),
             "current_item": state.get("current_item"),
             "current_segment": state.get("current_segment"),
+            "previous_explanation": _previous_explanation(state),
             "last_node": state.get("last_node"),
             "last_feedback": state.get("last_feedback"),
             "last_verdict": state.get("last_verdict"),
@@ -947,7 +928,7 @@ class LLMTeacher:
             messages=self._messages(
                 system,
                 payload,
-                "请回答学生追问；回答完把话筒交还给学生。",
+                "请直接回答学生追问，以完整的陈述句收尾。",
             ),
             max_tokens=self.followup_max_tokens,
             metadata={
@@ -957,7 +938,7 @@ class LLMTeacher:
                 "last_node": state.get("last_node"),
             },
         )
-        return self.gateway.stream(request, on_chunk).text
+        return _finished_text(self.gateway.stream(request, on_chunk))
 
     def hint(
         self,

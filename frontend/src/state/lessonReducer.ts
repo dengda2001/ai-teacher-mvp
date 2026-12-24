@@ -445,7 +445,7 @@ export function lessonReducer(state: LessonState, action: LessonAction): LessonS
             ...state,
             streams: {
               ...state.streams,
-              [event.stream_id]: { ...record, ended: true },
+              [event.stream_id]: { ...record, text: event.replacement_text ?? record.text, ended: true },
             },
           }
         }

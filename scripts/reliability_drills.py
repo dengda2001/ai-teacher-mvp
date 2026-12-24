@@ -692,8 +692,8 @@ def drill_timeout_fallback() -> dict[str, Any]:
                 "timeout drill 流式文本与 timeline 不一致",
             )
             _require(
-                "我们先梳理" in streamed,
-                f"timeout drill 未使用确定性讲解模板：{streamed!r}",
+                timeline[-1].get("incomplete") and "教材原文" in streamed,
+                f"timeout drill 未保留教材原文：{streamed!r}",
             )
             checks["explain"] = True
 
@@ -1165,7 +1165,7 @@ def drill_cost_cap() -> dict[str, Any]:
             )
             explain_text = str(timeline[-1].get("text") or "")
             _require(
-                bool(explain_text.strip()) and "我们先梳理" in explain_text,
+                timeline[-1].get("incomplete") and "教材原文" in explain_text,
                 f"cost drill explain 未降级：{explain_text!r}",
             )
             _require(streamed == explain_text, "cost drill 流式文本与 timeline 不一致")
