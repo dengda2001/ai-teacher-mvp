@@ -8,6 +8,7 @@ from contextlib import closing
 from pathlib import Path
 
 from app.course_coverage import bank_inventory, coverage_report
+from app.plan_store import register_chapter_plan
 from app.import_review import AUTO_APPROVED, evaluate_item, review_note
 from domain.multipart import parse_spec
 
@@ -30,7 +31,12 @@ def read_course(bank: Path, plan: dict) -> dict:
     return result
 
 
-def stage_course(db: sqlite3.Connection, bundle: dict) -> dict:
+def stage_course(
+    db: sqlite3.Connection,
+    bundle: dict,
+    *,
+    source_root: Path | str | None = None,
+) -> dict:
     """Atomic, insert-only. Existing chapter codes are never overwritten."""
     plan = bundle["plan"]
     content = bundle["content"]
@@ -147,10 +153,21 @@ def stage_course(db: sqlite3.Connection, bundle: dict) -> dict:
                         pending_review += 1
                         pending_codes.append(question["id"])
         coverage = coverage_report(db, bundle.get("inventory") or bank_inventory(bundle))
+    try:
+        plan_info = register_chapter_plan(
+            db,
+            cid,
+            source_root=source_root,
+            expected_sha256=str(plan.get("sha256") or ""),
+        )
+    except Exception:
+        plan_info = {"plan_version_id": None, "mode": "legacy_limited",
+                     "capability": "limited", "reason": "plan_registration_failed"}
     return dict(coverage=coverage, chapter_id=cid, code=code, skills=len(teach), practices=len(matched),
                 preview_versions=items, unplaced=unplaced, visuals_pending=len(content["visuals"]),
                 review={"auto_approved": auto_approved, "pending_review": pending_review,
-                        "pending": pending_codes})
+                        "pending": pending_codes},
+                plan=plan_info, plan_version_id=plan_info.get("plan_version_id"))
 
 
 def main():

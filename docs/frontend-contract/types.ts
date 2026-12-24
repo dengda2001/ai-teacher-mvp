@@ -567,6 +567,19 @@ export interface Snapshot {
     ends_at_ms: EpochMs;
     status: LessonStatus;
     ended_reason?: LessonEndReason;
+    /** T43.3 可选：本课次固定的共享计划版本与能力标识（旧快照可能没有该字段）。 */
+    plan?: {
+      mode: 'versioned' | 'legacy_limited';
+      capability: 'structured' | 'limited';
+      version_id?: number;
+      plan_key?: string;
+      rules_version?: string;
+      language?: string;
+      source_sha256?: string;
+      structure_sha256?: string;
+      asset_version?: string;
+      reason?: string;
+    };
   };
   progress: {
     kps: KpProgressView[];

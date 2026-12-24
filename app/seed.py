@@ -35,6 +35,9 @@ from app.ch23_source import (
     parse_ch23,
 )
 from app.course_coverage import coverage_report, part_keys, source_inventory
+from app.plan_store import register_chapter_plan
+from app.source_units import read_source_structure
+from infra.sqlite.plan_store import ensure_plan_schema
 from app.import_review import (
     AUTO_APPROVED,
     evaluate_item,
@@ -421,6 +424,7 @@ def seed_ch23(
     db_path: str | Path | None = None,
     *,
     report_path: str | Path | None = None,
+    register_plan: bool = True,
 ) -> dict[str, int]:
     """导入 ch23 全部内容；返回各表行数。可选写出自动通过/待审例外报告。"""
     parsed = parse_ch23(SRC)
@@ -433,6 +437,7 @@ def seed_ch23(
     conn.row_factory = sqlite3.Row
     try:
         ensure_schema(conn)
+        ensure_plan_schema(conn)
         conn.execute("PRAGMA foreign_keys = ON")
 
         # ---------------- 身份 / 课程 ----------------
@@ -747,6 +752,14 @@ def seed_ch23(
                         "updated_at": now,
                     })
 
+        if register_plan:
+            try:
+                structure = read_source_structure(SRC, root=ROOT)
+                register_chapter_plan(conn, CHAPTER_ID, structure)
+            except Exception:
+                # Missing/changed source degrades to legacy limited reading; it
+                # must never break the legacy seed path or student data.
+                pass
         if report_path is not None:
             write_report(conn, report_path, CHAPTER_CODE,
                          coverage=coverage_report(conn, seed_inventory(parsed, source_sha)))

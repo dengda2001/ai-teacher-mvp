@@ -19,6 +19,10 @@ from typing import Any, Callable, Iterator
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.types import Command
 
+from app.plan_store import (
+    DEFAULT_LANGUAGE,
+    ensure_current_plan,
+)
 from app.seed import (
     CHAPTER_CODE,
     SCHEMA_VERSION,
@@ -28,6 +32,7 @@ from app.seed import (
     retire_legacy_drawing,
     seed_ch23,
 )
+from infra.sqlite.plan_store import ensure_plan_schema
 from domain.repositories import Repos
 from infra.sqlite import open_store
 from llm.numeric_input import parse_quantity
@@ -1049,6 +1054,8 @@ class BffService:
         allowed_origins: list[str] | None = None,
         trace_path: str | Path | None = None,
         auto_seed: bool = True,
+        plan_language: str | None = None,
+        legacy_planner_fallback: bool = False,
     ) -> None:
         self.db_path = str(db_path)
         self.auto_seed = auto_seed
@@ -1057,9 +1064,12 @@ class BffService:
         elif auto_seed:
             migrate_legacy_review(self.db_path)
             retire_legacy_drawing(self.db_path)
+        self.plan_language = plan_language or os.environ.get("AIT_PLAN_LANGUAGE") or DEFAULT_LANGUAGE
+        self.legacy_planner_fallback = bool(legacy_planner_fallback)
         with self._store() as store:
             ensure_regrade_schema(store.conn)
             ensure_review_schema(store.conn)
+            ensure_plan_schema(store.conn)
         self.now_fn = now_fn or _now_ms
         self.teacher = teacher
         self.grader = grader
@@ -1435,12 +1445,28 @@ class BffService:
                     raise errs.chapter_not_available()
                 if (offer["kind"] == "remedial") != remedial:
                     raise errs.chapter_not_available("学习进度已变化，请返回目录确认开课类型。")
+                plan_version_id: int | None = None
+                try:
+                    plan_version = ensure_current_plan(
+                        store.conn,
+                        chapter_id,
+                        language=self.plan_language,
+                        now_ms=now,
+                    )
+                    if plan_version is not None:
+                        plan_version_id = int(plan_version["id"])
+                except Exception:
+                    plan_version_id = None
                 outcome, session = store.bff.open_lesson_atomic(
                     student_id=student_id,
                     chapter_id=chapter_id,
                     product_code="single_40min",
                     now_ms=now,
                     remedial=remedial,
+                    plan_version_id=plan_version_id,
+                    plan_limited=(
+                        plan_version_id is None and not self.legacy_planner_fallback
+                    ),
                 )
                 if outcome == "insufficient_credit":
                     raise errs.insufficient_credit()

@@ -543,7 +543,7 @@ class CreateAppLLMTraceTest(unittest.TestCase):
         response = client.get("/api/trace?n=100")
         self.assertEqual(response.status_code, 200, response.text)
         trace_entries = response.json()
-        self.assertGreaterEqual(len(trace_entries), 3)
+        self.assertGreaterEqual(len(trace_entries), 2)
         self.assertEqual(trace_entries[0]["type"], "components")
         self.assertEqual(trace_entries[0]["selected"], "llm")
         self.assertEqual(trace_entries[0]["mode"], "llm")
@@ -554,21 +554,9 @@ class CreateAppLLMTraceTest(unittest.TestCase):
         by_purpose = {}
         for entry in llm_calls:
             by_purpose.setdefault(entry.get("purpose"), []).append(entry)
-        self.assertIn("explain_plan", by_purpose)
+        # T43.3: the default explanation plan is versioned and built without a model call.
+        self.assertNotIn("explain_plan", by_purpose)
         self.assertIn("explain", by_purpose)
-
-        plan_entry = by_purpose["explain_plan"][0]
-        self.assertEqual(plan_entry["mode"], "complete")
-        self.assertEqual(plan_entry["total_tokens"], 15)
-        self.assertEqual(plan_entry["prompt_tokens"], 10)
-        self.assertEqual(plan_entry["completion_tokens"], 5)
-        self.assertEqual(plan_entry["cost_rmb"], 0.001)
-        self.assertEqual(plan_entry["cache_hit_tokens"], 0)
-        self.assertEqual(plan_entry["cache_miss_tokens"], 0)
-        self.assertIsInstance(plan_entry["latency_ms"], int)
-        self.assertTrue(str(plan_entry["trace_id"]).startswith("tr_"))
-        self.assertIn("prompt_hash", plan_entry)
-        self.assertIsInstance(plan_entry["ts"], float)
 
         explain_entry = by_purpose["explain"][0]
         self.assertEqual(explain_entry["mode"], "stream")
@@ -580,11 +568,6 @@ class CreateAppLLMTraceTest(unittest.TestCase):
         self.assertIn("cache_hit_tokens", explain_entry)
         self.assertIn("cache_miss_tokens", explain_entry)
         self.assertIsInstance(explain_entry["ts"], float)
-
-        ordering = [
-            entry.get("purpose") or entry.get("type") for entry in trace_entries
-        ]
-        self.assertLess(ordering.index("explain_plan"), ordering.index("explain"))
 
         raw_trace = self.trace_file.read_text(encoding="utf-8")
         self.assertNotIn("sk-test-secret-123456", raw_trace)

@@ -387,6 +387,7 @@ data: {"type":"stream_delta","turn_id":"t_004","seq":42,"at_ms":1765960030500,"s
 - `version`：单调递增整数；**成功提交变更的非重放 turn** 递增（通常 +1）；失败 turn 保持同一版本；幂等回放（含 failed 后检测到版本已推进的回放）不递增；`expected_version` 必须等于最近一次快照/终帧的 `version`。version 校验在 `action_id` 幂等查找之后（§2.3）。
 - `server_time_ms`：服务端生成快照的时刻（epoch ms）。倒计时剩余时间用 `deadline.at_ms - (server_time_ms + local_elapsed)` 计算，`local_elapsed` 是拿到快照后本地单调计时（`performance.now()` 差值），避免客户端时钟偏差；`visibilitychange`（页面回到前台）/重新 GET state 时用新 `server_time_ms` 重新校准。
 - `lesson.started_at_ms` / `ends_at_ms`：40 分钟时间盒；`lesson.status` 与顶层 `status` 一致。过期结算后 `status:"ended"`、`lesson.ended_reason:"timeout"`。
+- `lesson.plan`（T43.3 可选字段）：`mode:"versioned"|"legacy_limited"`、`capability:"structured"|"limited"`；版本化课次固定 `version_id`/`plan_key`/`rules_version`/`language`/来源与素材摘要，旧数据缺结构时返回 `legacy_limited`（含 `reason`）并保留原文顺序读法。旧快照可能没有该字段；客户端忽略未知字段即可。
 - `progress.kps`：**可教学大纲节点 9 个**（PRD “10 KP” 含 1 个非教学公式表/fact sheet，`is_teachable=0`，不出现在 `progress.kps`）；`ordinal` 1-based；`status` 四态；`mastery` 0–1；`threshold`；`assessment_mode` 区分是否只有讲解（explanation_only）。
   - **Open-lesson 接缝**：开课事务必须先 seed `kp_progress`（首个可教学 KP 置 `current`）再返回 v1 快照，因此新建课次 `progress.current_kp_id` 不应为 null（fixture 01 的后续 start 快照即如此）；若章节没有可用的可教学 KP，开课直接 409 `chapter_not_available`（P8），不会产生 `current_kp_id=null` 的新课次。首轮 `start` 失败/断线按 §6.6 重试同一 action_id（失败记录持久化，见 §7.2）。
 - `timeline`：服务端组装的**完整累计历史**（见 §4.3）；前端收到终帧必须用 `snapshot.timeline` **整体替换**本地时间线，不能与本地追加合并；fixture 中每个 `turn_completed.snapshot.timeline` 都是完整累计的。

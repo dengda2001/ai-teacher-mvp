@@ -230,6 +230,22 @@ class StepRepo(Protocol):
         """
 
 
+class PlanRepo(Protocol):
+    """Shared structure snapshots and versioned learning plans."""
+
+    def for_session(self, lesson_session_id: int) -> Row | None:
+        ...
+
+    def current_version(self, chapter_id: int) -> Row | None:
+        ...
+
+    def get_version(self, version_id: int) -> Row | None:
+        ...
+
+    def session_capability(self, lesson_session_id: int) -> Row | None:
+        ...
+
+
 class BffRepo(Protocol):
     """API/BFF 适配层持久化（幂等记录、turn 日志、开课事务）。"""
 
@@ -264,3 +280,4 @@ class Repos:
     events: EventRepo
     steps: StepRepo | None = None
     bff: BffRepo | None = None
+    plans: PlanRepo | None = None

@@ -519,6 +519,16 @@ class SnapshotBuilder:
             lesson["ended_reason"] = END_REASON.get(
                 int(session["ended_reason"]), "completed"
             )
+        plans = getattr(getattr(self.store, "repos", None), "plans", None)
+        if plans is not None and hasattr(plans, "session_capability"):
+            try:
+                lesson["plan"] = plans.session_capability(self.session_id)
+            except Exception:
+                lesson["plan"] = {
+                    "mode": "legacy_limited",
+                    "capability": "limited",
+                    "reason": "plan_lookup_failed",
+                }
         return lesson
 
     def build_deadlines(

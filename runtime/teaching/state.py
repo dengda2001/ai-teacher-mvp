@@ -37,6 +37,9 @@ class TeachingState(MessagesState, total=False):
     explain_plan_key: str | None   # plan 作用域：kp_id:strategy:cycle；相同则复用
     explain_index: int             # 当前讲到第几段；0=第一段
     explain_done: bool             # 当前 KP 的讲解段是否已全部讲完
+    plan_version_id: int | None    # 课次固定的共享计划版本；None=旧数据/兼容读法
+    plan_capability: str           # structured（结构化计划）| legacy_limited（能力受限旧读法）
+    plan_segments: list[dict[str, Any]] | None  # 由固定计划投影的本 KP 分段；explain_plan 直接使用
 
     # ---------------- 复习（一题一题出） ----------------
     review_done: bool              # 本节复习是否完成；两题问完/超时后 True

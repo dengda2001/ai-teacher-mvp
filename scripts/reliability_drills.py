@@ -174,7 +174,8 @@ def _turn_via_testclient(
 # ---------------------------------------------------------------------------
 
 def _seed_db_with_credits(db: Path, credits: int = 10) -> None:
-    seed_ch23(db)
+    # Legacy planner fallback drill: seed without a structured plan snapshot.
+    seed_ch23(db, register_plan=False)
     conn = sqlite3.connect(str(db))
     try:
         conn.execute(
@@ -650,6 +651,7 @@ def drill_timeout_fallback() -> dict[str, Any]:
             planner=components.planner,
             trace_path=str(trace_path),
             ping_interval_s=0.2,
+            legacy_planner_fallback=True,
         )
         client = TestClient(app)
         try:
@@ -1128,6 +1130,7 @@ def drill_cost_cap() -> dict[str, Any]:
             planner=api_components.planner,
             trace_path=str(trace_path),
             ping_interval_s=0.2,
+            legacy_planner_fallback=True,
         )
         client = TestClient(app)
         try:

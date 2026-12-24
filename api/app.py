@@ -114,6 +114,8 @@ def create_app(
     trace_path: str | None = None,
     auto_seed: bool = True,
     components: str | None = None,
+    plan_language: str | None = None,
+    legacy_planner_fallback: bool = False,
 ) -> FastAPI:
     # 支持 `uvicorn api.app:create_app --factory` 直接运行时自动读取仓库根 .env。
     runtime_config.load_env_file()
@@ -145,6 +147,10 @@ def create_app(
         "trace_path": str(resolved_trace_path),
         "auto_seed": auto_seed,
     }
+    if plan_language is not None:
+        service_kwargs["plan_language"] = plan_language
+    if legacy_planner_fallback:
+        service_kwargs["legacy_planner_fallback"] = True
     if graph_builder is not None:
         service_kwargs["graph_builder"] = graph_builder
     service = BffService(db_path, **service_kwargs)

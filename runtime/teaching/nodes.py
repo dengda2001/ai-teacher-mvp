@@ -56,6 +56,7 @@ NEXT_STRATEGY = {0: 1, 1: 4, 4: None}
 FOLLOWUP_REENTER_NODES = frozenset({"review", "worked_example", "practice"})
 # 已经出过反馈的阶段：追问可以讲错因/对照错答（after_feedback）。
 AFTER_FEEDBACK_NODES = frozenset({"grade", "review_feedback"})
+from .plan_runtime import PlanUnavailable, ordered_fallback_segments, session_plan
 from .segment_assets import rows_for_segment as segment_rows
 from .state import TeachingState
 
@@ -117,6 +118,39 @@ _PUBLIC_ITEM_KEYS = {
 def _public_item(row: dict[str, Any]) -> dict[str, Any]:
     """只保留可用于 prompt/UI 的公开字段，答案/解法/PII 一律丢弃。"""
     return {key: row[key] for key in _PUBLIC_ITEM_KEYS if key in row}
+
+
+def _approved_candidates(
+    repos: Repos | None,
+    candidates: list[dict[str, Any]],
+    *,
+    purpose: ItemPurpose,
+) -> list[dict[str, Any]]:
+    """Drop candidates withdrawn/unapproved since prepare so they are never served."""
+    items_repo = getattr(repos, "items", None)
+    if items_repo is None:
+        return list(candidates)
+    result: list[dict[str, Any]] = []
+    for candidate in candidates:
+        version_id = candidate.get("item_version_id")
+        if version_id is None:
+            continue
+        try:
+            current = items_repo.by_version_id(int(version_id))
+        except Exception:
+            current = None
+        if current is None:
+            continue
+        if "item_status" in current and int(current.get("item_status") or 0) != 0:
+            continue
+        if "is_current" in current and int(current.get("is_current") or 0) != 1:
+            continue
+        if "status" in current and int(current.get("status") or 0) != 4:
+            continue
+        if "purpose" in current and int(current.get("purpose") or 0) != int(purpose):
+            continue
+        result.append(candidate)
+    return result
 
 
 def _weak_kp_ids_from_entries(entries: list[dict[str, Any]]) -> list[int]:
@@ -398,6 +432,65 @@ def _valid_segments(
     return cleaned
 
 
+def _valid_prebuilt_segments(
+    raw: Any,
+    allowed_block_ids: set[int],
+) -> list[dict[str, Any]] | None:
+    """Validate segments projected from a stored default plan (no model call).
+
+    Context units may repeat across segments; main units must cover every
+    allowed block exactly once and remain in source order.
+    """
+    if not isinstance(raw, list) or not raw:
+        return None
+    cleaned: list[dict[str, Any]] = []
+    covered_main: set[int] = set()
+    seen_ids: set[str] = set()
+    last_order = -1
+    for index, item in enumerate(raw):
+        if not isinstance(item, dict):
+            return None
+        block_ids = item.get("block_ids")
+        if not isinstance(block_ids, list) or not block_ids:
+            return None
+        try:
+            ids = [int(value) for value in block_ids]
+        except (TypeError, ValueError):
+            return None
+        if len(ids) != len(set(ids)) or any(value not in allowed_block_ids for value in ids):
+            return None
+        raw_main = item.get("main_block_ids")
+        try:
+            main_ids = [int(value) for value in raw_main] if isinstance(raw_main, list) else ids
+        except (TypeError, ValueError):
+            return None
+        if any(value not in ids for value in main_ids) or not main_ids:
+            return None
+        if set(main_ids) & covered_main:
+            return None
+        if any(value <= last_order for value in main_ids):
+            return None
+        segment_id = str(item.get("segment_id") or f"plan:{index}")
+        if segment_id in seen_ids:
+            return None
+        seen_ids.add(segment_id)
+        cleaned.append({
+            "segment_id": segment_id,
+            "title": str(item.get("title") or f"第 {index + 1} 段"),
+            "goal": str(item.get("goal") or ""),
+            "block_ids": ids,
+            "main_block_ids": main_ids,
+            "display_intent": item.get("display_intent"),
+            "plan_version_id": item.get("plan_version_id"),
+            "plan_order": item.get("plan_order"),
+        })
+        covered_main.update(main_ids)
+        last_order = max(main_ids)
+    if allowed_block_ids and covered_main != allowed_block_ids:
+        return None
+    return cleaned
+
+
 def begin(
     state: TeachingState,
     *,
@@ -595,6 +688,15 @@ def prepare(
         strategy = int(selected_row.get("strategy", 0) or 0)
         cycle = int(selected_row.get("cycle", 0) or 0)
 
+    # 6.1 课次固定版本的计划：命中则按来源单元裁剪本 KP 的材料与分段；
+    #     旧课次（无 plan_version_id）保持原有读法并标明能力受限；固定版本
+    #     无法投影时退回原文顺序（不调用规划模型）。
+    session_id = state.get("lesson_session_id") or ctx.lesson_session_id
+    plan_capability = "legacy_limited"
+    plan_version_id: int | None = None
+    plan_segments: list[dict[str, Any]] | None = None
+    plan_reason = "no_versioned_plan"
+    plan_limited = False
     context_pack: dict[str, Any] = {
         "subject": subject,
         "kp": kp,
@@ -604,13 +706,96 @@ def prepare(
         "examples": examples,
         "practice_items": practice_items,
     }
+    plan_key = f"{selected_kp_id}:{strategy}:{cycle}"
+    plans_repo = getattr(repos, "plans", None)
+    session_row = None
+    if session_id is not None:
+        try:
+            session_row = repos.sessions.get(int(session_id))
+        except Exception:
+            session_row = None
+        if isinstance(session_row, dict):
+            if session_row.get("plan_version_id") is not None:
+                plan_version_id = int(session_row["plan_version_id"])
+            plan_limited = bool(session_row.get("plan_limited"))
+    if plan_version_id is not None:
+        plan_row = None
+        if plans_repo is not None:
+            try:
+                plan_row = plans_repo.for_session(int(session_id))
+            except Exception:
+                plan_row = None
+        if plan_row is not None:
+            try:
+                raw_plan = plan_row.get("plan")
+                raw_structure = plan_row.get("structure")
+                if raw_plan is None and plan_row.get("plan_json"):
+                    raw_plan = json.loads(plan_row["plan_json"])
+                if raw_structure is None and plan_row.get("structure_json"):
+                    raw_structure = json.loads(plan_row["structure_json"])
+                plan_row = dict(plan_row)
+                plan_row["plan"] = raw_plan
+                plan_row["structure"] = raw_structure
+                projected = session_plan(
+                    plan_row, kp, repos=repos, strategy=strategy, cycle=cycle,
+                )
+            except (PlanUnavailable, ValueError, TypeError, json.JSONDecodeError) as exc:
+                reason = getattr(exc, "reason", "plan_invalid")
+                plan_segments = ordered_fallback_segments(blocks)
+                plan_capability = "legacy_limited"
+                plan_reason = str(reason)
+                plan_key = f"{selected_kp_id}:{strategy}:{cycle}:plan:{plan_version_id}:ordered"
+                context_pack["plan"] = {
+                    "mode": "legacy_limited",
+                    "capability": "limited",
+                    "reason": plan_reason,
+                    "version_id": plan_version_id,
+                }
+            else:
+                context_pack = {
+                    "subject": subject,
+                    "kp": kp,
+                    "blocks": projected["blocks"],
+                    "equations": projected["equations"],
+                    "visuals": projected["visuals"],
+                    "examples": examples,
+                    "practice_items": practice_items,
+                    "plan": projected["plan"],
+                }
+                plan_segments = projected["segments"]
+                plan_key = projected["explain_plan_key"]
+                plan_capability = "structured"
+                plan_reason = ""
+                plan_version_id = int(plan_row.get("id") or plan_version_id)
+        else:
+            plan_segments = ordered_fallback_segments(blocks)
+            plan_capability = "legacy_limited"
+            plan_reason = "plan_unavailable"
+            plan_key = f"{selected_kp_id}:{strategy}:{cycle}:plan:{plan_version_id}:ordered"
+            context_pack["plan"] = {
+                "mode": "legacy_limited",
+                "capability": "limited",
+                "reason": plan_reason,
+                "version_id": plan_version_id,
+            }
+    else:
+        if plan_limited:
+            # New session on legacy data without a structure snapshot: keep the
+            # original block order and mark limited capability, no model planning.
+            plan_segments = ordered_fallback_segments(blocks)
+            plan_reason = "no_versioned_plan"
+            plan_key = f"{selected_kp_id}:{strategy}:{cycle}:ordered"
+        context_pack["plan"] = {
+            "mode": "legacy_limited",
+            "capability": "limited",
+            "reason": plan_reason,
+        }
     memory_pack: dict[str, Any] = {
         "kp_id": selected_kp_id,
         "entries": memory_entries,
     }
 
     # 7. 每次进入 KP 都清空上一次交互的临时 payload；当前题由 practice/example 再选。
-    plan_key = f"{selected_kp_id}:{strategy}:{cycle}"
     updates: dict[str, Any] = {
         "kp_id": selected_kp_id,
         "context_pack": context_pack,
@@ -619,6 +804,9 @@ def prepare(
         "cycle": cycle,
         "answer_attempt": 1,
         "explain_plan_key": plan_key,
+        "plan_version_id": plan_version_id,
+        "plan_capability": plan_capability,
+        "plan_segments": plan_segments,
         "kp_outcome": None,
         "assessment_mode": int(
             kp.get("assessment_mode", AssessmentMode.EVIDENCE)
@@ -1189,17 +1377,37 @@ def explain_plan(
     planner_state = dict(state)
     planner_state["trace_id"] = ctx.trace_id
     kp_id = state.get("kp_id") or kp.get("id")
-    plan_key = f"{kp_id}:{strategy}:{cycle}"
-
-    # 防重入：同 KP/strategy/cycle 已经有 plan 就不要再调 Planner。
-    if state.get("explain_plan_key") == plan_key and state.get("explain_segments"):
-        return {}
+    legacy_plan_key = f"{kp_id}:{strategy}:{cycle}"
 
     allowed_block_ids = {
         int(block["id"])
         for block in material.get("blocks", [])
         if block.get("id") is not None
     }
+
+    prebuilt = state.get("plan_segments")
+    if isinstance(prebuilt, list) and prebuilt:
+        plan_key = str(state.get("explain_plan_key") or legacy_plan_key)
+        if state.get("explain_segments"):
+            return {}
+        segments = _valid_prebuilt_segments(prebuilt, allowed_block_ids)
+        capability = str(state.get("plan_capability") or "legacy_limited")
+        if segments is None:
+            # Fixed plan projection failed validation: preserve original order.
+            segments = _fallback_segments(material)
+            capability = "legacy_limited"
+        return {
+            "explain_segments": segments,
+            "explain_plan_key": plan_key,
+            "explain_index": 0,
+            "explain_done": False,
+            "plan_capability": capability,
+        }
+
+    plan_key = legacy_plan_key
+    # 防重入：同 KP/strategy/cycle 已经有 plan 就不要再调 Planner。
+    if state.get("explain_plan_key") == plan_key and state.get("explain_segments"):
+        return {}
 
     try:
         raw = planner.plan_segments(kp, material, planner_state, strategy)
@@ -1408,6 +1616,7 @@ def worked_example(
         candidates = repos.items.approved_for_kp(
             kp_id, purpose=ItemPurpose.EXAMPLE
         ) or []
+    candidates = _approved_candidates(repos, candidates, purpose=ItemPurpose.EXAMPLE)
 
     version_ids: list[int] = []
     for item in candidates:
@@ -1659,6 +1868,7 @@ def practice(
         candidates = repos.items.approved_for_kp(
             kp_id, purpose=ItemPurpose.PRACTICE
         ) or []
+    candidates = _approved_candidates(repos, candidates, purpose=ItemPurpose.PRACTICE)
 
     # 只保留有 item_version_id 的候选，并去重。
     version_ids: list[int] = []

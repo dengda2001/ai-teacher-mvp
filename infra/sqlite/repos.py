@@ -18,6 +18,7 @@ from domain.lesson_cycles import next_round
 from domain.practice_evidence import first_attempt_projection, practice_support
 from domain.enums import EventName, KPStatus, LessonStatus, Verdict
 from domain.repositories import Repos, Row
+from infra.sqlite.plan_store import SqlitePlanRepo, ensure_plan_schema
 
 
 def _now_ms() -> int:
@@ -86,28 +87,33 @@ class SqliteSessionRepo:
         credits_charged: int,
         started_at: int,
         ends_at: int,
+        plan_version_id: int | None = None,
+        plan_limited: bool = False,
     ) -> int:
         now = _now_ms()
+        session_cols = {row[1] for row in self.conn.execute("PRAGMA table_info(lesson_session)")}
+        has_plan = "plan_version_id" in session_cols
+        columns = [
+            "tenant_id", "student_id", "product_id", "chapter_id", "status",
+            "started_at", "ends_at", "time_budget_s", "remaining_s",
+            "credits_charged", "created_at", "updated_at",
+        ]
+        values: list[Any] = [
+            tenant_id, student_id, product_id, chapter_id, int(LessonStatus.ACTIVE),
+            started_at, ends_at, time_budget_s, time_budget_s, credits_charged,
+            now, now,
+        ]
+        if has_plan:
+            columns.append("plan_version_id")
+            values.append(plan_version_id)
+        if "plan_limited" in session_cols:
+            columns.append("plan_limited")
+            values.append(int(bool(plan_limited)))
+        placeholders = ",".join("?" for _ in columns)
         with self.conn:
             cur = self.conn.execute(
-                "INSERT INTO lesson_session("
-                "tenant_id,student_id,product_id,chapter_id,status,started_at,ends_at,"
-                "time_budget_s,remaining_s,credits_charged,created_at,updated_at"
-                ") VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-                (
-                    tenant_id,
-                    student_id,
-                    product_id,
-                    chapter_id,
-                    int(LessonStatus.ACTIVE),
-                    started_at,
-                    ends_at,
-                    time_budget_s,
-                    time_budget_s,
-                    credits_charged,
-                    now,
-                    now,
-                ),
+                f"INSERT INTO lesson_session({','.join(columns)}) VALUES ({placeholders})",
+                values,
             )
             return int(cur.lastrowid)
 
@@ -115,7 +121,7 @@ class SqliteSessionRepo:
         allowed = {
             "status", "started_at", "ends_at", "remaining_s",
             "credits_charged", "ended_reason", "version", "last_seq",
-            "updated_at",
+            "plan_version_id", "updated_at",
         }
         updates = {key: value for key, value in fields.items() if key in allowed}
         if not updates:
@@ -1362,6 +1368,8 @@ class SqliteBffRepo:
         product_code: str,
         now_ms: int,
         remedial: bool = False,
+        plan_version_id: int | None = None,
+        plan_limited: bool = False,
     ) -> tuple[str, Row | None]:
         """BEGIN IMMEDIATE 内检查 active/余额并建课次+扣费+事件+seed 进度。
 
@@ -1421,26 +1429,59 @@ class SqliteBffRepo:
                 conn.rollback()
                 return "chapter_not_available", None
 
-            cur = conn.execute(
-                "INSERT INTO lesson_session("
-                "tenant_id,student_id,product_id,chapter_id,status,started_at,"
-                "ends_at,time_budget_s,remaining_s,credits_charged,created_at,"
-                "updated_at,version,last_seq"
-                ") VALUES (?,?,?,?,1,?,?,?,?,?,?,?,1,0)",
-                (
-                    tenant_id,
-                    student_id,
-                    int(product["id"]),
-                    chapter_id,
-                    now_ms,
-                    now_ms + duration_s * 1000,
-                    duration_s,
-                    duration_s,
-                    cost,
-                    now_ms,
-                    now_ms,
-                ),
-            )
+            session_cols = {
+                row[1] for row in conn.execute("PRAGMA table_info(lesson_session)")
+            }
+            has_plan = "plan_version_id" in session_cols
+            if has_plan:
+                limited_col = "plan_limited" in session_cols
+                extra_cols = ",plan_version_id" + (",plan_limited" if limited_col else "")
+                extra_marks = ",?" + (",?" if limited_col else "")
+                extra_values: list[Any] = [plan_version_id]
+                if limited_col:
+                    extra_values.append(int(bool(plan_limited)))
+                cur = conn.execute(
+                    "INSERT INTO lesson_session("
+                    "tenant_id,student_id,product_id,chapter_id,status,started_at,"
+                    "ends_at,time_budget_s,remaining_s,credits_charged,created_at,"
+                    "updated_at,version,last_seq" + extra_cols +
+                    ") VALUES (?,?,?,?,1,?,?,?,?,?,?,?,1,0" + extra_marks + ")",
+                    (
+                        tenant_id,
+                        student_id,
+                        int(product["id"]),
+                        chapter_id,
+                        now_ms,
+                        now_ms + duration_s * 1000,
+                        duration_s,
+                        duration_s,
+                        cost,
+                        now_ms,
+                        now_ms,
+                        *extra_values,
+                    ),
+                )
+            else:
+                cur = conn.execute(
+                    "INSERT INTO lesson_session("
+                    "tenant_id,student_id,product_id,chapter_id,status,started_at,"
+                    "ends_at,time_budget_s,remaining_s,credits_charged,created_at,"
+                    "updated_at,version,last_seq"
+                    ") VALUES (?,?,?,?,1,?,?,?,?,?,?,?,1,0)",
+                    (
+                        tenant_id,
+                        student_id,
+                        int(product["id"]),
+                        chapter_id,
+                        now_ms,
+                        now_ms + duration_s * 1000,
+                        duration_s,
+                        duration_s,
+                        cost,
+                        now_ms,
+                        now_ms,
+                    ),
+                )
             session_id = int(cur.lastrowid)
 
             conn.execute(
@@ -1583,6 +1624,7 @@ class SqliteStore:
         self.events = SqliteEventRepo(self.conn)
         self.steps = SqliteStepRepo(self.conn)
         self.bff = SqliteBffRepo(self.conn)
+        self.plans = SqlitePlanRepo(self.conn)
         self.repos = Repos(
             sessions=self.sessions,
             progress=self.progress,
@@ -1593,6 +1635,7 @@ class SqliteStore:
             events=self.events,
             steps=self.steps,
             bff=self.bff,
+            plans=self.plans,
         )
 
     def commit_step(
