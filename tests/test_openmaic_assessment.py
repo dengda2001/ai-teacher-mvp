@@ -26,7 +26,7 @@ from app.openmaic_assessment import (
     presentation_event_effect,
     resolve_pending_review,
 )
-from app.openmaic_classroom import map_formal_submit
+from app.openmaic_classroom import derive_gate, map_formal_submit
 from tests.test_api_bff import ApiTestBase, FakeGrader
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -39,6 +39,43 @@ def _fixture(name: str) -> Any:
 
 
 class AssessmentPolicyTest(unittest.TestCase):
+    def test_pending_feedback_requires_final_verdict_and_preserves_source(self):
+        record = _fixture("pending-review.json")
+        for stage in ("practice", "review"):
+            prompt = {
+                "kind": "feedback",
+                "stage": stage,
+                "prompt_id": "feedback_1",
+                "actions": [{"id": a} for a in ("continue", "retry", "question", "submit")],
+            }
+            for verdict in (None, "", "needs_judge", "error", "not_graded", "unknown"):
+                with self.subTest(stage=stage, verdict=verdict):
+                    gate = derive_gate({"prompt": {**prompt, "verdict": verdict}})
+                    self.assertTrue(gate["locked"])
+                    self.assertEqual(gate["allowed_actions"], ["retry", "question"])
+                    self.assertFalse(evidence_policy({**record, "verdict": verdict})["mastery_eligible"])
+                    with self.assertRaises(ValueError):
+                        resolve_pending_review(record, verdict=verdict, mastery={"evidence_n": 1})
+            for verdict in ("correct", "incorrect", "partial"):
+                self.assertFalse(derive_gate({"prompt": {**prompt, "verdict": verdict}})["locked"])
+                pending = {
+                    **record,
+                    "source_kind": f"formal_{stage}",
+                    "practice_kind": stage,
+                    "help_level": "independent",
+                    "hint_level": 1 if stage == "practice" else 0,
+                }
+                result = resolve_pending_review(
+                    pending, verdict=verdict, mastery={"evidence_n": 1}, independent_evidence=True,
+                )
+                self.assertFalse(result["gate_locked"])
+                self.assertFalse(result["independent_evidence"])
+                self.assertEqual(result["mastery_eligible"], stage == "practice")
+                if stage == "review":
+                    self.assertIsNone(result["mastery"])
+                with self.assertRaises(ValueError):
+                    resolve_pending_review(result, verdict="correct")
+
     def test_hint_levels_question_isolation_and_presentation_events(self):
         levels = _fixture("hint-levels.json")
         self.assertEqual(levels["max_level"], max(HINT_LEVELS))
@@ -409,6 +446,10 @@ class AssessmentApiTest(ApiTestBase):
         self.assertEqual(prompt["verdict"], "needs_judge")
         self.assertEqual(prompt["mastery"]["evidence_n"], 0)
         self.assertIn("retry", [a["id"] for a in prompt["actions"]])
+        gate = derive_gate(after)
+        self.assertTrue(gate["locked"])
+        self.assertIn("retry", gate["allowed_actions"])
+        self.assertNotIn("continue", gate["allowed_actions"])
         initial_grader_calls = len(grader.calls)
         self.assertGreaterEqual(initial_grader_calls, 1)
 
@@ -474,6 +515,7 @@ class AssessmentApiTest(ApiTestBase):
         resolved_snapshot = response.json()
         self.assertEqual(resolved_snapshot["regrades"][0]["status"], "graded")
         self.assertEqual(resolved_snapshot["prompt"]["verdict"], "correct")
+        self.assertFalse(derive_gate(resolved_snapshot)["locked"])
         self.assertEqual(resolved_snapshot["prompt"]["mastery"]["evidence_n"], 1)
         resolved = resolve_pending_review(
             record,

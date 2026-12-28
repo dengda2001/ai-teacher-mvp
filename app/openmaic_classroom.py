@@ -12,6 +12,7 @@ import uuid
 from threading import RLock
 from typing import Any
 
+from app.openmaic_assessment import GRADABLE_VERDICTS
 from app.openmaic_bridge import validate_bridge_message
 
 BRIDGE_SCHEMA = "openmaic-bridge/1"
@@ -44,11 +45,18 @@ def derive_gate(snapshot: dict[str, Any] | None) -> dict[str, Any]:
         if isinstance(prompt, dict)
         else []
     )
+    pending_feedback = (
+        isinstance(prompt, dict)
+        and prompt.get("kind") == "feedback"
+        and prompt.get("verdict") not in GRADABLE_VERDICTS
+    )
     if (
         isinstance(prompt, dict)
-        and prompt.get("kind") == "question"
         and prompt.get("stage") in ("practice", "review")
+        and (prompt.get("kind") == "question" or pending_feedback)
     ):
+        if pending_feedback:
+            actions = [action for action in actions if action in ("retry", "question")]
         return {
             "gate_id": f"gate:{prompt.get('prompt_id')}",
             "locked": True,

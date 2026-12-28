@@ -15,7 +15,7 @@
 | source_kind | 来源 | counts_mastery / evidence_allowed | 说明 |
 | --- | --- | --- | --- |
 | `formal_practice` | practice 题 submit → `grade` | true | 仅后端 `/turn` 写 verdict/mastery/route/evidence |
-| `formal_review` | review 题 submit → `review_grade` | false（`review_only`） | 复习判定不计 mastery |
+| `formal_review` | review 题 submit → `review_grade` | false（`review_only`） | 永不计 mastery 或独立证据；复习判定仍由后端提供 |
 | `example` | 例题 submit 自检 | false | worked-example 自检不计 mastery，`example_to_practice` |
 | `temporary` | 临时题/自由题例 | false | 不写正式证据，不参与掌握 |
 
@@ -25,6 +25,7 @@
 
 - `independent_evidence=true` 仅当 `source_kind=="formal_practice"`、`verdict in correct/incorrect/partial`、`hint_level==0`、`help_level=="independent"`、`attempt_current==1`、`asked=false`、`previously_answered=false` 且非 pending。
 - 使用提示（hint_level>0 / help_level 为 hint/question/repeat）、重做（attempt>1）、之前答过 → `independent_evidence=false` 且 `requires_new_question_verification=true`（提示/重做/回看不能冒充首次独立证据）。
+- 以上独立证据结论由真实审计字段推导，不能用外部布尔值覆盖或冒充；`formal_review` 永远不产生 mastery 或独立证据。
 - `attemptId` 不出现在发给 `/turn` 的 `StudentAction` 中；相同 `action_id` 不同 `attemptId` 映射出完全相同的 action，幂等只由 `action_id + expected_version` 决定。
 
 ## 3. 固定四级提示
@@ -39,17 +40,24 @@
 ## 4. 必答 gate 与呈现事件
 
 - `presentation_event_effect(event_type)` 对 `cue_user`、`skip`、`discussion_confirm`、`end_qa`、`page_complete`、`bypass_question`、`feedback_followup` 全部返回 `unlocks_gate=false, teaching_changed=false, creates_evidence=false`；不得用可跳过 discussion/页面完成解除必答。
-- 必答 gate 仍由 MAIC-04 `derive_gate(snapshot)` 从后端 prompt 派生；只有后端允许的正式 `submit`/`continue` 改变快照后 gate 才更新；`gate.submitted` 仅路由后端。
+- 必答 gate 覆盖 `practice`/`review` 中的 question，以及所有非最终反馈状态（`needs_judge`、`pending_review`、`error`、`not_graded` 或缺少最终 verdict）；仅保留后端允许的 `retry`/`question` 路径。只有 LangGraph 产生的 `correct`、`incorrect`、`partial` 是最终判定；服务错误不是有效 `incorrect`。
+- 必答 gate 仍由 MAIC-04 `derive_gate(snapshot)` 从后端 prompt 派生；只有后端允许的正式 `submit`/`continue` 在最终判定后改变快照，或允许的 `retry`/`question` 进入后端路径；`gate.submitted` 仅路由后端，不改变 LangGraph/BFF 路由。
 - 题前求助与旁路追问分流沿用 MAIC-04 `ClassroomController`；OpenMAIC 只呈现后端返回内容，不泄题、不双答。
 
 ## 5. 提交幂等、pending_review 与恢复
 
 - 重复提交同一 `action_id`（甚至带旧 `expected_version`）只回放 `turn_completed{replayed:true}`，不重复调用 grader、不新增 `answer`、不重复扣费/写证据；`attemptId` 只作业务关联（见上）。
 - 判分超时/模型异常/`needs_judge`/`error` → `build_submission_audit` 标记 `pending_review=true, mastery_eligible=false, independent_evidence=false, route="pending_review"`；`pending_review_record(...)` 生成 `status="pending_review"`，保留 `preserved_answer`、`gate_locked=true`、`unlocks_gate=false`、`counts_as_wrong=false`、`mastery_eligible=false`、`retry_allowed`/`feedback_actions`（fixture `pending-review.json`）。
-- 复核/重判（现有 `POST /api/lessons/{id}/regrade`）后由后端返回新 verdict/mastery；`resolve_pending_review(record, verdict, detail?, mastery?)` 只接受后端结果，缺 verdict 抛 `ValueError`，不本地猜测；原 `answer` 仍为 1 行，不重复写证据。
+- 复核/重判（现有 `POST /api/lessons/{id}/regrade`）仅允许 `pending_review` 且 `resolved=false` 的记录；由后端返回新 verdict/mastery；`resolve_pending_review(record, verdict, detail?, mastery?)` 只接受后端结果，缺 verdict 或非最终 `correct`/`incorrect`/`partial` 抛 `ValueError`，不本地猜测；原 `answer` 仍为 1 行，不重复写证据。
 - 刷新/断线恢复沿用 `/state` 权威快照与 MAIC-04 `reconcile`；重复/乱序/过期事件被 02/04 网关拒绝，不重复判题。
 
 ## 6. 验证与未验证
 
-- 已验证（真实 FastAPI 临时 SQLite + Fake 组件）：四级提示逐级调用/第 5 级拦截、同题 `question_id` 保留、提示后提交的审计/帮助程度/换题要求、反馈后追问不新增证据、重复提交回放不重判、例题隔离不记 mastery、独立作答证据、`needs_judge` pending_review 保留答案与 gate + `/regrade` 恢复、`attemptId` 仅关联不取代幂等（`tests.test_openmaic_assessment` 5 项；全量 unittest 570 项通过）。
+- 已验证（真实 FastAPI 临时 SQLite + Fake 组件）：四级提示逐级调用/第 5 级拦截、同题 `question_id` 保留、提示后提交的审计/帮助程度/换题要求、反馈后追问不新增证据、重复提交回放不重判、例题隔离不记 mastery、独立作答证据、`needs_judge` pending_review 保留答案与 gate + `/regrade` 恢复、`attemptId` 仅关联不取代幂等（`tests.test_openmaic_assessment` 5 项；全量 unittest 575 项通过）。
 - 未执行：真实 OpenMAIC 页面上的输入/提示/反馈渲染、桌面/移动/触摸与 Luna 页面检查；实际 LLM 判分与教师复核页面不在本次确定性测试范围。未标为通过。
+
+## 7. MAIC-06 返修验收证据
+
+- 定向 `test_openmaic*.py`：30 项通过；全量测试：575 项通过（含临时 SQLite/FastAPI 流程）。
+- 已覆盖非最终反馈保持 gate 锁定、`formal_review` 不计 mastery/独立证据、`needs_judge` 仅能由未 resolved 的 pending review 复核，以及提示/重试不能伪造独立证据。
+- 服务错误与 LangGraph 的有效 `incorrect` 明确区分；本返修未改变 LangGraph/BFF 路由。未执行真实外部判题服务或页面验收。

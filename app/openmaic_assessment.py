@@ -187,7 +187,11 @@ def evidence_policy(record: dict[str, Any]) -> dict[str, Any]:
     previously_answered = bool(record.get("previously_answered"))
     asked = bool(record.get("asked"))
     verdict = record.get("verdict")
-    pending = verdict in PENDING_VERDICTS
+    eligible = (
+        source == "formal_practice"
+        and record.get("practice_kind") == "practice"
+        and verdict in GRADABLE_VERDICTS
+    )
     help_used = (
         hint_level > 0
         or asked
@@ -196,10 +200,7 @@ def evidence_policy(record: dict[str, Any]) -> dict[str, Any]:
         or previously_answered
     )
     independent = (
-        source == "formal_practice"
-        and record.get("practice_kind") == "practice"
-        and not pending
-        and verdict in GRADABLE_VERDICTS
+        eligible
         and hint_level == 0
         and help_level == "independent"
         and attempt_current == 1
@@ -207,7 +208,7 @@ def evidence_policy(record: dict[str, Any]) -> dict[str, Any]:
         and not previously_answered
     )
     return {
-        "mastery_eligible": source == "formal_practice" and not pending,
+        "mastery_eligible": eligible,
         "independent_evidence": independent,
         "requires_new_question_verification": help_used,
         "help_used": help_used,
@@ -282,7 +283,7 @@ def build_submission_audit(
     if prompt_after.get("stage") != base["practice_kind"]:
         raise AssessmentError("stage_mismatch", "feedback stage does not match submission")
     verdict = prompt_after.get("verdict")
-    pending = verdict in PENDING_VERDICTS
+    pending = verdict not in GRADABLE_VERDICTS
     if source == "formal_practice":
         masteries = prompt_after.get("mastery")
         if isinstance(masteries, dict):
@@ -345,6 +346,11 @@ def pending_review_record(
         "expected_version": audit.get("expected_version"),
         "verdict": audit.get("verdict"),
         "reason": reason or audit.get("verdict_detail"),
+        "hint_level": audit.get("hint_level"),
+        "attempt_current": audit.get("attempt_current"),
+        "help_level": audit.get("help_level"),
+        "asked": audit.get("asked"),
+        "previously_answered": audit.get("previously_answered"),
         "preserved_answer": preserved_answer,
         "gate_locked": True,
         "unlocks_gate": False,
@@ -365,8 +371,12 @@ def resolve_pending_review(
     independent_evidence: bool = False,
 ) -> dict[str, Any]:
     """复核/重判完成后更新记录；verdict/mastery 必须由后端结果提供，不本地猜测。"""
-    if not isinstance(verdict, str) or not verdict:
-        raise ValueError("resolved verdict is required")
+    if record.get("status") != "pending_review" or record.get("resolved"):
+        raise ValueError("pending review is required")
+    if verdict not in GRADABLE_VERDICTS:
+        raise ValueError("a final backend verdict is required")
+    policy = evidence_policy({**record, "verdict": verdict})
+    eligible = policy["mastery_eligible"]
     updated = dict(record)
     updated.update(
         {
@@ -374,9 +384,10 @@ def resolve_pending_review(
             "resolved": True,
             "resolved_verdict": verdict,
             "resolved_detail": detail,
-            "mastery": mastery,
-            "mastery_eligible": bool(mastery is not None or verdict in GRADABLE_VERDICTS),
-            "independent_evidence": bool(independent_evidence),
+            "mastery": mastery if eligible else None,
+            "mastery_eligible": eligible,
+            "independent_evidence": independent_evidence is True and policy["independent_evidence"],
+            "requires_new_question_verification": policy["requires_new_question_verification"],
             "gate_locked": False,
         }
     )

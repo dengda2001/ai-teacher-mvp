@@ -17,10 +17,11 @@ Pure adapter/audit policy between OpenMAIC question/hint/feedback presentation a
 
 - LangGraph/BFF `/turn` and `/state` remain sole writers of verdict/mastery/route/evidence; module only reads snapshots and returns audit/presentation data.
 - Fixed hint levels: 1 重述, 2 回忆, 3 思路辅助线, 4 完整解法. `next_hint_request` allowed only for practice question with `hint` in prompt actions; after level 4 raises `AssessmentError("hint_limit_reached")`; other prompts raise `action_not_allowed`.
-- Question source isolation: only `formal_practice` counts mastery/evidence; `formal_review` review-only; `example`/`temporary` never count.
-- Independent evidence only for formal practice, gradable verdict, first attempt, no hint/question/repeat help, `support=="independent"`, not previously answered, not pending. Help/retry requires new-question independent verification.
+- Question source isolation: only `formal_practice` counts mastery/evidence; `formal_review` never counts mastery or independent evidence; `example`/`temporary` never count.
+- Independent evidence only for formal practice, final LangGraph verdict (`correct|incorrect|partial`), first attempt, no hint/question/repeat help, `support=="independent"`, not previously answered, not pending. Help/retry requires new-question independent verification derived from audit fields; an external boolean cannot override or impersonate it.
 - `attemptId` is correlation only; never present in `StudentAction`; idempotency stays `action_id + expected_version`.
-- `needs_judge`/`error`/`not_graded` -> pending_review record: preserved answer, `gate_locked=true`, `unlocks_gate=false`, `counts_as_wrong=false`, `mastery_eligible=false`; resolution only from backend verdict/mastery.
+- Gate covers practice/review question prompts and every non-final feedback state (`needs_judge`/`pending_review`/`error`/`not_graded`/missing final verdict). Only backend-allowed `retry`/`question` remain available; only `correct|incorrect|partial` are final verdicts. Service errors are not `incorrect`.
+- `needs_judge`/`error`/`not_graded` -> pending_review record: preserved answer, `gate_locked=true`, `unlocks_gate=false`, `counts_as_wrong=false`, `mastery_eligible=false`; regrade is allowed only while `status=pending_review` and `resolved=false`, and resolution only from backend verdict/mastery.
 - Presentation events (`cue_user`, `skip`, `discussion_confirm`, `end_qa`, `page_complete`, `bypass_question`, `feedback_followup`) never unlock gate or create evidence.
 
 ## 4. Validation & Error Matrix
@@ -33,6 +34,9 @@ Pure adapter/audit policy between OpenMAIC question/hint/feedback presentation a
 | Review/temporary source | `mastery_eligible=false` |
 | Duplicate submit same action_id | Replay; no extra grader/answer/evidence |
 | `needs_judge`/`error` | pending_review record preserving answer/gate; not marked wrong |
+| Service error | Not an `incorrect` verdict; keep non-final gate/recovery route |
+| `formal_review` | Never mastery or independent evidence |
+| Regrade when not pending or already resolved | Reject; no local verdict/mastery change |
 | Resolve without verdict | ValueError; no local mastery guess |
 | Feedback follow-up question | Same verdict/mastery/question_id; adds followup timeline only |
 
