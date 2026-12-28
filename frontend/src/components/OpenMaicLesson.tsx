@@ -1,12 +1,16 @@
-import { useEffect, useState } from 'react'
+import { OpenMaicFrame } from './OpenMaicFrame'
+import { useCallback, useEffect, useState } from 'react'
 import { requestJson } from '../api/http'
 import type { Snapshot } from '../api/contract'
 import './openmaic.css'
 
 type Plan = {
+  evidence: { action: { variables?: { name: string; min: number; max: number }[] } }
   scene: { id: string; title: string; actions: { type: string; text?: string }[] }
 }
-type Classroom = {
+export type Classroom = {
+  runtime_scenes: Record<string, string>
+  outcome?: { decision: string }
   available: true
   runtime_course_id?: string
   current_scene_id: string | null
@@ -22,7 +26,9 @@ type Response = Classroom | { available: false }
 const baseUrl = String(import.meta.env.VITE_API_BASE ?? '').replace(/\/+$/, '')
 
 function nativeUrl(id?: string) {
-  const origin = import.meta.env.VITE_MAIC_ORIGIN
+  const rehearsal = import.meta.env.DEV && location.origin === 'http://127.0.0.1:5173' &&
+    new URLSearchParams(location.search).get('maic') === 'local'
+  const origin = rehearsal ? 'http://127.0.0.1:3091' : import.meta.env.VITE_MAIC_ORIGIN
   if (!origin || !id || !/^[\w-]+$/.test(id)) return
   try {
     const url = new URL('/classroom/' + id, origin)
@@ -30,12 +36,16 @@ function nativeUrl(id?: string) {
   } catch { return }
 }
 
-// The original classroom has no trusted cross-origin playhead API. Only the
-// current transcript sentence is checkpointed, never an inferred native time.
 export function OpenMaicLesson({ snapshot }: { snapshot: Snapshot }) {
   const [room, setRoom] = useState<Response>()
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
+  const [embedded, setEmbedded] = useState(false)
+  const close = useCallback((next?: Classroom) => {
+    setEmbedded(false)
+    if (next) setRoom(next)
+    else setFailed(true)
+  }, [])
   const [text, setText] = useState('')
   const path = '/api/lessons/' + encodeURIComponent(snapshot.lesson_id) + '/openmaic'
   useEffect(() => {
@@ -71,6 +81,7 @@ export function OpenMaicLesson({ snapshot }: { snapshot: Snapshot }) {
           classroom_seq: room.last_classroom_seq + 1, message_id: crypto.randomUUID(),
         }),
       })
+      if (next.available && next.outcome && next.outcome.decision !== 'accept') throw Error('课堂事件被拒绝')
       setRoom(next)
       setText('')
       return next
@@ -86,14 +97,16 @@ export function OpenMaicLesson({ snapshot }: { snapshot: Snapshot }) {
     })
   }
   async function enterNative() {
-    // Recheck cohort, version and gate before a same-tab handoff.
+    // Recheck cohort, version and gate before mounting the native player.
     const next = await read(current)
     if (next?.available && !next.gate.locked && !next.conversation &&
         next.expected_version === snapshot.version && next.binding.course_id === binding.course_id &&
         next.binding.course_version === binding.course_version && href && nativeUrl(next.runtime_course_id) === href) {
-      window.location.assign(href)
+      if (next.current_scene_id && next.runtime_scenes?.[next.current_scene_id]) setEmbedded(true)
+      else setFailed(true)
     }
   }
+  if (embedded && href) return <OpenMaicFrame room={room} href={href} path={path} baseUrl={baseUrl} close={close} />
   return (
     <details className="maic-lesson">
       <summary>互动课堂 · {plan.scene.title}</summary>
@@ -119,8 +132,8 @@ export function OpenMaicLesson({ snapshot }: { snapshot: Snapshot }) {
           <button disabled={current + 1 >= sentences.length} onClick={() => read(current + 1)}>下一句</button>
           <button onClick={() => send('discussion.start')}>自由讨论</button>
           <button onClick={() => send('interrupt.start')}>插话</button>
-          {href && sentences.length > 0 && <button onClick={enterNative}>进入原版课堂</button>}
-          <small>仅保存本页讲稿断点和讨论记录。原版课堂进度独立，练习请在本页提交。</small>
+          {href && sentences.length > 0 && <button onClick={enterNative}>进入互动课堂</button>}
+          <small>互动课堂按讲稿保存断点。练习请返回本页提交。</small>
         </>}
       </fieldset>
     </details>

@@ -78,7 +78,8 @@ def _route(room, body, snap):
 
 
 class Gateway:
-    def __init__(self, rollout, runtime_courses):
+    def __init__(self, rollout, runtime_courses, *, runtime_scenes=None):
+        self.runtime_scenes = runtime_scenes or {}
         self.rollout = rollout
         if not isinstance(runtime_courses, dict) or not all(
             isinstance(mapping, dict) for mapping in runtime_courses.values()
@@ -143,6 +144,11 @@ class Gateway:
                 saved = db.execute("SELECT state FROM room_state WHERE scope=?", (scope,)).fetchone()
                 room = ClassroomController(binding, plans, snapshot=snap,
                                            state=json.loads(saved[0]) if saved else None)
+                scene_map = self.runtime_scenes.get(runtime_id, {})
+                payload = (body or {}).get("payload")
+                if isinstance(payload, dict) and "runtime_scene_id" in payload:
+                    if not payload["runtime_scene_id"] or scene_map.get(str(payload.get("scene_id"))) != payload["runtime_scene_id"]:
+                        raise errors.invalid_input("原生场景不属于当前课次。")
                 outcome = _route(room, body, snap) if body is not None else None
                 if outcome and outcome["decision"] == "accept":
                     state = room.export_state()
@@ -173,7 +179,7 @@ class Gateway:
                     remediation.pop("review", None)
                 return dict(available=True, expected_version=snap["version"], binding=binding, plans=plans, gate=room.state["gate"],
                             remediation=remediation, current_scene_id=current_scene,
-                            runtime_course_id=runtime_id, last_classroom_seq=room.state["last_classroom_seq"],
+                            runtime_scenes=scene_map, runtime_course_id=runtime_id, last_classroom_seq=room.state["last_classroom_seq"],
                             conversation=room.state["conversation"], restore=restore, outcome=outcome,
                             browse_position=room.state["browse_position"], feedback=feedback_presentation(snap),
                             voice=public_capabilities(make_voice_config()))

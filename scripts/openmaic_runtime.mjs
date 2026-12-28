@@ -93,7 +93,7 @@ for (const course of input.courses) {
   assert.notEqual(restored, id)
   const second = await inspect(restored, scenes)
   assert.equal(first.digest, second.digest)
-  results.push({ course_id, source: course.source, id, restored, digest: first.digest,
+  results.push({ course_id, rehearsal_sha256: course.rehearsal_sha256, source: course.source, id, restored, digest: first.digest,
     segments: plans.map((p, i) => ({ kp: p.kp_id, segment: p.segment_id, scene: p.scene.id,
       runtimeScene: first.ids[i], restoredScene: second.ids[i], type: p.scene.type })) })
 }

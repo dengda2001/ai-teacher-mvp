@@ -114,12 +114,14 @@ def create_app(
     allowed_origins: list[str] | None = None,
     trace_path: str | None = None,
     auto_seed: bool = True,
+    load_environment: bool = True,
     components: str | None = None,
     plan_language: str | None = None,
     legacy_planner_fallback: bool = False,
 ) -> FastAPI:
     # 支持 `uvicorn api.app:create_app --factory` 直接运行时自动读取仓库根 .env。
-    runtime_config.load_env_file()
+    if load_environment:
+        runtime_config.load_env_file()
     resolved_trace_path = resolve_trace_path(trace_path)
 
     selection = None
@@ -160,7 +162,7 @@ def create_app(
     app.include_router(teacher_router)
     app.include_router(teacher_workbench_router)
     app.state.service = service
-    app.state.openmaic = openmaic.configured()
+    app.state.openmaic = openmaic.configured() if load_environment else None
     app.state.component_selection = selection
 
     def _teacher_headers(request: Request) -> dict[str, str] | None:

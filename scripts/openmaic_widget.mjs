@@ -1,5 +1,11 @@
 // Serialized into the two self-contained course packages. No parent API access.
 function receiveActions({ controls, targets, duration }) {
+  for (const [name, selector] of controls) {
+    const input = document.querySelector(selector)
+    input.addEventListener('change', event => {
+      if (event.isTrusted) parent.postMessage({ kind: 'teacher-widget-input', name, value: +input.value }, '*')
+    })
+  }
   const timers = new WeakMap()
   const note = document.querySelector('output')
   const mark = (node, kind) => {

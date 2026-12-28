@@ -1,4 +1,5 @@
 """Offline release rehearsal only. No real reviewer, provider, or Runtime implied."""
+import json
 import sqlite3
 import uuid
 from contextlib import closing
@@ -7,10 +8,10 @@ from fastapi.testclient import TestClient
 
 from api.openmaic import Gateway
 from app.ch23_source import CHAPTER_CODE
-from app.course_import import stage_course
+from scripts.openmaic_local import build_app, prepare, stage_maths
 from app.openmaic_authoring import Slot
 from app.openmaic_rollout import Rollout
-from scripts.openmaic_preview import COURSES, course_input, preview
+from scripts.openmaic_preview import course_input, preview
 from tests.test_api_bff import ApiTestBase, FakeGrader
 from tests.test_openmaic_authoring import FakeProvider
 
@@ -28,20 +29,45 @@ class RolloutTest(ApiTestBase):
         self.login(self.client)
 
     def maths(self):
-        # Explanation-only import from the actual source. No fabricated answer bank.
-        code = "maths-circles"
-        kp = course_input("maths_circles")
-        plan = dict(chapter_id=code, sha256=kp["source"]["sha256"], skills=["circles"],
-                    practice={}, ordinal=2, subject_code="maths", subject_name="Maths")
-        content = dict(chapter=dict(id=code, title="Circles", rel_path=COURSES["maths_circles"][0]),
-                       knowledge_points=[dict(id=code+"#circles", chapter_id=code, anchor="circles",
-                                              title="Circles", ordinal=1)],
-                       lesson_blocks=[], equations=[], visuals=[])
         with closing(sqlite3.connect(self.db)) as db, db:
-            result = stage_course(db, dict(content=content, plan=plan, candidate=[], worked_example=[]))
-            self.assertTrue(result["plan_version_id"], result["plan"])
-            db.execute("UPDATE chapter SET status=1 WHERE id=?", (result["chapter_id"],))
-        return code
+            return stage_maths(db)
+
+    def test_loopback_rehearsal_scene_mapping(self):
+        directory = self.db.parent / "rehearsal"
+        prepare(directory)
+        courses = json.loads((directory / "preview.json").read_text())["courses"]
+        inventory = []
+        for course in courses:
+            book = course["course_id"]
+            inventory.append(dict(course_id=book, id=book, source=course["source"],
+                                  rehearsal_sha256=course["rehearsal_sha256"],
+                                  segments=[dict(scene=p["scene"]["id"], segment=p["segment_id"],
+                                                 type=p["scene"]["type"], runtimeScene=f"{book}-{i}")
+                                            for i, p in enumerate(course["plans"])]))
+        path = directory / "runtime.json"
+        path.write_text(json.dumps(inventory))
+        app = build_app(directory)
+        self._services.append(app.state.service)
+        self.client = TestClient(app)
+        self.login(self.client)
+        for course, chapter in zip(inventory, (CHAPTER_CODE, "maths-circles")):
+            self.open(chapter)
+            scene = course["segments"][0]
+            self.assertEqual(self.room["current_scene_id"], scene["scene"])
+            self.assertEqual(self.room["runtime_scenes"][scene["scene"]], scene["runtimeScene"])
+            body = dict(binding=self.room["binding"], type="playback.breakpoint_saved",
+                        payload=dict(scene_id=scene["scene"], runtime_scene_id="foreign",
+                                     action_index=0, paused_reason="native"),
+                        message_id=str(uuid.uuid4()), classroom_seq=1,
+                        expected_version=self.room["expected_version"])
+            self.assertEqual(self.client.post(self.url, json=body).status_code, 400)
+            body["payload"]["runtime_scene_id"] = scene["runtimeScene"]
+            self.assertTrue(self.client.post(self.url, json=body).json()["outcome"]["accepted"])
+            self.assertEqual(self.client.get(self.url).json()["restore"]["payload"]["scene_id"], scene["scene"])
+        inventory[0]["rehearsal_sha256"] = "stale"
+        path.write_text(json.dumps(inventory))
+        with self.assertRaisesRegex(ValueError, "reimport"):
+            build_app(directory)
 
     def release(self, book, code, parent=None):
         q = self.queue

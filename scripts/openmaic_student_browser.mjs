@@ -28,7 +28,7 @@ async function check({ course_id, plans }, width) {
   }
   const calls = []
   await page.addInitScript(([key, lesson]) => localStorage.setItem(key, lesson), ['ait:lesson:' + student_id, lesson_id])
-  await page.route('**/api/**', async route => {
+  await page.route(url => url.pathname.startsWith('/api/'), async route => {
     const request = route.request()
     const path = new URL(request.url()).pathname
     const reply = json => route.fulfill({ json })
