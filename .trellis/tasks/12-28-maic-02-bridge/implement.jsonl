@@ -1,3 +1,4 @@
 {"file":"docs/frontend-api.md","reason":"现有 Python 教学 API、action_id/expected_version 与动作 gate 契约"}
 {"file":"docs/openmaic-integration.md","reason":"课堂与教学状态职责边界、隔离和恢复要求"}
 {"file":"docs/contracts.md","reason":"现有服务契约和错误/状态约定"}
+{"file": "docs/openmaic-bridge-contract.md", "reason": "MAIC-02 教学桥接契约主文档与验收规则"}

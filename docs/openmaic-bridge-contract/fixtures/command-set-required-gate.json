@@ -1,0 +1,41 @@
+{
+  "schema_version": "openmaic-bridge/1",
+  "message_kind": "command",
+  "message_id": "cmd_gate_0001",
+  "type": "classroom.set_required_gate",
+  "source": "bff",
+  "target": "openmaic_classroom",
+  "actor": {
+    "tenant_id": "1",
+    "student_id": "2",
+    "role": "bridge_service"
+  },
+  "correlation_id": "corr_0001",
+  "occurred_at_ms": 1797550000000,
+  "binding": {
+    "tenant_id": "1",
+    "student_id": "2",
+    "lesson_id": "les_1",
+    "lesson_session_version": 2,
+    "plan_version_id": 3,
+    "kp_id": "kp_1",
+    "segment_id": "seg:0",
+    "course_id": "course_math_demo",
+    "course_version": 4,
+    "scene_id": "scene_kp1_s1",
+    "scene_version": 1,
+    "action_index": 0
+  },
+  "expected_lesson_session_version": 2,
+  "payload": {
+    "gate_id": "gate_kp1_practice_1",
+    "required_kind": "required_practice",
+    "allowed_actions": [
+      "submit",
+      "hint",
+      "check_step",
+      "question"
+    ],
+    "locked": true
+  }
+}

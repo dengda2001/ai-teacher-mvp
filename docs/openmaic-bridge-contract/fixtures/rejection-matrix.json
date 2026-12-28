@@ -1,0 +1,274 @@
+[
+  {
+    "name": "duplicate-command-replay",
+    "base": "command-play-segment.json",
+    "context": {
+      "already_applied_base_command": true
+    },
+    "expect": {
+      "decision": "accept_duplicate",
+      "code": "ok",
+      "duplicate": true,
+      "retryable": false
+    }
+  },
+  {
+    "name": "command-id-conflict",
+    "base": "command-play-segment.json",
+    "set": {
+      "payload.action_index": 1
+    },
+    "context": {
+      "already_applied_base_command": true
+    },
+    "expect": {
+      "decision": "reject",
+      "code": "bridge_command_conflict",
+      "retryable": false
+    }
+  },
+  {
+    "name": "unsupported-schema-version",
+    "base": "event-playback-breakpoint.json",
+    "set": {
+      "schema_version": "openmaic-bridge/99"
+    },
+    "expect": {
+      "decision": "reject",
+      "code": "bridge_unsupported_version",
+      "retryable": false
+    }
+  },
+  {
+    "name": "cross-tenant",
+    "base": "event-playback-breakpoint.json",
+    "set": {
+      "actor.tenant_id": "9"
+    },
+    "expect": {
+      "decision": "reject",
+      "code": "bridge_identity_mismatch",
+      "retryable": false
+    }
+  },
+  {
+    "name": "cross-student-binding",
+    "base": "event-playback-breakpoint.json",
+    "set": {
+      "binding.student_id": "3"
+    },
+    "expect": {
+      "decision": "reject",
+      "code": "bridge_identity_mismatch",
+      "retryable": false
+    }
+  },
+  {
+    "name": "cross-lesson",
+    "base": "event-playback-breakpoint.json",
+    "set": {
+      "binding.lesson_id": "les_2"
+    },
+    "expect": {
+      "decision": "reject",
+      "code": "bridge_identity_mismatch",
+      "retryable": false
+    }
+  },
+  {
+    "name": "stale-classroom-sequence",
+    "base": "event-playback-breakpoint.json",
+    "context": {
+      "last_applied_classroom_seq": 12
+    },
+    "expect": {
+      "decision": "reject",
+      "code": "bridge_stale_sequence",
+      "retryable": false
+    }
+  },
+  {
+    "name": "out-of-order-sequence-gap",
+    "base": "event-playback-breakpoint.json",
+    "context": {
+      "last_applied_classroom_seq": 10
+    },
+    "expect": {
+      "decision": "reject",
+      "code": "bridge_out_of_order",
+      "retryable": true
+    }
+  },
+  {
+    "name": "duplicate-event-id",
+    "base": "event-playback-breakpoint.json",
+    "context": {
+      "seen_event_ids": [
+        "evt_break_0012"
+      ]
+    },
+    "expect": {
+      "decision": "accept_duplicate",
+      "code": "ok",
+      "duplicate": true,
+      "retryable": false
+    }
+  },
+  {
+    "name": "stale-scene-version",
+    "base": "event-playback-breakpoint.json",
+    "set": {
+      "binding.scene_version": 0
+    },
+    "expect": {
+      "decision": "reject",
+      "code": "bridge_version_mismatch",
+      "retryable": false
+    }
+  },
+  {
+    "name": "stale-course-version",
+    "base": "event-playback-breakpoint.json",
+    "set": {
+      "binding.course_version": 3
+    },
+    "expect": {
+      "decision": "reject",
+      "code": "bridge_version_mismatch",
+      "retryable": false
+    }
+  },
+  {
+    "name": "stale-plan-version",
+    "base": "event-playback-breakpoint.json",
+    "set": {
+      "binding.plan_version_id": 2
+    },
+    "expect": {
+      "decision": "reject",
+      "code": "bridge_version_mismatch",
+      "retryable": false
+    }
+  },
+  {
+    "name": "missing-binding-field",
+    "base": "event-playback-breakpoint.json",
+    "unset": [
+      "binding.scene_id"
+    ],
+    "expect": {
+      "decision": "reject",
+      "code": "bridge_binding_missing",
+      "retryable": false
+    }
+  },
+  {
+    "name": "bypass-question-cannot-forward",
+    "base": "event-bypass-question.json",
+    "set": {
+      "payload.forward_to_turn": true
+    },
+    "expect": {
+      "decision": "reject",
+      "code": "bridge_gate_required",
+      "retryable": false
+    }
+  },
+  {
+    "name": "gate-unlock-without-backend-permission",
+    "base": "command-set-required-gate.json",
+    "set": {
+      "payload.locked": false
+    },
+    "context": {
+      "gate_permitted": false
+    },
+    "expect": {
+      "decision": "reject",
+      "code": "bridge_gate_required",
+      "retryable": false
+    }
+  },
+  {
+    "name": "gate-unlock-missing-gate-id",
+    "base": "command-set-required-gate.json",
+    "set": {
+      "payload.locked": false
+    },
+    "unset": [
+      "payload.gate_id"
+    ],
+    "context": {
+      "gate_permitted": true
+    },
+    "expect": {
+      "decision": "reject",
+      "code": "bridge_gate_required",
+      "retryable": false
+    }
+  },
+  {
+    "name": "formal-submit-missing-correlation",
+    "base": "event-formal-submit.json",
+    "unset": [
+      "payload.attemptId"
+    ],
+    "expect": {
+      "decision": "reject",
+      "code": "bridge_binding_missing",
+      "retryable": false
+    }
+  },
+  {
+    "name": "formal-submit-not-in-prompt-actions",
+    "base": "event-formal-submit.json",
+    "context": {
+      "last_applied_classroom_seq": 20,
+      "prompt_actions": [
+        "continue",
+        "question"
+      ]
+    },
+    "expect": {
+      "decision": "reject",
+      "code": "action_not_allowed",
+      "retryable": false
+    }
+  },
+  {
+    "name": "runtime-unavailable",
+    "base": "event-playback-breakpoint.json",
+    "context": {
+      "runtime_available": false
+    },
+    "expect": {
+      "decision": "reject",
+      "code": "bridge_runtime_unavailable",
+      "retryable": true
+    }
+  },
+  {
+    "name": "gate-submit-without-backend-permission",
+    "base": "event-gate-submitted.json",
+    "context": {
+      "gate_permitted": false
+    },
+    "expect": {
+      "decision": "reject",
+      "code": "bridge_gate_required",
+      "retryable": false
+    }
+  },
+  {
+    "name": "gate-submit-missing-gate-id",
+    "base": "event-gate-submitted.json",
+    "unset": [
+      "payload.gate_id"
+    ],
+    "expect": {
+      "decision": "reject",
+      "code": "bridge_gate_required",
+      "retryable": false
+    }
+  }
+]

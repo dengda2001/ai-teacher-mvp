@@ -20,6 +20,7 @@ This directory contains guidelines for backend development. Fill in each file wi
 | [Quality Guidelines](./quality-guidelines.md) | Code standards, forbidden patterns | To fill |
 | [Logging Guidelines](./logging-guidelines.md) | Structured logging, log levels | To fill |
 | [OpenMAIC Runtime Boundary](./openmaic-runtime-boundary.md) | Fixed snapshot, isolated startup, SDK limits, and teaching-evidence boundary | Active |
+| [OpenMAIC Bridge Contract](./openmaic-bridge-contract.md) | Bridge envelope, version binding, idempotency, ordering, and recovery rules | Active |
 
 ---
 

@@ -1,0 +1,36 @@
+{
+  "schema_version": "openmaic-bridge/1",
+  "message_kind": "event",
+  "message_id": "evt_voice_0019",
+  "type": "voice.audio_ended",
+  "source": "openmaic_classroom",
+  "target": "bff",
+  "actor": {
+    "tenant_id": "1",
+    "student_id": "2",
+    "role": "student"
+  },
+  "correlation_id": "corr_0001",
+  "occurred_at_ms": 1797550001000,
+  "binding": {
+    "tenant_id": "1",
+    "student_id": "2",
+    "lesson_id": "les_1",
+    "lesson_session_version": 2,
+    "plan_version_id": 3,
+    "kp_id": "kp_1",
+    "segment_id": "seg:0",
+    "course_id": "course_math_demo",
+    "course_version": 4,
+    "scene_id": "scene_kp1_s1",
+    "scene_version": 1,
+    "action_index": 0
+  },
+  "classroom_seq": 19,
+  "payload": {
+    "request_id": "tts_req_0001",
+    "segment_id": "seg:0",
+    "turn_id": "t_0001",
+    "audio_cursor_ms": 0
+  }
+}

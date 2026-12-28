@@ -1,0 +1,16 @@
+{
+  "schema_version": "openmaic-bridge/1",
+  "message_kind": "receipt",
+  "command_id": "cmd_play_0001",
+  "correlation_id": "corr_0001",
+  "status": "duplicate",
+  "code": "ok",
+  "duplicate": true,
+  "applied_lesson_session_version": 2,
+  "classroom_seq": 11,
+  "resource": {
+    "type": "course_progress",
+    "id": "course_math_demo"
+  },
+  "received_at_ms": 1797550000012
+}

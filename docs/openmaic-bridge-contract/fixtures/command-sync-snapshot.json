@@ -1,0 +1,72 @@
+{
+  "schema_version": "openmaic-bridge/1",
+  "message_kind": "command",
+  "message_id": "cmd_sync_0001",
+  "type": "classroom.sync_snapshot",
+  "source": "bff",
+  "target": "openmaic_classroom",
+  "actor": {
+    "tenant_id": "1",
+    "student_id": "2",
+    "role": "bridge_service"
+  },
+  "correlation_id": "corr_0001",
+  "occurred_at_ms": 1797550000000,
+  "binding": {
+    "tenant_id": "1",
+    "student_id": "2",
+    "lesson_id": "les_1",
+    "lesson_session_version": 2,
+    "plan_version_id": 3,
+    "kp_id": "kp_1",
+    "segment_id": "seg:0",
+    "course_id": "course_math_demo",
+    "course_version": 4,
+    "scene_id": "scene_kp1_s1",
+    "scene_version": 1,
+    "action_index": 0
+  },
+  "expected_lesson_session_version": 2,
+  "payload": {
+    "snapshot_version": 2,
+    "prompt": {
+      "prompt_id": "pr_2",
+      "kind": "continue",
+      "stage": "explain",
+      "kp_id": "kp_1",
+      "actions": [
+        {
+          "id": "continue",
+          "label": "继续下一段",
+          "variant": "primary"
+        },
+        {
+          "id": "rephrase",
+          "label": "换种讲法",
+          "variant": "secondary"
+        },
+        {
+          "id": "skip",
+          "label": "跳过讲解，自己试",
+          "variant": "secondary"
+        },
+        {
+          "id": "question",
+          "label": "问老师",
+          "variant": "ghost"
+        }
+      ]
+    },
+    "deadlines": [
+      {
+        "kind": "lesson",
+        "at_ms": 1797552400000
+      }
+    ],
+    "progress_summary": {
+      "current_kp_id": "kp_1",
+      "chapter_complete": false
+    },
+    "in_progress_turn_id": null
+  }
+}

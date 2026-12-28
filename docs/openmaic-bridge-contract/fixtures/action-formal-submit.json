@@ -1,0 +1,23 @@
+{
+  "action": {
+    "type": "submit",
+    "action_id": "b1c2e3d4-5f6a-4b7c-8d9e-0f1a2b3c4d5e",
+    "expected_version": 4,
+    "input": {
+      "kind": "numeric",
+      "values": {
+        "R": "5.0",
+        "P": "36",
+        "W": "8640"
+      }
+    },
+    "think_s": 12.5
+  },
+  "correlation": {
+    "lesson_session_id": "les_1",
+    "questionVersionId": "iv_9",
+    "kpId": "kp_1",
+    "attemptId": "attempt_7f3c2a",
+    "practice_kind": "practice"
+  }
+}

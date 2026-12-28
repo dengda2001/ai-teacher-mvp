@@ -1,0 +1,36 @@
+{
+  "schema_version": "openmaic-bridge/1",
+  "message_kind": "event",
+  "message_id": "evt_help_0015",
+  "type": "question.help_requested",
+  "source": "openmaic_classroom",
+  "target": "bff",
+  "actor": {
+    "tenant_id": "1",
+    "student_id": "2",
+    "role": "student"
+  },
+  "correlation_id": "corr_0001",
+  "occurred_at_ms": 1797550001000,
+  "binding": {
+    "tenant_id": "1",
+    "student_id": "2",
+    "lesson_id": "les_1",
+    "lesson_session_version": 2,
+    "plan_version_id": 3,
+    "kp_id": "kp_1",
+    "segment_id": "seg:0",
+    "course_id": "course_math_demo",
+    "course_version": 4,
+    "scene_id": "scene_kp1_s1",
+    "scene_version": 1,
+    "action_index": 0
+  },
+  "classroom_seq": 15,
+  "payload": {
+    "prompt_id": "pr_practice_1",
+    "question_id": "iv_9",
+    "text": "告诉我答案",
+    "stage": "practice"
+  }
+}
