@@ -16,10 +16,10 @@ Dependency/evidence: MAIC-03 source contract; run the MAIC-10 parser and complet
 
 ## Acceptance Criteria
 
-- [ ] 49-file manifest and 19-file preview-only baseline are explicit.
-- [ ] Required content counts, source anchors, omissions, and diffs are reproducible.
-- [ ] Incremental cache hits unchanged files, creates a new revision for changed files, and cannot mutate published content.
-- [ ] A failing completeness check blocks publish and leaves the prior approved revision usable.
+- [x] 49-file manifest and 19-file preview-only baseline are explicit.
+- [x] Required content counts, source anchors, omissions, and diffs are reproducible.
+- [x] Incremental cache hits unchanged files, creates a new revision for changed files, and cannot mutate published content.
+- [x] A failing completeness check blocks publish and leaves the prior approved revision usable.
 
 ## Notes
 
