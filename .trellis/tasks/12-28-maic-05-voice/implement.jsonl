@@ -3,3 +3,4 @@
 {"file":".trellis/tasks/12-28-maic-05-voice/prd.md","reason":"MAIC-05 需求与验收标准"}
 {"file":".trellis/tasks/12-28-maic-05-voice/design.md","reason":"MAIC-05 播放 token、取消与迟到结果设计"}
 {"file":".trellis/tasks/12-28-maic-05-voice/implement.md","reason":"MAIC-05 执行顺序与验证门槛"}
+{"file": "docs/openmaic-classroom.md", "reason": "语音事件与课堂网关衔接字段"}

@@ -12,9 +12,9 @@
 
 ## Acceptance Criteria
 
-- [ ] 无 key、mock、真 key 三种配置可复现；无 key 时课堂完整可学。
-- [ ] 语音错误回退不阻断课堂，迟到结果不覆盖新场景且继续仅发生一次。
-- [ ] 真实字段、请求/响应示例、录音/metadata 限制、密钥不可见和缓存隔离均有记录。
+- [ ] 无 key、mock、真 key 三种配置可复现；无 key 时课堂完整可学。（无 key/mock/keyed 配置边界已测试；真 key 实网验收未执行，见 research/verification.md）
+- [x] 语音错误回退不阻断课堂，迟到结果不覆盖新场景且继续仅发生一次。
+- [x] 真实字段、请求/响应示例、录音/metadata 限制、密钥不可见和缓存隔离均有记录。
 
 ## Notes
 

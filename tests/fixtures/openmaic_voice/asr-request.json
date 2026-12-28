@@ -1,0 +1,13 @@
+{
+  "audio": "UklGRiQAAABXQVZFZm10IBAAAAABAAEAESsAABErAAABAAgAZGF0YQAAAAA=",
+  "mimeType": "audio/wav",
+  "fileName": "question.wav",
+  "language": "zh-CN",
+  "metadata": {
+    "courseId": "course_math_demo",
+    "courseVersion": "1",
+    "segmentId": "circles:seg:4",
+    "turnId": "t_demo_1",
+    "requestId": "req_asr_1"
+  }
+}

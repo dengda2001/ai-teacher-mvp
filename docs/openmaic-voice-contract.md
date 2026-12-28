@@ -48,3 +48,35 @@
 ## 3. 验收
 
 验证无 key、mock、有 key 三种配置；覆盖播放、暂停、恢复、切场景、取消、超时、迟到响应、重复结束事件、ASR 超大录音和服务端密钥不可见。任何语音故障都应保持字幕、计时、键盘和课堂主线可用。
+
+## 4. 实现与验证（MAIC-05，2026-12-28）
+
+实现：`app/openmaic_voice.py`（`VoiceController`、请求构造、metadata/录音限制、回退与生命周期）；测试：`tests/test_openmaic_voice.py`；上游字段 fixture：`tests/fixtures/openmaic_voice/{tts-request,tts-response,asr-request,asr-response}.json`。
+
+### 4.1 上游常量（de331b9 源码核实）
+
+- `MAX_RECORDING_BYTES = 25 * 1024 * 1024`（`lib/audio/wav-validate.ts`）；超过时上游等价返回 `413 ASR_INPUT_TOO_LARGE`，本项目网关不发送录音并回退文字输入。
+- `MAX_SPEED = 4`（`lib/speech-client.ts`）；TTS `speed` 自动 clamp 到 `4`。
+- metadata：最多 16 项、名称 ≤64 字符、值 ≤256 字符，非字符串/超限字段丢弃（`hostMetadata` 语义）；本实现先放课程上下文 `{courseId, courseVersion, segmentId, turnId, requestId}`（可选 `tenantId/studentId`）再合并额外字段并截断。
+- 错误回退：无 provider `MISSING_PROVIDER`；显式关闭开关 `VOICE_DISABLED`；超时 `TIMEOUT`（`retryable=true`）；provider 错误保留稳定 code/status；非法响应 `INVALID_RESPONSE`；任何 TTS 失败回退字幕+原生计时/键盘，任何 ASR 失败回退文字输入/键盘。
+
+### 4.2 配置矩阵
+
+| 配置 | 构造 | TTS | ASR | 说明 |
+| --- | --- | --- | --- | --- |
+| 无 key | `make_voice_config()` | 关闭→字幕+原生计时+键盘 | 关闭→文字输入/键盘，不上传 | 对应 MAIC-01 `400 MISSING_PROVIDER` 基线；课堂主线可用 |
+| mock | 注入 `tts_provider/asr_provider` 假函数 | 由开关决定 | 由开关决定（独立） | 无网络、无密钥；`tests/test_openmaic_voice.py` 主路径 |
+| keyed（服务端配置） | 注入真实/假 provider + `api_key` | 由开关决定 | 由开关决定（独立） | `public_capabilities`/`export_state`/错误/请求 metadata 均不含 `api_key`；**真 provider 实网验收未执行（无真实密钥/网络），仅验证服务端配置边界与密钥不可见** |
+
+### 4.3 生命周期与幂等
+
+- 请求上下文必填 `{courseId, courseVersion, segmentId, turnId, requestId}`，可选 `tenantId/studentId`；缓存隔离键为 `(tenantId, studentId, courseId, courseVersion, segmentId, turnId, requestId, kind, digest)`，不同学生/课程版本/段落/turn/请求互不共享。
+- TTS 每次 `begin_tts`/`start_tts` 递增 token 并使旧 pending 取消（`cancel` 等价 AbortSignal）；`complete_tts` 仅当 token 仍为当前且仍 pending 才提交。切段/暂停/取消后的迟到响应返回 `discarded=true, reason="STALE_RESPONSE"`，不覆盖新段当前音频与状态。
+- `on_audio_ended(requestId)`：只有当前已提交请求的 `requestId` 首次结束返回 `continue_trigger=true`；重复结束返回 `duplicate=true, continue_trigger=false`；旧/未提交/已取消请求返回 `stale=true, continue_trigger=false`。
+- ASR：录音超限/非法输入不调用 provider；provider 超时/异常/非法响应回退 `mode="text_input"` 与 `fallback{text_input,keyboard}`；无 key 时 `uploaded=false` 不自动上传。
+- 语音只呈现/输入，不写教学进度、判题或掌握证据；与 `ClassroomController` 的 `voice.position`/`voice.audio_ended` 事件字段一致。
+
+### 4.4 验证与未验证
+
+- 已验证：mock/无 key/keyed 边界、请求/响应 fixture 字段、metadata/录音限制、取消/切段/迟到丢弃/重复结束、ASR/TTS 回退、密钥不可见与缓存键隔离（`tests.test_openmaic_voice` 8 项，全量 unittest 565 项通过）。
+- 未执行：真实供应商 TTS/ASR（真 key）实网验收、桌面/手机语音页面与麦克风权限操作（需真实 provider/集成环境与 Luna 页面检查）；未标记为通过。

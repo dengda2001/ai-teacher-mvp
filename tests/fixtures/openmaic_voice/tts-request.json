@@ -1,0 +1,13 @@
+{
+  "text": "扇形圆心角占整个圆的比例决定弧长。",
+  "voice": "system-default",
+  "speed": 1,
+  "resumable": true,
+  "metadata": {
+    "courseId": "course_math_demo",
+    "courseVersion": "1",
+    "segmentId": "circles:seg:4",
+    "turnId": "t_demo_1",
+    "requestId": "req_tts_1"
+  }
+}
