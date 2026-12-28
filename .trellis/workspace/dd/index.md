@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 17
-- **Last Active**: 2026-12-24
+- **Total Sessions**: 18
+- **Last Active**: 2026-12-28
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~616 | Active |
+| `journal-1.md` | ~638 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 18 | 2026-12-28 | MAIC-01 Runtime baseline closeout | `d53bf0c` | `docs/openmaic-integration-plan` |
 | 17 | 2026-12-24 | 完成 T43.3 教学图接入与计划版本复用收尾 | `0f3cd87`, `886853d` | `feat/m1a-data-llm` |
 | 16 | 2026-12-24 | 完成 T43.2 默认教学计划与结构校验收尾 | `cf6a1a1`, `b431a6b` | `feat/m1a-data-llm` |
 | 15 | 2026-12-24 | 完成 T43.1 教材结构保留与来源定位收尾 | `fe5ab66`, `696dbb6` | `feat/m1a-data-llm` |

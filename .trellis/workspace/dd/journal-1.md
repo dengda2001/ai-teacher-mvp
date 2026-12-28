@@ -614,3 +614,25 @@ T10 自动通过+例外队列、教师工作台（审核/学生/内容库/AI占�
 ### Next Steps
 
 - 按交接在同一实现提交上依次完成 T48、T49 首验并冻结报告。
+
+
+## Session 18: MAIC-01 Runtime baseline closeout
+<!-- trellis-session: v=2 fp=4beb9bfaa74d40ca -->
+
+**Date**: 2026-12-28
+**Task**: MAIC-01 Runtime baseline closeout
+**Branch**: `docs/openmaic-integration-plan`
+
+### Summary
+
+Completed MAIC-01 OpenMAIC runtime baseline documentation, SDK/API and page evidence checks, archived task, and preserved unrelated dirty files.
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `d53bf0c` | docs: record MAIC-01 runtime baseline |
+
+### Status
+
+[OK] **Completed**
