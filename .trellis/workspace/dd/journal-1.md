@@ -636,3 +636,39 @@ Completed MAIC-01 OpenMAIC runtime baseline documentation, SDK/API and page evid
 ### Status
 
 [OK] **Completed**
+
+
+## Session 19: MAIC-02 教学桥接契约完成
+<!-- trellis-session: v=2 fp=f84b805d4fd60698 -->
+
+**Date**: 2026-12-28
+**Task**: MAIC-02 教学桥接契约完成
+**Branch**: `docs/openmaic-integration-plan`
+
+### Summary
+
+完成 MAIC-02 教学桥接契约、fixture 与可执行验证，归档任务。
+
+### Main Changes
+
+- 新增 docs/openmaic-bridge-contract.md 与 docs/openmaic-bridge-contract/fixtures/（5 类命令、13 类事件、回执、正式提交映射、21 例拒绝矩阵）。
+- 新增 tests/test_openmaic_bridge_contract.py 与 research 盘点/完整流/错误恢复/验证记录。
+- 新增 .trellis/spec/backend/openmaic-bridge-contract.md 并接入 spec index 与 docs/openmaic-integration.md。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `c2d2bf9` | docs: define OpenMAIC bridge contract |
+
+### Testing
+
+- [OK] 定向 test_openmaic_bridge_contract 5 项通过；全量 unittest 550 项通过；未改前端，未运行前端检查。
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 推进 MAIC-03 标准教案与场景生成，按桥接契约字段与 fixture 实现绑定/校验。
