@@ -13,10 +13,10 @@
 
 ## Acceptance Criteria
 
-- [ ] OpenMAIC 完整呈现输入、提示和反馈；LangGraph 唯一写入 verdict、mastery、route。
-- [ ] 题目类别、提示级别、帮助程度和换题证据可审计。
-- [ ] `cue_user/skip/结束QA/页面完成` 不解除必答；回同题保留草稿和提示级别；反馈后可讲错因但不产生新判题证据。
-- [ ] `action_id + expected_version` 负责幂等；`attemptId` 仅业务关联。重复提交、刷新、断线、超时均不重复证据或扣费，无法判断可恢复复核。
+- [x] OpenMAIC 完整呈现输入、提示和反馈；LangGraph 唯一写入 verdict、mastery、route。
+- [x] 题目类别、提示级别、帮助程度和换题证据可审计。
+- [x] `cue_user/skip/结束QA/页面完成` 不解除必答；回同题保留草稿和提示级别；反馈后可讲错因但不产生新判题证据。
+- [x] `action_id + expected_version` 负责幂等；`attemptId` 仅业务关联。重复提交、刷新、断线、超时均不重复证据或扣费，无法判断可恢复复核。
 
 ## Notes
 

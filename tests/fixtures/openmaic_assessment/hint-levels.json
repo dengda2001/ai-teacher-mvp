@@ -1,0 +1,21 @@
+{
+  "levels": [
+    {
+      "level": 1,
+      "label": "重述"
+    },
+    {
+      "level": 2,
+      "label": "回忆"
+    },
+    {
+      "level": 3,
+      "label": "思路辅助线"
+    },
+    {
+      "level": 4,
+      "label": "完整解法"
+    }
+  ],
+  "max_level": 4
+}

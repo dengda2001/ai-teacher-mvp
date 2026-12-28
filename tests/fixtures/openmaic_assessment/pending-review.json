@@ -1,0 +1,28 @@
+{
+  "status": "pending_review",
+  "attemptId": "attempt_7f3c2a",
+  "questionVersionId": "iv_9",
+  "kpId": "kp_1",
+  "lesson_session_id": "les_1",
+  "practice_kind": "practice",
+  "source_kind": "formal_practice",
+  "action_id": "b1c2e3d4-5f6a-4b7c-8d9e-0f1a2b3c4d5e",
+  "expected_version": 6,
+  "verdict": "needs_judge",
+  "reason": "判分服务暂时不可用",
+  "preserved_answer": {
+    "kind": "short_text",
+    "text": "I = U / R"
+  },
+  "gate_locked": true,
+  "unlocks_gate": false,
+  "mastery_eligible": false,
+  "counts_as_wrong": false,
+  "retry_allowed": true,
+  "feedback_actions": [
+    "continue",
+    "retry",
+    "question"
+  ],
+  "resolved": false
+}

@@ -3,3 +3,5 @@
 {"file":".trellis/tasks/12-28-maic-06-assessment/prd.md","reason":"MAIC-06 需求与验收标准"}
 {"file":".trellis/tasks/12-28-maic-06-assessment/design.md","reason":"MAIC-06 判题权威、题目隔离与 pending_review 设计"}
 {"file":".trellis/tasks/12-28-maic-06-assessment/implement.md","reason":"MAIC-06 执行顺序与验证门槛"}
+{"file": "docs/openmaic-assessment.md", "reason": "MAIC-06 正式判题/提示策略与审计契约"}
+{"file": "docs/openmaic-classroom.md", "reason": "课堂 gate 与反馈/求助路由边界"}

@@ -6,7 +6,7 @@
 
 目标是面向学习结果的一对一 AI 私教：OpenMAIC 原版课堂负责高质量的视觉课堂与讲解交互，现有 Python LangGraph 负责知识点门槛、答题判定、学习证据、补救路由、复习进度和时间预算。课内体验以 OpenMAIC 原版为主体，课外体验沿用 ai-teacher-mvp，统一风格和多角色后置。
 
-集成采用“原版课堂经 API 接入现有教学图”的方向，优先复用上游源码与包，而不是只导入一个文件，也不把全部教学决策交给上游生成器。单纯导入不足以保证知识点门槛、必答节点、独立作答证据和补救策略，因此这些状态必须由本项目保留并可恢复。规划任务见 [OpenMAIC 原生课堂接入 AI 私教](../.trellis/tasks/12-28-openmaic-integration/prd.md)；桥接契约见 [openmaic-bridge-contract.md](openmaic-bridge-contract.md)；标准场景契约见 [openmaic-scene-contract.md](openmaic-scene-contract.md)；课堂网关见 [openmaic-classroom.md](openmaic-classroom.md)；语音契约见 [openmaic-voice-contract.md](openmaic-voice-contract.md)。
+集成采用“原版课堂经 API 接入现有教学图”的方向，优先复用上游源码与包，而不是只导入一个文件，也不把全部教学决策交给上游生成器。单纯导入不足以保证知识点门槛、必答节点、独立作答证据和补救策略，因此这些状态必须由本项目保留并可恢复。规划任务见 [OpenMAIC 原生课堂接入 AI 私教](../.trellis/tasks/12-28-openmaic-integration/prd.md)；桥接契约见 [openmaic-bridge-contract.md](openmaic-bridge-contract.md)；标准场景契约见 [openmaic-scene-contract.md](openmaic-scene-contract.md)；课堂网关见 [openmaic-classroom.md](openmaic-classroom.md)；正式判题与提示见 [openmaic-assessment.md](openmaic-assessment.md)；语音契约见 [openmaic-voice-contract.md](openmaic-voice-contract.md)。
 
 ## 2. 上游能力、目标能力与待验证项
 

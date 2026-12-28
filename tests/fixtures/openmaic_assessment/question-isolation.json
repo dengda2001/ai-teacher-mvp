@@ -1,0 +1,34 @@
+[
+  {
+    "source_kind": "formal_practice",
+    "prompt_stage": "practice",
+    "mastery_eligible": true,
+    "counts_mastery": true,
+    "evidence_allowed": true,
+    "review_only": false
+  },
+  {
+    "source_kind": "formal_review",
+    "prompt_stage": "review",
+    "mastery_eligible": false,
+    "counts_mastery": false,
+    "evidence_allowed": false,
+    "review_only": true
+  },
+  {
+    "source_kind": "example",
+    "prompt_stage": "example",
+    "mastery_eligible": false,
+    "counts_mastery": false,
+    "evidence_allowed": false,
+    "review_only": false
+  },
+  {
+    "source_kind": "temporary",
+    "prompt_stage": "practice",
+    "mastery_eligible": false,
+    "counts_mastery": false,
+    "evidence_allowed": false,
+    "review_only": false
+  }
+]
