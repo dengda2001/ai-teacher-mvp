@@ -14,8 +14,8 @@
 
 ## Acceptance Criteria
 
-- [ ] T43 固定版本后，物理与数学输入均能按同一契约生成 KP/segment，输出不含课程专属 Demo ID。
-- [ ] 每个 segment 有来源、意图、操作变量、约束、验证关系、预测/操作/反馈证据；目标缺失检查可阻断生成。
-- [ ] slide 动作符合先动作后讲、短 laser、5s 清除；interactive 只使用四类 widget，隐藏目标先 reveal 后 highlight/annotation。
-- [ ] 生成/播放/切页/暂停恢复自动检查通过；桌面/移动验证交由 maic-09，未验证项不得标为通过。
-- [ ] 失败可定位到 KP/segment 并回退到上一版本；原版对照不被修改。
+- [x] T43 固定版本后，物理与数学输入均能按同一契约生成 KP/segment，输出不含课程专属 Demo ID。
+- [x] 每个 segment 有来源、意图、操作变量、约束、验证关系、预测/操作/反馈证据；目标缺失检查可阻断生成。
+- [x] slide 动作符合先动作后讲、短 laser、5s 清除；interactive 只使用四类 widget，隐藏目标先 reveal 后 highlight/annotation。
+- [x] 生成/播放/切页/暂停恢复自动检查通过；桌面/移动验证交由 maic-09，未验证项不得标为通过。
+- [x] 失败可定位到 KP/segment 并回退到上一版本；原版对照不被修改。

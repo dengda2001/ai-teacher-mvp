@@ -17,3 +17,11 @@
 - `python3 -m pytest ...`（契约/生成/播放单测）
 - `node ...`（OpenMAIC schema、双课 fixture、导出与幂等检查）
 - 页面截图和真实触摸由 Luna 按 maic-09 记录；本任务不以未执行的页面检查宣称通过。
+
+## 完成记录（2026-12-28）
+
+- 模块：`app/openmaic_scenes.py`（KPInput/SegmentPlan、预检、原生 slide/interactive 生成、动作/目标/关系/播放策略校验、幂等键、revision 回退、动作级断点恢复）。
+- Fixture：`tests/fixtures/openmaic_scenes/physics_heat.annotations.json`、`maths_circles.annotations.json`（均基于真实 T43 固定计划 target/segments）。
+- 契约与规范：`docs/openmaic-scene-contract.md`、`.trellis/spec/backend/openmaic-scene-contract.md`；证据：`research/verification.md`。
+- 测试：`tests.test_openmaic_scenes` 5 项通过；全量 unittest 555 项通过。
+- 交接与未验证项见 `research/verification.md`；页面/真实 Runtime 渲染/导出回归按任务边界留 MAIC-04/09，未宣称通过。

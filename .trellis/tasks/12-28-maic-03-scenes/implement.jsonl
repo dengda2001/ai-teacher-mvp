@@ -2,3 +2,5 @@
 {"file":"docs/openmaic-integration.md","reason":"LangGraph 与 OpenMAIC 的职责边界、版本与回退原则"}
 {"file":".trellis/tasks/12-27-openmaic-dual-pilot/research/run.md","reason":"de331b9 双课运行、5s 清除、widget 四动作和未验证边界的事实基线"}
 {"file":".trellis/tasks/12-27-openmaic-dual-pilot/research/slider-origin.md","reason":"教材变量与生成器补充变量的来源边界，防止把滑块约束硬编码为教材事实"}
+{"file": "docs/openmaic-bridge-contract.md", "reason": "MAIC-02 桥接版本/身份/幂等契约"}
+{"file": "docs/openmaic-scene-contract.md", "reason": "MAIC-03 KPInput/SegmentPlan 与校验规则"}

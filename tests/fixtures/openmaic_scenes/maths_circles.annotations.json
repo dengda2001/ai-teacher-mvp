@@ -1,0 +1,329 @@
+{
+  "kp_id": "kp_circles",
+  "segments": {
+    "circles:seg:1": {
+      "sceneType": "slide",
+      "relations": [
+        {
+          "id": "rel_circle_parts",
+          "inputs": [
+            "circle",
+            "radius",
+            "chord",
+            "arc"
+          ],
+          "output": "sector and segment boundaries",
+          "rule": "A sector is bounded by two radii and an arc; a segment is bounded by a chord and an arc.",
+          "observable": "The same circle is divided into sectors by radii and into segments by chords.",
+          "check": "Name the two straight boundaries and the curved boundary for a sector and for a segment."
+        }
+      ],
+      "predictionPrompt": {
+        "prompt": "What forms the boundary of a sector, and what forms the boundary of a segment?",
+        "expected": "A sector uses two radii and an arc; a segment uses a chord and an arc."
+      },
+      "feedbackRule": "If boundaries are confused, point to the arc as the common boundary, then distinguish radius from chord."
+    },
+    "circles:seg:2": {
+      "sceneType": "slide",
+      "relations": [
+        {
+          "id": "rel_circle_measures",
+          "inputs": [
+            "radius r"
+          ],
+          "output": "diameter d, circumference C, area A",
+          "rule": "d = 2r, C = 2πr = πd, A = πr²",
+          "observable": "Doubling the radius doubles d and C but multiplies A by four.",
+          "check": "Substitute r into d = 2r, C = 2πr and A = πr² and compare the scaling."
+        }
+      ],
+      "predictionPrompt": {
+        "prompt": "If the radius doubles, how do the diameter, circumference and area change?",
+        "expected": "The diameter and circumference double; the area becomes four times as large."
+      },
+      "feedbackRule": "Ask the learner to write each formula in terms of r before comparing the scaling."
+    },
+    "circles:seg:3": {
+      "sceneType": "slide",
+      "relations": [
+        {
+          "id": "rel_sector_fraction",
+          "inputs": [
+            "central angle θ in degrees",
+            "radius r"
+          ],
+          "output": "arc length s, sector area A",
+          "rule": "s = (θ/360°) × 2πr and A = (θ/360°) × πr²",
+          "observable": "A 90° sector keeps one quarter of the circle's arc and area.",
+          "check": "Take the fraction θ/360 of the whole-circle length 2πr and area πr²."
+        }
+      ],
+      "predictionPrompt": {
+        "prompt": "What fraction of the full circle does a 90° sector represent?",
+        "expected": "One quarter, because 90/360 = 1/4."
+      },
+      "feedbackRule": "If uncertain, compare θ with 360° and relate the fraction to a quarter turn."
+    },
+    "circles:seg:4": {
+      "sceneType": "interactive",
+      "relations": [
+        {
+          "id": "rel_sector_arc_length",
+          "inputs": [
+            "radius r",
+            "central angle θ in degrees"
+          ],
+          "output": "arc length s, sector area A",
+          "rule": "s = (θ/360) × 2πr and A = (θ/360) × πr²",
+          "observable": "At r = 6 cm and θ = 60°, s = 2π cm ≈ 6.28 cm and A = 6π cm² ≈ 18.85 cm².",
+          "check": "Evaluate (60/360) × 2π × 6 and (60/360) × π × 6²."
+        }
+      ],
+      "predictionPrompt": {
+        "prompt": "With radius 6 cm and central angle 60°, what is the arc length?",
+        "expected": "s = (60/360) × 2π × 6 = 2π cm ≈ 6.28 cm."
+      },
+      "feedbackRule": "If the learner computes 60 × 6, remind them to take the fraction of the circle's circumference 2πr first.",
+      "interactive": {
+        "widgetType": "simulation",
+        "html": "<!DOCTYPE html>\n<html lang=\"zh-CN\">\n<head><meta charset=\"utf-8\"><title>扇形弧长与面积</title></head>\n<body>\n  <h2>探索扇形</h2>\n  <label>半径 r (cm) <input id=\"radius-slider\" type=\"range\" min=\"1\" max=\"10\" step=\"0.5\" value=\"6\"><span id=\"radius-value\">6</span></label>\n  <label>圆心角 θ (°) <input id=\"angle-slider\" type=\"range\" min=\"0\" max=\"360\" step=\"5\" value=\"60\"><span id=\"angle-value\">60</span></label>\n  <p>弧长 s = <span id=\"arc-length-display\">6.28</span> cm</p>\n  <p>面积 A = <span id=\"sector-area-display\">18.85</span> cm²</p>\n  <p id=\"arc-formula\" hidden>s = (θ/360) × 2πr</p>\n  <script>\n    const r = document.getElementById('radius-slider');\n    const a = document.getElementById('angle-slider');\n    function update() {\n      const R = Number(r.value), A = Number(a.value);\n      document.getElementById('radius-value').textContent = R;\n      document.getElementById('angle-value').textContent = A;\n      document.getElementById('arc-length-display').textContent = ((A / 360) * 2 * Math.PI * R).toFixed(2);\n      document.getElementById('sector-area-display').textContent = ((A / 360) * Math.PI * R * R).toFixed(2);\n    }\n    r.addEventListener('input', update);\n    a.addEventListener('input', update);\n    update();\n  </script>\n</body>\n</html>",
+        "widgetConfig": {
+          "type": "simulation",
+          "concept": "sector_arc_and_area",
+          "variables": {
+            "radius_cm": {
+              "min": 1,
+              "max": 10,
+              "step": 0.5,
+              "default": 6
+            },
+            "central_angle_degrees": {
+              "min": 0,
+              "max": 360,
+              "step": 5,
+              "default": 60
+            }
+          }
+        },
+        "variables": [
+          {
+            "name": "radius_cm",
+            "min": 1,
+            "max": 10,
+            "step": 0.5,
+            "default": 6,
+            "unit": "cm"
+          },
+          {
+            "name": "central_angle_degrees",
+            "min": 0,
+            "max": 360,
+            "step": 5,
+            "default": 60,
+            "unit": "°"
+          }
+        ],
+        "constraints": [
+          {
+            "id": "radius_range",
+            "rule": "1 <= radius_cm <= 10",
+            "description": "Radius stays within the slider range."
+          },
+          {
+            "id": "angle_range",
+            "rule": "0 <= central_angle_degrees <= 360",
+            "description": "Central angle stays within one full turn."
+          },
+          {
+            "id": "arc_relation",
+            "rule": "s = central_angle_degrees / 360 * 2 * pi * radius_cm",
+            "description": "Arc length is always a fraction of the full circumference."
+          }
+        ],
+        "targets": [
+          "#radius-slider",
+          "#angle-slider",
+          "#arc-length-display",
+          "#sector-area-display",
+          "#arc-formula"
+        ],
+        "hiddenTargets": [
+          "#arc-formula"
+        ],
+        "actions": [
+          {
+            "type": "speech",
+            "text": "Change the radius and the central angle to see how the arc length and sector area change."
+          },
+          {
+            "type": "widget_highlight",
+            "target": "#angle-slider",
+            "content": "Adjust the central angle first."
+          },
+          {
+            "type": "speech",
+            "text": "Keep the radius at 6 cm and set the angle to 60°."
+          },
+          {
+            "type": "widget_setState",
+            "state": {
+              "radius_cm": 6,
+              "central_angle_degrees": 60
+            },
+            "content": "Show r = 6 cm and θ = 60°."
+          },
+          {
+            "type": "widget_annotation",
+            "target": "#arc-length-display",
+            "content": "This is the arc length s."
+          },
+          {
+            "type": "speech",
+            "text": "Compare the arc length with the full circumference of the circle."
+          },
+          {
+            "type": "widget_reveal",
+            "target": "#arc-formula",
+            "content": "Reveal the formula."
+          },
+          {
+            "type": "widget_highlight",
+            "target": "#arc-formula",
+            "content": "Focus on s = (θ/360) × 2πr."
+          },
+          {
+            "type": "speech",
+            "text": "The 60° sector takes one sixth of the circumference 12π cm, so the arc is 2π cm."
+          }
+        ]
+      }
+    },
+    "circles:seg:5": {
+      "sceneType": "slide",
+      "relations": [
+        {
+          "id": "rel_triangle_area",
+          "inputs": [
+            "side a",
+            "side b",
+            "included angle θ"
+          ],
+          "output": "triangle area",
+          "rule": "A_triangle = ½ab sin θ",
+          "observable": "Using the two radii as sides a = b = r gives A_triangle = ½r² sin θ.",
+          "check": "Apply the sine rule for triangle area to the two radii and the included central angle."
+        }
+      ],
+      "predictionPrompt": {
+        "prompt": "How can the area of the triangle inside a sector be written from its two radii and included angle?",
+        "expected": "A = ½ r² sin θ."
+      },
+      "feedbackRule": "If the learner forgets sin θ, recall that the height is r sin θ when a radius is the base."
+    },
+    "circles:seg:6": {
+      "sceneType": "slide",
+      "relations": [
+        {
+          "id": "rel_radian_conversion",
+          "inputs": [
+            "angle θ in degrees"
+          ],
+          "output": "angle θ in radians, arc length s, sector area A",
+          "rule": "θ_rad = θ_deg × π/180, s = rθ_rad, A = ½r²θ_rad",
+          "observable": "60° equals π/3 radians, so s = rπ/3 and A = ½r²π/3.",
+          "check": "Convert 60° to π/3 and substitute into s = rθ and A = ½r²θ with θ in radians."
+        }
+      ],
+      "predictionPrompt": {
+        "prompt": "What is 60° in radians, and which formula gives arc length when θ is in radians?",
+        "expected": "60° = π/3 radians; s = rθ."
+      },
+      "feedbackRule": "If degrees are used in s = rθ, highlight that θ must be converted to radians first."
+    },
+    "circles:seg:7": {
+      "sceneType": "slide",
+      "relations": [
+        {
+          "id": "rel_segment_difference",
+          "inputs": [
+            "sector area",
+            "triangle area"
+          ],
+          "output": "segment area",
+          "rule": "A_segment = A_sector − A_triangle",
+          "observable": "Subtracting the triangle OPQ from the sector leaves the region between chord PQ and arc PQ.",
+          "check": "Identify the sector and triangle sharing OP, OQ and angle θ, then subtract their areas."
+        }
+      ],
+      "predictionPrompt": {
+        "prompt": "How does a segment differ from a sector, and how do you get its area?",
+        "expected": "A segment is a sector with the triangle OPQ removed, so A_segment = A_sector − A_triangle."
+      },
+      "feedbackRule": "If the learner treats a segment as a sector, ask which region is bounded by the chord instead of the two radii."
+    },
+    "circles:seg:8": {
+      "sceneType": "slide",
+      "relations": [
+        {
+          "id": "rel_sector_region",
+          "inputs": [
+            "radii OP and OQ",
+            "arc PQ",
+            "central angle θ"
+          ],
+          "output": "sector OPQ",
+          "rule": "A_sector = (θ/360) × πr²",
+          "observable": "The whole wedge between OP, OQ and arc PQ is the sector.",
+          "check": "Count the two radii, the included angle and the arc that bound the wedge."
+        }
+      ],
+      "predictionPrompt": {
+        "prompt": "Which boundary pieces enclose the sector OPQ?",
+        "expected": "The two radii OP and OQ and the arc PQ."
+      },
+      "feedbackRule": "Ask the learner to trace the boundary of the coloured wedge before naming it."
+    },
+    "circles:seg:9": {
+      "sceneType": "slide",
+      "relations": [
+        {
+          "id": "rel_subtract_triangle",
+          "inputs": [
+            "triangle OPQ"
+          ],
+          "output": "remaining region",
+          "rule": "Remove A_triangle = ½r² sin θ from the sector",
+          "observable": "Removing triangle OPQ leaves the region between chord PQ and arc PQ.",
+          "check": "Identify triangle OPQ inside the sector and subtract its area."
+        }
+      ],
+      "predictionPrompt": {
+        "prompt": "When triangle OPQ is removed from the sector, which edges remain as the boundary?",
+        "expected": "Chord PQ and arc PQ remain as the boundary of the segment."
+      },
+      "feedbackRule": "If the learner keeps the radii as boundaries, point out that OP and OQ lie inside the removed triangle."
+    },
+    "circles:seg:10": {
+      "sceneType": "slide",
+      "relations": [
+        {
+          "id": "rel_segment_area",
+          "inputs": [
+            "radius r",
+            "central angle θ"
+          ],
+          "output": "segment area",
+          "rule": "A_segment = (θ/360) × πr² − ½r² sin θ",
+          "observable": "For 0° < θ ≤ 180° the triangle area is ½r² sin θ and the segment area is the difference.",
+          "check": "Combine A_sector = (θ/360)πr² with A_triangle = ½r² sin θ and subtract."
+        }
+      ],
+      "predictionPrompt": {
+        "prompt": "For a minor segment with radius r and angle θ, what is its area in terms of the sector and the triangle?",
+        "expected": "A_segment = (θ/360)πr² − ½r² sin θ."
+      },
+      "feedbackRule": "If the subtraction is reversed, remind the learner that the triangle lies inside the sector for 0° < θ ≤ 180°."
+    }
+  }
+}

@@ -1,0 +1,159 @@
+{
+  "kp_id": "kp_heat",
+  "segments": {
+    "heat:seg:1": {
+      "sceneType": "slide",
+      "relations": [
+        {
+          "id": "rel_heat_energy_transfer",
+          "inputs": [
+            "current I",
+            "voltage V"
+          ],
+          "output": "electrical power P",
+          "rule": "P = V I",
+          "observable": "A 2 A current through a 6 V resistor transfers 12 W of power.",
+          "check": "Multiply V by I and compare with P = I²R using R = V/I."
+        }
+      ],
+      "predictionPrompt": {
+        "prompt": "What happens to the energy when a current passes through a resistor?",
+        "expected": "Electrons collide with the metal lattice; the lattice vibrates more and the conductor heats up."
+      },
+      "feedbackRule": "If the learner answers only 'it gets hot', ask for the path by which electrical energy reaches the metal lattice."
+    },
+    "heat:seg:2": {
+      "sceneType": "interactive",
+      "relations": [
+        {
+          "id": "rel_heat_power_current",
+          "inputs": [
+            "current I",
+            "resistance R"
+          ],
+          "output": "heating power P",
+          "rule": "P = I²R",
+          "observable": "At R = 20 Ω, P(2 A) = 80 W is four times P(1 A) = 20 W.",
+          "check": "Substitute I and R into P = I²R and compare P(2I)/P(I) = 4."
+        }
+      ],
+      "predictionPrompt": {
+        "prompt": "At constant resistance, what happens to the heating power when the current doubles?",
+        "expected": "The power becomes four times as large."
+      },
+      "feedbackRule": "If the learner predicts double, demonstrate P at 1 A and 2 A with R = 20 Ω and highlight the square relation.",
+      "interactive": {
+        "widgetType": "simulation",
+        "html": "<!DOCTYPE html>\n<html lang=\"zh-CN\">\n<head><meta charset=\"utf-8\"><title>电热功率 P = I²R</title></head>\n<body>\n  <h2>电热功率模拟</h2>\n  <label>电流 I (A) <input id=\"current-slider\" type=\"range\" min=\"0.5\" max=\"5\" step=\"0.5\" value=\"2\"><span id=\"current-value\">2</span></label>\n  <label>电阻 R (Ω) <input id=\"resistance-slider\" type=\"range\" min=\"5\" max=\"50\" step=\"5\" value=\"20\"><span id=\"resistance-value\">20</span></label>\n  <p>发热功率 P = <span id=\"power-display\">80</span> W</p>\n  <p id=\"power-formula\" hidden>P = I²R</p>\n  <script>\n    const I = document.getElementById('current-slider');\n    const R = document.getElementById('resistance-slider');\n    const P = document.getElementById('power-display');\n    function update() {\n      document.getElementById('current-value').textContent = I.value;\n      document.getElementById('resistance-value').textContent = R.value;\n      P.textContent = (Number(I.value) ** 2 * Number(R.value)).toFixed(1);\n    }\n    I.addEventListener('input', update);\n    R.addEventListener('input', update);\n    update();\n  </script>\n</body>\n</html>",
+        "widgetConfig": {
+          "type": "simulation",
+          "concept": "heating_power_i2r",
+          "variables": {
+            "current_a": {
+              "min": 0.5,
+              "max": 5,
+              "step": 0.5,
+              "default": 2
+            },
+            "resistance_ohm": {
+              "min": 5,
+              "max": 50,
+              "step": 5,
+              "default": 20
+            }
+          }
+        },
+        "variables": [
+          {
+            "name": "current_a",
+            "min": 0.5,
+            "max": 5,
+            "step": 0.5,
+            "default": 2,
+            "unit": "A"
+          },
+          {
+            "name": "resistance_ohm",
+            "min": 5,
+            "max": 50,
+            "step": 5,
+            "default": 20,
+            "unit": "Ω"
+          }
+        ],
+        "constraints": [
+          {
+            "id": "pos_current",
+            "rule": "0.5 <= current_a <= 5",
+            "description": "Current stays within the slider range."
+          },
+          {
+            "id": "pos_resistance",
+            "rule": "5 <= resistance_ohm <= 50",
+            "description": "Resistance stays at the operating-temperature range of the example."
+          },
+          {
+            "id": "positive_power",
+            "rule": "P = current_a^2 * resistance_ohm > 0",
+            "description": "Heating power is positive for positive current and resistance."
+          }
+        ],
+        "targets": [
+          "#current-slider",
+          "#resistance-slider",
+          "#power-display",
+          "#power-formula"
+        ],
+        "hiddenTargets": [
+          "#power-formula"
+        ],
+        "actions": [
+          {
+            "type": "speech",
+            "text": "Change the current or the resistance and watch the heating power."
+          },
+          {
+            "type": "widget_highlight",
+            "target": "#current-slider",
+            "content": "Start with the current slider."
+          },
+          {
+            "type": "speech",
+            "text": "Keep the resistance at 20 Ω and move the current from 1 A to 2 A."
+          },
+          {
+            "type": "widget_setState",
+            "state": {
+              "current_a": 2,
+              "resistance_ohm": 20
+            },
+            "content": "Show 2 A through 20 Ω."
+          },
+          {
+            "type": "widget_annotation",
+            "target": "#power-display",
+            "content": "This reading is the heating power P."
+          },
+          {
+            "type": "speech",
+            "text": "Compare the power at 1 A and at 2 A."
+          },
+          {
+            "type": "widget_reveal",
+            "target": "#power-formula",
+            "content": "Reveal the relation."
+          },
+          {
+            "type": "widget_highlight",
+            "target": "#power-formula",
+            "content": "Focus on P = I²R."
+          },
+          {
+            "type": "speech",
+            "text": "With resistance fixed, doubling the current multiplies the heating power by four."
+          }
+        ]
+      }
+    }
+  }
+}
