@@ -707,3 +707,38 @@ Completed MAIC-01 OpenMAIC runtime baseline documentation, SDK/API and page evid
 ### Next Steps
 
 - 推进 MAIC-04 原生课堂入口与播放；上游 JS 校验/导出/真实 Runtime 渲染留给 04/09 实跑。
+
+
+## Session 21: MAIC-04 原生课堂网关完成
+<!-- trellis-session: v=2 fp=1cc5fe9d19a2ec9e -->
+
+**Date**: 2026-12-28
+**Task**: MAIC-04 原生课堂网关完成
+**Branch**: `docs/openmaic-integration-plan`
+
+### Summary
+
+完成 MAIC-04 课堂网关：桥接命令/事件校验路由、必答 gate、旁路/求助/正式提交分流与恢复，归档任务。
+
+### Main Changes
+
+- 新增 app/openmaic_bridge.py（桥接校验参考实现）与 app/openmaic_classroom.py（ClassroomController/derive_gate/map_formal_submit）。
+- 新增 tests/test_openmaic_classroom.py、docs/openmaic-classroom.md 与 .trellis/spec/backend/openmaic-classroom.md。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `ed840ab` | feat: add OpenMAIC classroom gateway with gate and recovery routing |
+
+### Testing
+
+- [OK] 定向课堂+桥接测试 7 项通过；全量 unittest 557 项通过；未改前端，未运行浏览器页面检查。
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 推进 MAIC-05 语音契约与回退；真实浏览器/Runtime 端到端页面与桌面/移动验收留待 MAIC-09 实跑。
