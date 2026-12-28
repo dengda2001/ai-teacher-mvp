@@ -26,6 +26,7 @@ This directory contains guidelines for backend development. Fill in each file wi
 | [OpenMAIC Voice Contract](./openmaic-voice.md) | TTS/ASR request fields, metadata/recording limits, cancel/late-response idempotency and fallback | Active |
 | [OpenMAIC Assessment & Hints](./openmaic-assessment.md) | Fixed four-level hints, question isolation, evidence audit, pending review and gate non-unlocking presentation | Active |
 | [OpenMAIC Remediation & Replay](./openmaic-remediation.md) | Shared remediation plans, isolated async jobs, whiteboard fallback, replay and recovery | Active |
+| [OpenMAIC Authoring, Review & Publication](./openmaic-authoring.md) | Durable batch jobs, leases, cost audit, review blockers, revision publication and rollback | Active |
 
 ---
 
