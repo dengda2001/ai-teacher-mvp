@@ -777,3 +777,38 @@ Completed MAIC-01 OpenMAIC runtime baseline documentation, SDK/API and page evid
 ### Next Steps
 
 - 推进 MAIC-06 正式判题与提示；真 key TTS/ASR 与桌面手机语音页面检查留待集成环境。
+
+
+## Session 23: MAIC-06 正式判题与提示完成
+<!-- trellis-session: v=2 fp=4871eb44ff2136b6 -->
+
+**Date**: 2026-12-28
+**Task**: MAIC-06 正式判题与提示完成
+**Branch**: `docs/openmaic-integration-plan`
+
+### Summary
+
+完成 MAIC-06 判题/提示审计适配：题目类别隔离、固定四级提示、帮助程度/换题证据、pending_review 与 regrade 恢复、呈现 gate 不放行。
+
+### Main Changes
+
+- 新增 app/openmaic_assessment.py、tests/test_openmaic_assessment.py 与 tests/fixtures/openmaic_assessment/。
+- 新增 docs/openmaic-assessment.md 与 .trellis/spec/backend/openmaic-assessment.md 并接入文档/spec 索引。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `ba3c9c9` | feat: add OpenMAIC assessment audit with fixed hints and pending review |
+
+### Testing
+
+- [OK] 定向 test_openmaic_assessment 5 项通过；全量 unittest 570 项通过；未改前端、未运行 Luna 页面检查。
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 推进 MAIC-07 补救与回看；真实页面渲染与教师复核页面留待集成环境。
