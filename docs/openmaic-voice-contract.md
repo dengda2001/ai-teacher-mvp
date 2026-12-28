@@ -41,7 +41,7 @@
 - TTS 与可选 ASR 是独立开关。无 key 时默认字幕 + 原生计时/键盘操作；不自动上传录音、不因语音不可用阻断教学。
 - 密钥只进服务端配置；浏览器只调用本项目代理 API，不接触 provider key，也不预设供应商。
 - 每个请求带课程、版本、段落/turn 的受限 metadata；学生音频、对话、课件版本和缓存按学生/课程/版本隔离。
-- 取消、超时、网络异常、切场景和迟到结果必须安全收敛：AbortSignal 取消旧请求，迟到音频不得覆盖新场景；同一 audio-ended 只触发一次继续播放。
+- 取消、超时、网络异常、切场景和迟到结果必须安全收敛：AbortSignal 取消旧请求，迟到音频不得覆盖新场景；取消或切段会使已提交音频也作废，同一 audio-ended 只触发一次继续播放。
 - TTS 失败回退字幕与原生计时；ASR 失败回退文字输入/键盘；mock 联调和真 key 验收分开记录。
 - 语音只是呈现/输入通道，LangGraph 仍是教学判定权威；正式题不得因旁路语音泄露答案。
 
@@ -71,7 +71,7 @@
 ### 4.3 生命周期与幂等
 
 - 请求上下文必填 `{courseId, courseVersion, segmentId, turnId, requestId}`，可选 `tenantId/studentId`；缓存隔离键为 `(tenantId, studentId, courseId, courseVersion, segmentId, turnId, requestId, kind, digest)`，不同学生/课程版本/段落/turn/请求互不共享。
-- TTS 每次 `begin_tts`/`start_tts` 递增 token 并使旧 pending 取消（`cancel` 等价 AbortSignal）；`complete_tts` 仅当 token 仍为当前且仍 pending 才提交。切段/暂停/取消后的迟到响应返回 `discarded=true, reason="STALE_RESPONSE"`，不覆盖新段当前音频与状态。
+- TTS 每次 `begin_tts`/`start_tts` 递增 token 并使旧 pending/committed 请求取消（`cancel` 等价 AbortSignal）；`complete_tts` 仅当 token 仍为当前且仍 pending 才提交。切段/暂停/取消后的迟到响应返回 `discarded=true, reason="STALE_RESPONSE"`，不覆盖新段当前音频与状态；已提交音频同样作废。
 - `on_audio_ended(requestId)`：只有当前已提交请求的 `requestId` 首次结束返回 `continue_trigger=true`；重复结束返回 `duplicate=true, continue_trigger=false`；旧/未提交/已取消请求返回 `stale=true, continue_trigger=false`。
 - ASR：录音超限/非法输入不调用 provider；provider 超时/异常/非法响应回退 `mode="text_input"` 与 `fallback{text_input,keyboard}`；无 key 时 `uploaded=false` 不自动上传。
 - 语音只呈现/输入，不写教学进度、判题或掌握证据；与 `ClassroomController` 的 `voice.position`/`voice.audio_ended` 事件字段一致。
@@ -80,3 +80,9 @@
 
 - 已验证：mock/无 key/keyed 边界、请求/响应 fixture 字段、metadata/录音限制、取消/切段/迟到丢弃/重复结束、ASR/TTS 回退、密钥不可见与缓存键隔离（`tests.test_openmaic_voice` 8 项，全量 unittest 565 项通过）。
 - 未执行：真实供应商 TTS/ASR（真 key）实网验收、桌面/手机语音页面与麦克风权限操作（需真实 provider/集成环境与 Luna 页面检查）；未标记为通过。
+
+### 4.5 MAIC-05 返修验收边界
+
+- 课堂侧必须先收到当前实例的有效 `voice.position`，之后才接受匹配的 `request_id`、`segment_id`、`turn_id` 的 `voice.audio_ended`；未知、未开始、过期、旧段、锁内、存在进行中回合或不允许 `continue` 时均不得继续。
+- 刷新恢复需要新的有效 `voice.position`；快照变化、回放、切页或保存断点都会作废当前播放资格。取消/切段已提交音频也作废，迟到结束不得继续或覆盖新段。
+- 本次验收仅使用 mock/无 key 自动化证据；未使用或假定真实 provider key。

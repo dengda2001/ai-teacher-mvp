@@ -17,8 +17,8 @@ Server-side voice gateway for OpenMAIC speech/transcription integration. Apply w
 - Required context fields: `courseId, courseVersion, segmentId, turnId, requestId` (optional `tenantId, studentId`); context metadata added first so required fields survive truncation.
 - TTS and ASR switches are independent. No provider/disabled: TTS falls back to subtitles + native timing + keyboard; ASR falls back to text input/keyboard and does not upload.
 - Server-only `api_key`: must not appear in `public_capabilities`, controller state, errors, or request metadata.
-- TTS token/generation: every begin/start invalidates prior pending token; only current pending token may commit; late/cancelled responses are discarded (`STALE_RESPONSE`) without overwriting the new segment.
-- `on_audio_ended(request_id)` triggers continue at most once for the current committed request; duplicate/stale/old requests return false.
+- TTS token/generation: every begin/start invalidates prior pending or committed token; only current pending token may commit; cancel/switch also invalidates committed audio; late/cancelled responses are discarded (`STALE_RESPONSE`) without overwriting the new segment.
+- `on_audio_ended(request_id)` triggers continue at most once for the current committed request; duplicate/stale/old requests return false. Classroom integration accepts `voice.audio_ended` only after a valid current `voice.position` and matching request/segment/turn, with current scene, no lock, no in-progress turn, and `continue` permission.
 - ASR over-size -> `413 ASR_INPUT_TOO_LARGE` (no provider call, text-input fallback); provider timeout/error/invalid response -> `mode="text_input"` fallback.
 - Cache key includes tenant/student/course/courseVersion/segment/turn/request/kind/digest; never share across courses/versions/students.
 - Voice never changes teaching authority/progress/verdict/evidence.
@@ -34,6 +34,8 @@ Server-side voice gateway for OpenMAIC speech/transcription integration. Apply w
 | Provider error/invalid response | Keep stable code/status or `INVALID_RESPONSE`, fallback |
 | Late response after cancel/switch/new begin | `discarded=true`, `STALE_RESPONSE`; current segment audio untouched |
 | Duplicate `audio_ended` | first current trigger true, duplicate false; old/unknown stale false |
+| End before valid current `voice.position`, or after refresh/snapshot/replay/page/breakpoint invalidation | no continue; playback qualification must be reacquired |
+| Locked gate, in-progress turn, wrong scene/segment/turn, or missing `continue` permission | no continue; no teaching side effect |
 | Keyed config | secret absent from browser/state/errors/metadata |
 
 ## 5. Good / Base / Bad Cases
@@ -41,12 +43,14 @@ Server-side voice gateway for OpenMAIC speech/transcription integration. Apply w
 - Good: begin old segment -> switch -> begin/commit new -> late old complete discarded; audio-ended once; ASR error falls back text input.
 - Base: no-key config renders subtitles/native timing/keyboard and text input without upload.
 - Bad: committing a cancelled token's audio over the new segment, leaking `api_key` in capabilities/state, uploading oversized recording, or firing continue twice on duplicate audio-ended.
+- Bad: accepting an end event solely by `request_id`, without a fresh position and current scene/turn/permission checks.
 
 ## 6. Tests Required
 
 - Run `tests.test_openmaic_voice` (8 tests: fixtures/limits, metadata sanitization, config matrix/key invisibility, cache isolation, cancel/switch/late discard, audio-ended idempotency, TTS/ASR fallbacks, 413 size limit).
 - Run full backend suite.
 - Real provider API-key acceptance and desktop/mobile microphone UI checks are not executed here; do not report them as passed.
+- MAIC-05 rework evidence is mock/no-key only; no real provider key is assumed or reported as verified.
 
 ## 7. Wrong vs Correct
 

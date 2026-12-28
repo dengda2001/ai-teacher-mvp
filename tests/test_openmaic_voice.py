@@ -272,6 +272,22 @@ class VoiceLifecycleTest(unittest.TestCase):
             make_voice_config(tts_provider=lambda body: _fixture("tts-response.json"))
         )
 
+    def test_cancel_or_switch_invalidates_committed_audio_before_next_request(self):
+        for operation in ("pause", "switch"):
+            with self.subTest(operation=operation):
+                ctrl = self._controller()
+                begin = ctrl.begin_tts(_context(requestId="old"), "旧段")
+                ctrl.complete_tts(begin["token"], _fixture("tts-response.json"))
+                if operation == "pause":
+                    result = ctrl.cancel()
+                else:
+                    result = ctrl.switch_segment(_context(segmentId="next", requestId="new"))
+                self.assertTrue(result["cancelled"])
+                self.assertFalse(ctrl.cancel()["cancelled"])
+                self.assertTrue(ctrl.on_audio_ended("old")["stale"])
+                self.assertFalse(ctrl.on_audio_ended("old")["continue_trigger"])
+                self.assertEqual(ctrl.state["ended_requests"], [])
+
     def test_cancel_switch_late_response_discard_and_audio_ended_once(self):
         ctrl = self._controller()
         old_ctx = _context(

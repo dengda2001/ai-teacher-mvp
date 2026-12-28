@@ -147,6 +147,41 @@ class OpenmaicClassroomTest(ApiTestBase):
                 message[source]["action_index"] = 0
             self.assertEqual(controller.handle_event(message)["decision"], "accept")
 
+    def test_audio_end_requires_current_live_position_and_continue_permission(self):
+        ctx = self._setup_lesson()
+        controller = ctx["controller"]
+        payload = {"request_id": "a", "segment_id": ctx["plans"][0]["segment_id"], "turn_id": "t"}
+
+        def event(kind, **changes):
+            outcome = self._next_event(ctx, "voice." + kind, {**payload, **changes})["outcome"]
+            self.assertTrue(outcome["accepted"], outcome)
+            return outcome.get("continue_trigger")
+
+        event("position")
+        self.assertIs(event("audio_ended"), False)
+        snapshot = self.turn(ctx["client"], ctx["lesson_id"], self.action("start", 1))[-1]["snapshot"]
+        controller.apply_snapshot(snapshot)
+        self.assertIs(event("audio_ended"), False)
+        event("position")
+        self.assertIs(event("audio_ended", request_id="unknown"), False)
+        self.assertIs(event("audio_ended", turn_id="wrong"), False)
+        self.assertIs(event("audio_ended", segment_id="wrong"), False)
+        event("position", request_id="b")
+        self.assertIs(event("audio_ended"), False)
+        self.assertIs(event("audio_ended", request_id="b"), True)
+        self.assertIs(event("audio_ended", request_id="b"), False)
+        event("position", request_id="c")
+        controller.apply_snapshot({**snapshot, "version": 3})
+        self.assertIs(event("audio_ended", request_id="c"), False)
+        event("position", request_id="d")
+        controller.apply_snapshot({**snapshot, "version": 4, "prompt": {
+            "kind": "question", "stage": "practice", "prompt_id": "locked",
+            "actions": [{"id": "continue"}],
+        }})
+        event("position", request_id="d")
+        self.assertIs(event("audio_ended", request_id="d"), False)
+        self.assertEqual(controller.state["voice"]["ended_requests"], ["b"])
+
     def test_classroom_commands_events_gate_and_no_teaching_side_effects(self):
         ctx = self._setup_lesson()
         client = ctx["client"]

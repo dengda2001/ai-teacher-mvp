@@ -167,6 +167,8 @@ class ClassroomController:
             self.plan_by_scene[str(scene_id)] = plan
             self.scene_versions[str(scene_id)] = int(plan.get("scene_version") or 0)
         self.snapshot: dict[str, Any] | None = None
+        # Restored cursors are for display only. Live playback needs a fresh position.
+        self._active_voice: tuple[str, str, str] | None = None
         self.state = self._empty_state()
         self._restore_state = copy.deepcopy(state)
         if snapshot is not None:
@@ -244,6 +246,13 @@ class ClassroomController:
                 for key in self.state:
                     if key in saved:
                         self.state[key] = saved[key]
+            if (
+                self.snapshot is None
+                or self._restore_key(self.snapshot) != self._restore_key(snapshot)
+                or snapshot.get("in_progress_turn_id")
+                or derive_gate(snapshot)["locked"]
+            ):
+                self._active_voice = None
             self.snapshot = copy.deepcopy(snapshot)
             self.state["snapshot_version"] = int(snapshot["version"])
             self.state["lesson_status"] = str(snapshot.get("status") or "active")
@@ -720,6 +729,8 @@ class ClassroomController:
             "effect": "none",
             "teaching_changed": False,
         }
+        if event_type in ("replay.requested", "page.switch_requested", "playback.breakpoint_saved"):
+            self._active_voice = None
         if event_type == "playback.position_changed":
             self.state["browse_position"] = {
                 "scene_id": str(payload.get("scene_id") or binding["scene_id"]),
@@ -816,35 +827,39 @@ class ClassroomController:
                 "seq": seq,
             }
             outcome["effect"] = "classroom_whiteboard"
-        elif event_type == "voice.position":
-            self.state["voice"]["position"] = {
-                "request_id": payload.get("request_id"),
-                "segment_id": payload.get("segment_id"),
-                "turn_id": payload.get("turn_id"),
-                "audio_cursor_ms": payload.get("audio_cursor_ms"),
-                "seq": seq,
-            }
-            outcome["effect"] = "classroom_voice"
-        elif event_type == "voice.audio_ended":
-            request_id = str(payload.get("request_id"))
+        elif event_type in ("voice.position", "voice.audio_ended"):
+            plan = self._current_plan()
+            ids = (payload.get("request_id"), payload.get("segment_id"), payload.get("turn_id"))
+            request_id, segment_id, turn_id = ids
             ended = self.state["voice"]["ended_requests"]
-            if request_id in ended:
-                outcome.update(
-                    {
-                        "effect": "classroom_voice",
-                        "duplicate_effect": True,
-                        "continue_trigger": False,
+            duplicate = request_id in ended
+            current = (
+                all(isinstance(value, str) and value.strip() for value in ids)
+                and segment_id == binding["segment_id"] == str(plan["segment_id"])
+                and binding["scene_id"] == plan["scene"]["id"]
+                and binding["kp_id"] == str(plan["kp_id"])
+                and not gate["locked"]
+                and not snapshot.get("in_progress_turn_id")
+                and "continue" in gate["allowed_actions"]
+                and not duplicate
+            )
+            outcome["effect"] = "classroom_voice"
+            if event_type == "voice.position":
+                if current:
+                    self._active_voice = ids
+                    self.state["voice"]["position"] = {
+                        "request_id": request_id,
+                        "segment_id": segment_id,
+                        "turn_id": turn_id,
+                        "audio_cursor_ms": payload.get("audio_cursor_ms"),
+                        "seq": seq,
                     }
-                )
             else:
-                ended.append(request_id)
-                outcome.update(
-                    {
-                        "effect": "classroom_voice",
-                        "duplicate_effect": False,
-                        "continue_trigger": True,
-                    }
-                )
+                trigger = current and self._active_voice == ids
+                if trigger:
+                    ended.append(request_id)
+                    self._active_voice = None
+                outcome.update(duplicate_effect=duplicate, continue_trigger=trigger)
         elif event_type == "replay.requested":
             self.state["browse_position"] = {
                 "scene_id": str(payload.get("scene_id") or binding["scene_id"]),

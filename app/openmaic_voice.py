@@ -309,10 +309,10 @@ class VoiceController:
             }
         )
 
-    def _cancel_pending(self, reason: str) -> dict[str, Any] | None:
+    def _cancel_active(self, reason: str) -> dict[str, Any] | None:
         current = self.state["current_request"]
         self.state["generation"] += 1
-        if isinstance(current, dict) and current.get("status") == "pending":
+        if isinstance(current, dict) and current.get("status") in ("pending", "committed"):
             current["status"] = "cancelled"
             current["cancel_reason"] = reason
             self.state["cancelled"].append(
@@ -346,7 +346,7 @@ class VoiceController:
             resumable=resumable,
             extra_metadata=extra_metadata,
         )
-        self._cancel_pending("superseded")
+        self._cancel_active("superseded")
         token = int(self.state["generation"])
         request = {
             "request_id": normalized["requestId"],
@@ -383,7 +383,7 @@ class VoiceController:
         normalized = validate_voice_context(context)
         provider = self.config.get("tts_provider")
         if not self.config.get("tts_enabled") or provider is None:
-            self._cancel_pending("unavailable")
+            self._cancel_active("unavailable")
             self.state["active_context"] = normalized
             result = {
                 "mode": "subtitles",
@@ -488,7 +488,7 @@ class VoiceController:
         return result
 
     def cancel(self, reason: str = "pause") -> dict[str, Any]:
-        cancelled = self._cancel_pending(reason)
+        cancelled = self._cancel_active(reason)
         self.state["active_context"] = None
         return {
             "cancelled": cancelled is not None,
@@ -526,6 +526,7 @@ class VoiceController:
                 "stale": True,
                 "request_id": request_id,
             }
+        current["status"] = "ended"
         ended.append(request_id)
         return {
             "continue_trigger": True,

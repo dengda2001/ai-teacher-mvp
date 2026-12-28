@@ -17,7 +17,7 @@
 | 互动实验 | 互动场景滑块角度 `60→61` 后界面更新（`interactive.png`） | 课堂→BFF `interaction.widget_changed`（仅 `widget_highlight/widget_setState/widget_annotation/widget_reveal`） | 只读审计/课堂变量，不是掌握证据；非法动作拒绝不消耗序号 | 课堂测试：合法 `widget_setState` 通过、`spotlight` 拒绝；MAIC-03 四类动作与 reveal 顺序测试 |
 | 课内聊天追问（旁路） | 课堂内 `t` 输入提问/取消（`question.png`，原版回答依赖配置） | 课堂→BFF `question.bypass_asked`（`forward_to_turn:false`） | 仅记旁路对话；**不调用 `/turn question`、不触发 `followup_agent`、不改进度**；桥接失败保留原版入口 | 课堂测试断言 `route=bypass_recorded`、`call_turn=false`、`student_action=null`、后端 `version/timeline` 不变 |
 | 题前求助 | 原版课堂讨论/聊天可展示回复 | 课堂→BFF `question.help_requested` | 课堂不直接回答泄题；按后端当前 `prompt.actions` 走 `hint` 或 `question→student_turn→followup_agent` 受控路径；无可用动作拒绝 | 课堂测试：讲解期路由 `backend_question`；练习 gate 路由 `backend_hint`（建议 `hint`），真实 `/turn hint` 后回同题 |
-| 语音/字幕位置 | 无 provider 时 `400 MISSING_PROVIDER`（MAIC-01）；语音字段见 [语音契约](openmaic-voice-contract.md) | 课堂→BFF `voice.position`、`voice.audio_ended` | 仅呈现/播放位置；`audio_ended` 按 `requestId` 只触发一次继续；失败回退字幕/计时/键盘 | 课堂测试：位置记录、同 `request_id` 重复结束第二次 `continue_trigger=false` |
+| 语音/字幕位置 | 无 provider 时 `400 MISSING_PROVIDER`（MAIC-01）；语音字段见 [语音契约](openmaic-voice-contract.md) | 课堂→BFF `voice.position`、`voice.audio_ended` | 仅呈现/播放位置；当前实例先收到有效 `voice.position`，且当前场景、未锁、无进行中回合、允许 `continue` 且 request/segment/turn 全匹配时才接受结束；失败回退字幕/计时/键盘 | 课堂测试：未开始/未知/旧段/锁内结束均不继续；同 `request_id` 重复结束第二次 `continue_trigger=false` |
 | 白板 | 白板可打开/关闭并截图（`whiteboard.png`） | 课堂→BFF `whiteboard.updated` | 白板内容仅课堂存储/引用，不改判题/进度 | 课堂测试 `whiteboard.updated` 存储且后端不变；刷新恢复保留 |
 | 回放/回看 | 回起始场景后再播放成功（MAIC-01） | 课堂→BFF `replay.requested`、`playback.position_changed` | 只改浏览位置；不写首次掌握证据、不跳过 gate；过期目标拒绝 | 课堂测试：`replay.requested` 改 `browse_position`，gate 仍锁定、教学版本不变 |
 | 同阶段普通页切换 | 原版目录/上一页下一页场景切换（`classroom.mjs` 场景切换） | 课堂→BFF `page.switch_requested` | 仅同 stage/同计划场景且版本匹配、非必答 gate 时允许；只改浏览位置/当前浏览场景；跨 stage/未知场景拒绝 | 课堂测试：slide↔interactive 同阶段切换通过；`scene_unknown` 拒绝；gate 锁定时返回 `bridge_gate_required` |
@@ -72,4 +72,10 @@
 - 实例锁：`ClassroomController` 使用实例级 `RLock` 包住事件处理；`test_concurrent_replay_and_import_are_scoped_to_one_classroom` 的 8 路并发重放只接受一次、其余均为 `accept_duplicate`，课堂错误只写一条。
 - 恢复绑定：导出的 `restore_key` 绑定 tenant/student/lesson/plan/course、快照版本、prompt/question/stage/attempt/kp 与场景版本；刷新恢复或跨课/跨题快照不匹配时不导入课堂状态、不恢复断点。
 - 播放索引：无效索引在 `seen_event_ids`/序号消费前拒绝，状态保持不变；损坏断点不生成恢复命令。
-- 页面范围：本次仅执行 Python 网关自动化测试（当前定向 discover 共 27 项）；未执行真实 OpenMAIC 浏览器、桌面端或移动端页面验证，不将其报告为通过。
+- 页面范围：本次仅执行 Python 网关自动化测试（当前 MAIC-04/05 定向 discover 共 29 项）；未执行真实 OpenMAIC 浏览器、桌面端或移动端页面验证，不将其报告为通过。
+
+## 9. MAIC-05 语音播放资格
+
+- 取消或切段会使旧的 pending/committed 音频作废；迟到完成与 `audio_ended` 不得覆盖或继续新段。
+- 刷新恢复必须重新收到有效 `voice.position`；快照变化、回放、切页或保存断点都会清除当前播放资格。之后的结束事件必须重新匹配当前实例的 `request_id`、`segment_id`、`turn_id`、场景与 `continue` 权限。
+- 锁定 gate 或存在 `in_progress_turn_id` 时拒绝继续；未知、未开始、过期和旧段结束均为无副作用拒绝。该契约以 mock/无 key 自动化证据为准，不代表真实 provider key 或页面联调已验证。
