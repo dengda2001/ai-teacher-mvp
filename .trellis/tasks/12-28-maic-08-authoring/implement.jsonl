@@ -1,0 +1,4 @@
+{"file":"docs/openmaic-capabilities.md","reason":"Workbench、生成、导出、provider 与权限边界是批量制作设计的能力事实"}
+{"file":"docs/openmaic-integration.md","reason":"批量作者流不能替换 LangGraph 教学状态与审核边界"}
+{"file":".trellis/tasks/12-28-maic-03-scenes/prd.md","reason":"输入/输出与 blocker 依赖来源，作者流必须消费而非重定义场景契约"}
+{"file":".trellis/tasks/12-27-openmaic-dual-pilot/research/run.md","reason":"双课运行证据、导出恢复与未验证限制，用于批量验收基线"}

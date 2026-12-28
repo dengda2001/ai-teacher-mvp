@@ -1,0 +1,4 @@
+{"file":"docs/openmaic-integration.md","reason":"验证正式题、提示和必答边界不被课堂壳绕过"}
+{"file":"docs/contracts.md","reason":"验证判题状态、幂等和待复核语义"}
+{"file":".trellis/tasks/12-28-maic-06-assessment/prd.md","reason":"对照 MAIC-06 验收标准检查证据"}
+{"file":".trellis/tasks/12-28-maic-06-assessment/design.md","reason":"检查 attempt 隔离、换题独立验证和 pending_review"}

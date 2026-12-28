@@ -1,0 +1,11 @@
+{"file":".trellis/tasks/12-27-openmaic-dual-pilot/prd.md","reason":"双课范围、真实素材、用户执行分工和验收标准。"}
+{"file":".trellis/tasks/12-27-openmaic-dual-pilot/design.md","reason":"原版课堂与 LangGraph 教学控制面的边界和两阶段数据流。"}
+{"file":".trellis/tasks/12-27-openmaic-dual-pilot/implement.md","reason":"原版 C 先行、端口/临时目录、复跑命令和收尾质量门。"}
+{"file":".trellis/tasks/12-27-openmaic-dual-pilot/research/run.md","reason":"真实输入片段、运行上下文和结果记录模板。"}
+{"file":".trellis/tasks/12-27-openmaic-dual-pilot/research/openmaic-rebuild.yml","reason":"不含密钥的 provider/slot 重建配置。"}
+{"file":".trellis/tasks/12-27-openmaic-dual-pilot/research/maths-input.txt","reason":"不依赖 /tmp 的数学实际输入片段。"}
+{"file":".trellis/tasks/12-27-openmaic-dual-pilot/research/physics-input.txt","reason":"不依赖 /tmp 的物理实际输入片段。"}
+{"file":"docs/openmaic-capabilities.md","reason":"OpenMAIC 能力与限制基线。"}
+{"file":"docs/openmaic-pilot.md","reason":"双课试点验收观察口径，由负责人维护。"}
+{"file":"data/source/new-book/Maths/3. length_area_volume.html","reason":"数学真实教材源与 circles 锚点。"}
+{"file":"data/source/ch23.html","reason":"物理真实教材源与 heat/filament 锚点。"}

@@ -1,0 +1,4 @@
+{"file":"docs/openmaic-capabilities.md","reason":"原生课堂、响应式、导出、权限、provider 和未证实边界是贯通验收依据"}
+{"file":"docs/openmaic-integration.md","reason":"验收须保留 LangGraph 评分/补救/进度边界及隔离回退原则"}
+{"file":".trellis/tasks/12-27-openmaic-dual-pilot/research/run.md","reason":"两真实课程、原版动作、页面已验证与未验证事实基线"}
+{"file":".trellis/tasks/12-28-maic-03-scenes/prd.md","reason":"场景和 widget 验收契约，避免 rollout 漏掉来源/关系/预测反馈检查"}

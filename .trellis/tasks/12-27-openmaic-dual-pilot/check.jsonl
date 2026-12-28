@@ -1,0 +1,11 @@
+{"file":".trellis/tasks/12-27-openmaic-dual-pilot/prd.md","reason":"核对双课、真实输入、原版先行和 LangGraph 保留边界。"}
+{"file":".trellis/tasks/12-27-openmaic-dual-pilot/design.md","reason":"核对融合设计不把 OpenMAIC 播放状态当教学真相。"}
+{"file":".trellis/tasks/12-27-openmaic-dual-pilot/implement.md","reason":"核对端口 3087、复跑命令、证据记录和禁止泄密/复制源码边界。"}
+{"file":".trellis/tasks/12-27-openmaic-dual-pilot/research/run.md","reason":"核对实际运行记录字段、输入完整性与未验证标签。"}
+{"file":".trellis/tasks/12-27-openmaic-dual-pilot/research/openmaic-rebuild.yml","reason":"核对重建配置不包含密钥值且只引用环境变量。"}
+{"file":".trellis/tasks/12-27-openmaic-dual-pilot/research/maths-input.txt","reason":"核对数学输入片段可脱离临时目录复用。"}
+{"file":".trellis/tasks/12-27-openmaic-dual-pilot/research/physics-input.txt","reason":"核对物理输入片段可脱离临时目录复用。"}
+{"file":"docs/openmaic-capabilities.md","reason":"核对能力断言和未验证边界。"}
+{"file":"docs/openmaic-pilot.md","reason":"核对试点验收表与双课观察项，由负责人维护。"}
+{"file":"data/source/new-book/Maths/3. length_area_volume.html","reason":"核对数学源文件、circles 锚点和参数证据。"}
+{"file":"data/source/ch23.html","reason":"核对物理 heat/filament 锚点和片段证据。"}

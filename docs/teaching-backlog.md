@@ -1,5 +1,7 @@
 # 教学改进任务表
 
+OpenMAIC 集成规划入口：[主决策文档](openmaic-integration.md) · [原生课堂接入父任务](../.trellis/tasks/12-28-openmaic-integration/prd.md) · [语音契约](openmaic-voice-contract.md) · [双课验收清单](openmaic-pilot.md) · [上游能力清单](openmaic-capabilities.md) · [T12-27 双课任务](../.trellis/tasks/12-27-openmaic-dual-pilot/prd.md)
+
 [诊断](teaching-diagnosis.md) · [教材盘点](material-audit.md) · 2026-12-24 · [全部 Trellis 任务快照](task-inventory.md)
 
 每行对应独立 Trellis 子任务。依赖列为任务编号，横线表示可以立即开始。路径简写中 nodes 指 runtime/teaching/nodes.py，repos 指 infra/sqlite/repos.py，service 与 view 位于 api/，Dock 与 controller 分别指 frontend/src/components/Dock.tsx 和 frontend/src/state/useLessonController.ts。新增模块均为提议。

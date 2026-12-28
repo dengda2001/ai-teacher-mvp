@@ -1,0 +1,3 @@
+{"file":"docs/openmaic-capabilities.md","reason":"质量检查需核对原生能力、输入格式和导出限制"}
+{"file":"docs/openmaic-integration.md","reason":"检查职责边界、失败回退和不替换 LangGraph 门槛"}
+{"file":".trellis/tasks/12-27-openmaic-dual-pilot/research/run.md","reason":"以真实双课观察核对动作时序、5s 清除、widget 与未验证项"}

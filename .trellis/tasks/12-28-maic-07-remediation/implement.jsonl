@@ -1,0 +1,5 @@
+{"file":"docs/openmaic-integration.md","reason":"补救共享、未命中、回看、复习和学生隔离主边界"}
+{"file":"docs/contracts.md","reason":"现有掌握证据、恢复、复习和幂等契约"}
+{"file":".trellis/tasks/12-28-maic-07-remediation/prd.md","reason":"MAIC-07 需求与验收标准"}
+{"file":".trellis/tasks/12-28-maic-07-remediation/design.md","reason":"MAIC-07 补救匹配、异步 job 与隔离设计"}
+{"file":".trellis/tasks/12-28-maic-07-remediation/implement.md","reason":"MAIC-07 执行顺序与验证门槛"}

@@ -1,0 +1,4 @@
+{"file":"docs/openmaic-capabilities.md","reason":"核对原生能力、移动支持、导出限制和密钥边界"}
+{"file":".trellis/tasks/12-27-openmaic-dual-pilot/research/run.md","reason":"核对双课事实与页面未验证清单，禁止用旧 Demo 证据冒充融合通过"}
+{"file":".trellis/tasks/12-28-maic-03-scenes/prd.md","reason":"核对按 KP/segment、widget 四动作、5s 清除和失败回退验收项"}
+{"file":".trellis/tasks/12-28-maic-04-classroom/prd.md","reason":"核对课堂追问、自由讨论、必答门槛与恢复边界"}

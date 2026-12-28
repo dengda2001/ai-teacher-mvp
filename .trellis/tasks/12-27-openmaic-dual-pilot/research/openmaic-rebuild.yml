@@ -1,0 +1,8 @@
+# 无密钥重建配置。运行前在进程环境中提供 LLM_API_KEY，不要把值写入文件。
+providers:
+  deepseek:
+    preset: deepseek
+    apiKey: ${LLM_API_KEY}
+    models: [deepseek-flash]
+slots:
+  llm: deepseek:deepseek-flash

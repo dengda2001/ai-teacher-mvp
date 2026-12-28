@@ -1,0 +1,3 @@
+{"file":"docs/openmaic-integration.md","reason":"现有 OpenMAIC 集成决策、职责边界与固定版本约束"}
+{"file":"docs/openmaic-capabilities.md","reason":"上游能力、原生/未证实边界与证据来源"}
+{"file":"docs/frontend-api.md","reason":"现有教学 API、动作与状态契约"}

@@ -1,0 +1,4 @@
+{"file":"docs/openmaic-voice-contract.md","reason":"按语音契约验证 TTS/ASR 字段、回退、隔离与幂等"}
+{"file":"docs/openmaic-integration.md","reason":"按融合边界验证课堂恢复与教学权威"}
+{"file":".trellis/tasks/12-28-maic-05-voice/prd.md","reason":"对照 MAIC-05 验收标准检查证据"}
+{"file":".trellis/tasks/12-28-maic-05-voice/design.md","reason":"检查取消、迟到响应和 audio-ended 幂等"}

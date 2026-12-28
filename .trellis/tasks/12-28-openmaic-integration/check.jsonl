@@ -1,0 +1,3 @@
+{"file":"docs/openmaic-integration.md","reason":"核对父任务依赖、职责边界和停点与主决策一致"}
+{"file":"docs/openmaic-pilot.md","reason":"核对双课验收、页面检查和未验证边界"}
+{"file":"docs/frontend-api.md","reason":"核对桥接动作、版本和恢复语义来源"}

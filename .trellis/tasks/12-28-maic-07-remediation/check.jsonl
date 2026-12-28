@@ -1,0 +1,4 @@
+{"file":"docs/openmaic-integration.md","reason":"验证补救命中、未命中、回主线与已理解不插播"}
+{"file":"docs/contracts.md","reason":"验证复习进度、时间预算、证据与幂等语义"}
+{"file":".trellis/tasks/12-28-maic-07-remediation/prd.md","reason":"对照 MAIC-07 验收标准检查证据"}
+{"file":".trellis/tasks/12-28-maic-07-remediation/design.md","reason":"检查异步迟到结果、跨学生隔离和回看不污染证据"}

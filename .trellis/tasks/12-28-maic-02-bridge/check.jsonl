@@ -1,0 +1,3 @@
+{"file":"docs/frontend-api.md","reason":"核对动作限制、幂等、版本冲突和 SSE 语义"}
+{"file":"docs/openmaic-integration.md","reason":"核对 OpenMAIC 与 LangGraph 的权威边界"}
+{"file":"docs/reliability.md","reason":"核对断线、重试、恢复和不重复记账要求"}
