@@ -742,3 +742,38 @@ Completed MAIC-01 OpenMAIC runtime baseline documentation, SDK/API and page evid
 ### Next Steps
 
 - 推进 MAIC-05 语音契约与回退；真实浏览器/Runtime 端到端页面与桌面/移动验收留待 MAIC-09 实跑。
+
+
+## Session 22: MAIC-05 语音契约与回退完成
+<!-- trellis-session: v=2 fp=6f23244d0e5da1d7 -->
+
+**Date**: 2026-12-28
+**Task**: MAIC-05 语音契约与回退完成
+**Branch**: `docs/openmaic-integration-plan`
+
+### Summary
+
+完成 MAIC-05 语音网关：TTS/ASR 请求字段、metadata/录音限制、独立开关、取消/切段/迟到丢弃、audio-ended 幂等与回退；真 key 实网验收未执行。
+
+### Main Changes
+
+- 新增 app/openmaic_voice.py、tests/test_openmaic_voice.py 与 tests/fixtures/openmaic_voice/。
+- 更新 docs/openmaic-voice-contract.md 第 4 节并新增 .trellis/spec/backend/openmaic-voice.md。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `42dde14` | feat: add OpenMAIC voice gateway with fallback and late-response guards |
+
+### Testing
+
+- [OK] 定向 test_openmaic_voice 8 项通过；全量 unittest 565 项通过；未使用真实 provider/密钥、未改前端。
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 推进 MAIC-06 正式判题与提示；真 key TTS/ASR 与桌面手机语音页面检查留待集成环境。
