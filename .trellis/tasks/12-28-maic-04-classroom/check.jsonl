@@ -1,3 +1,5 @@
 {"file":"docs/openmaic-integration.md","reason":"核对课堂职责、回退和未验证限制"}
 {"file":"docs/openmaic-pilot.md","reason":"核对原版入口、互动、页面和移动端验收口径"}
 {"file":"docs/frontend-api.md","reason":"核对必答动作 gate、版本和幂等恢复语义"}
+{"file": "docs/openmaic-bridge-contract.md", "reason": "MAIC-02 桥接契约与校验规则"}
+{"file": "docs/openmaic-classroom.md", "reason": "MAIC-04 课堂网关能力矩阵与状态分离"}
