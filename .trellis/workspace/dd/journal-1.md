@@ -672,3 +672,38 @@ Completed MAIC-01 OpenMAIC runtime baseline documentation, SDK/API and page evid
 ### Next Steps
 
 - 推进 MAIC-03 标准教案与场景生成，按桥接契约字段与 fixture 实现绑定/校验。
+
+
+## Session 20: MAIC-03 标准场景生成与校验完成
+<!-- trellis-session: v=2 fp=1bbbaf6a965df387 -->
+
+**Date**: 2026-12-28
+**Task**: MAIC-03 标准场景生成与校验完成
+**Branch**: `docs/openmaic-integration-plan`
+
+### Summary
+
+完成 MAIC-03 KPInput/SegmentPlan 契约、物理/数学 fixture、场景生成与校验、回退/幂等/恢复检查，归档任务。
+
+### Main Changes
+
+- 新增 app/openmaic_scenes.py 与 tests/test_openmaic_scenes.py、tests/fixtures/openmaic_scenes/。
+- 新增 docs/openmaic-scene-contract.md 与 .trellis/spec/backend/openmaic-scene-contract.md，并接入 spec index/融合文档。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `6599dea` | feat: generate OpenMAIC standard scenes from fixed lesson plans |
+
+### Testing
+
+- [OK] 定向 test_openmaic_scenes 5 项通过；全量 unittest 555 项通过；未改前端。
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 推进 MAIC-04 原生课堂入口与播放；上游 JS 校验/导出/真实 Runtime 渲染留给 04/09 实跑。
