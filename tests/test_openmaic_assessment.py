@@ -293,6 +293,7 @@ class AssessmentApiTest(ApiTestBase):
             "lesson_id": lesson_id,
         }
         payload_a = {
+            "prompt_id": before_submit["prompt"]["prompt_id"],
             "questionVersionId": question_id,
             "attemptId": "attempt_A",
             "kpId": before_submit["prompt"]["kp_id"],
@@ -302,10 +303,16 @@ class AssessmentApiTest(ApiTestBase):
         }
         payload_b = {**payload_a, "attemptId": "attempt_B"}
         mapped_a = map_formal_submit(
-            payload_a, before_submit, binding, action_id="fixed-action-id"
+            payload_a,
+            {**before_submit, "prompt": {**before_submit["prompt"], "attempt_id": "attempt_A"}},
+            binding,
+            action_id="fixed-action-id",
         )
         mapped_b = map_formal_submit(
-            payload_b, before_submit, binding, action_id="fixed-action-id"
+            payload_b,
+            {**before_submit, "prompt": {**before_submit["prompt"], "attempt_id": "attempt_B"}},
+            binding,
+            action_id="fixed-action-id",
         )
         self.assertEqual(mapped_a["action"], mapped_b["action"])
         self.assertEqual(mapped_a["correlation"]["attemptId"], "attempt_A")

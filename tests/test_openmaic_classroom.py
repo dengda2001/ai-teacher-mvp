@@ -10,7 +10,9 @@ import copy
 import json
 import sqlite3
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+from threading import Barrier
 from pathlib import Path
 from typing import Any
 
@@ -93,6 +95,57 @@ class OpenmaicClassroomTest(ApiTestBase):
         message = controller.make_event(event_type, payload, **kwargs)
         outcome = controller.handle_event(message)
         return {"message": message, "outcome": outcome}
+
+    def test_concurrent_replay_and_import_are_scoped_to_one_classroom(self):
+        ctx = self._setup_lesson()
+        controller = ctx["controller"]
+        snapshot = ctx["snapshot"]
+        message = controller.make_event("classroom.error", {"error_code": "offline"})
+        barrier = Barrier(8)
+
+        def replay(_):
+            barrier.wait(timeout=5)
+            return controller.handle_event(message)["decision"]
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            decisions = list(pool.map(replay, range(8)))
+        self.assertEqual(decisions.count("accept"), 1)
+        self.assertEqual(decisions.count("accept_duplicate"), 7)
+        self.assertEqual(len(controller.state["errors"]), 1)
+        saved = json.loads(json.dumps(controller.export_state()))
+        restored = ClassroomController(ctx["binding"], ctx["plans"], snapshot=snapshot, state=saved)
+        self.assertEqual(restored.handle_event(message)["decision"], "accept_duplicate")
+        self.assertEqual(restored.export_state(), saved)
+        for field in ("lesson_id", "student_id", "tenant_id", "course_id"):
+            binding = {**ctx["binding"], field: "unrelated"}
+            current = {**snapshot, "lesson_id": binding["lesson_id"]}
+            other = ClassroomController(binding, ctx["plans"], snapshot=current, state=saved)
+            self.assertEqual(other.state["errors"], [])
+            self.assertEqual(other.state["last_classroom_seq"], 0)
+        changed = {**snapshot, "prompt": {"kind": "question", "stage": "review",
+                                         "prompt_id": "new", "question_id": "new"}}
+        other = ClassroomController(ctx["binding"], ctx["plans"], snapshot=changed, state=saved)
+        self.assertEqual(other.state["errors"], [])
+        self.assertEqual(other.state["last_classroom_seq"], 0)
+
+    def test_invalid_playback_indices_leave_sequence_available_for_retry(self):
+        ctx = self._setup_lesson()
+        controller = ctx["controller"]
+        limit = len(ctx["plans"][0]["scene"]["actions"])
+        for event_type in (
+            "playback.position_changed", "playback.breakpoint_saved",
+            "playback.action_executed", "replay.requested",
+        ):
+            message = controller.make_event(event_type, {"action_index": 0})
+            before = controller.export_state()
+            for source in ("binding", "payload"):
+                for invalid in ("bad", False, -1, limit, 1.5, None, []):
+                    with self.subTest(event_type=event_type, source=source, invalid=invalid):
+                        message[source]["action_index"] = invalid
+                        self.assertEqual(controller.handle_event(message)["code"], "bridge_version_mismatch")
+                        self.assertEqual(controller.export_state(), before)
+                message[source]["action_index"] = 0
+            self.assertEqual(controller.handle_event(message)["decision"], "accept")
 
     def test_classroom_commands_events_gate_and_no_teaching_side_effects(self):
         ctx = self._setup_lesson()
@@ -411,6 +464,25 @@ class OpenmaicClassroomTest(ApiTestBase):
         self.assertEqual(blocked["code"], "bridge_gate_required")
         self.assertEqual(controller.state["browse_position"], browse_before)
 
+        before = controller.export_state()
+        bypass = controller.make_event("question.bypass_asked", {"forward_to_turn": False})
+        self.assertEqual(controller.handle_event(bypass)["code"], "bridge_gate_required")
+        self.assertEqual(controller.handle_event(bypass, start_snapshot)["code"], "bridge_version_mismatch")
+        self.assertEqual(controller.export_state(), before)
+        for stale in ({"gate_id": "old"}, {"question_id": "old"}, {"stage_id": "old"}):
+            help_payload = {
+                "prompt_id": practice_state["prompt"]["prompt_id"],
+                "stage": "practice",
+                "question_id": practice_state["prompt"]["question_id"],
+                **stale,
+            }
+            result = self._next_event(ctx, "question.help_requested", help_payload)
+            self.assertFalse(result["outcome"]["accepted"])
+            pending = {"action_id": "old", **stale}
+            self.assertEqual(controller.reconcile(practice_state, pending_action=pending)["mode"], "reject")
+            self.assertEqual(controller.export_state(), before)
+        old_attempt = controller.build_sync_command(practice_state)["payload"]["attemptId"]
+
         # 题前求助只走后端 hint，不直接回答。
         r = self._next_event(
             ctx,
@@ -460,10 +532,12 @@ class OpenmaicClassroomTest(ApiTestBase):
         self.assertEqual(
             controller.handle_event(bad_gate_event)["code"], "bridge_gate_required"
         )
+        attempt = controller.build_sync_command(hinted_state)["payload"]["attemptId"]
+        self.assertNotEqual(attempt, old_attempt)
         gate_payload = {
             "gate_id": new_gate["gate_id"],
             "questionVersionId": hinted_state["prompt"]["question_id"],
-            "attemptId": "attempt_gate_1",
+            "attemptId": attempt,
             "lesson_session_id": lesson_id,
             "kpId": practice_state["prompt"]["kp_id"],
             "response": {"kind": "short_text", "text": "I = U/R"},
@@ -484,13 +558,33 @@ class OpenmaicClassroomTest(ApiTestBase):
         formal_payload = {
             "prompt_id": hinted_state["prompt"]["prompt_id"],
             "questionVersionId": hinted_state["prompt"]["question_id"],
-            "attemptId": "attempt_submit_1",
+            "attemptId": attempt,
             "kpId": practice_state["prompt"]["kp_id"],
             "lesson_session_id": lesson_id,
             "practice_kind": "practice",
             "input": submitted_input,
             "think_s": 12.5,
         }
+        before = controller.export_state()
+        for field, stale in (
+            ("prompt_id", practice_state["prompt"]["prompt_id"]),
+            ("questionVersionId", "old-question"),
+            ("kpId", "old-kp"),
+            ("attemptId", old_attempt),
+            ("stage_id", "old-stage"),
+            ("question_id", "old-question"),
+        ):
+            with self.subTest(field=field):
+                bad = {**formal_payload, field: stale}
+                with self.assertRaises(ValueError):
+                    map_formal_submit(bad, hinted_state, ctx["binding"])
+                for kind, payload in (
+                    ("formal.answer_submitted", bad),
+                    ("gate.submitted", {**gate_payload, field: stale}),
+                ):
+                    rejected = self._next_event(ctx, kind, payload)
+                    self.assertEqual(rejected["outcome"]["code"], "bridge_version_mismatch")
+                    self.assertEqual(controller.export_state(), before)
         r = self._next_event(ctx, "formal.answer_submitted", formal_payload)
         self.assertTrue(r["outcome"]["accepted"], r)
         self.assertEqual(r["outcome"]["route"], "backend_formal_submit")
@@ -635,6 +729,10 @@ class OpenmaicClassroomTest(ApiTestBase):
         self.assertIsNone(restored.build_restore_breakpoint_command(state))
         stale_cmd = restored.state["breakpoints"][slide_plan["segment_id"]]
         stale_cmd["scene_version"] = slide_plan["scene_version"]
+        stale_cmd["action_index"] = "invalid"
+        self.assertIsNone(restored.reconcile(state)["restore_breakpoint"])
+        stale_cmd["action_index"] = 4
+        self.assertIsNotNone(restored.reconcile(state)["restore_breakpoint"])
 
         # 课堂状态不包含教学真相字段，且无旧阅读定时器/线程驱动。
         def _all_keys(obj: Any) -> set[str]:
@@ -666,7 +764,8 @@ class OpenmaicClassroomTest(ApiTestBase):
             "ReadingPace",
             "time.sleep",
             "setTimeout",
-            "threading",
+            "threading.Timer",
+            "threading.Thread",
             "asyncio",
         ):
             self.assertNotIn(forbidden, source)

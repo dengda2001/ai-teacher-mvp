@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import copy
 import uuid
+from threading import RLock
 from typing import Any
 
 from app.openmaic_bridge import validate_bridge_message
@@ -21,6 +22,7 @@ WIDGET_ACTION_TYPES = {
     "widget_reveal",
 }
 FORMAL_SUBMIT_FIELDS = (
+    "prompt_id",
     "questionVersionId",
     "attemptId",
     "kpId",
@@ -65,6 +67,55 @@ def derive_gate(snapshot: dict[str, Any] | None) -> dict[str, Any]:
     }
 
 
+def _attempt_id(prompt: dict[str, Any]) -> str:
+    # Current Python prompts rotate prompt_id after a hint, even on the same question.
+    return prompt.get("attempt_id") or prompt.get("attemptId") or f"attempt:{prompt.get('prompt_id')}"
+
+
+def _stale_prompt_fields(payload: dict[str, Any], snapshot: dict[str, Any]) -> bool:
+    prompt = snapshot.get("prompt") or {}
+    expected = {
+        "prompt_id": prompt.get("prompt_id"),
+        "stage_id": prompt.get("stage_id", prompt.get("stage")),
+        "gate_id": derive_gate(snapshot)["gate_id"],
+    }
+    if prompt.get("kind") == "question":
+        expected.update({
+            "question_id": prompt.get("question_id"),
+            "stage": prompt.get("stage"),
+            "questionVersionId": prompt.get("question_id"),
+            "kpId": prompt.get("kp_id"),
+            "attemptId": _attempt_id(prompt),
+            "practice_kind": prompt.get("stage"),
+        })
+    return any(key in payload and payload[key] != value for key, value in expected.items())
+
+
+def _submission_error(
+    payload: dict[str, Any], snapshot: dict[str, Any], binding: dict[str, Any]
+) -> str | None:
+    if any(not payload.get(field) for field in FORMAL_SUBMIT_FIELDS):
+        return "bridge_binding_missing"
+    if str(payload["lesson_session_id"]) != str(binding["lesson_id"]):
+        return "bridge_binding_missing"
+    gate = derive_gate(snapshot)
+    prompt = snapshot.get("prompt") or {}
+    if (
+        not gate["locked"]
+        or "submit" not in gate["allowed_actions"]
+        or payload["practice_kind"] != prompt["stage"]
+        or snapshot.get("status", "active") != "active"
+        or snapshot.get("in_progress_turn_id")
+    ):
+        return "action_not_allowed"
+    if (
+        _stale_prompt_fields(payload, snapshot)
+        or str(snapshot.get("lesson_id", binding["lesson_id"])) != str(binding["lesson_id"])
+    ):
+        return "bridge_version_mismatch"
+    return None
+
+
 def map_formal_submit(
     payload: dict[str, Any],
     snapshot: dict[str, Any],
@@ -73,23 +124,9 @@ def map_formal_submit(
     action_id: str | None = None,
 ) -> dict[str, Any]:
     """把课堂正式提交映射为现有 `/turn` StudentAction（幂等仍靠 action_id+expected_version）。"""
-    for field in FORMAL_SUBMIT_FIELDS:
-        if not payload.get(field):
-            raise ValueError(f"formal submit missing {field}")
-    if str(payload["lesson_session_id"]) != str(binding["lesson_id"]):
-        raise ValueError("lesson_session_id mismatch")
-    prompt = snapshot.get("prompt") if isinstance(snapshot, dict) else None
-    if not isinstance(prompt, dict) or prompt.get("kind") != "question":
-        raise ValueError("formal submit requires a question prompt")
-    actions = {
-        str(action.get("id"))
-        for action in (prompt.get("actions") or [])
-        if isinstance(action, dict)
-    }
-    if "submit" not in actions:
-        raise ValueError("submit is not allowed by current prompt actions")
-    if str(payload["practice_kind"]) != str(prompt.get("stage")):
-        raise ValueError("practice_kind mismatch")
+    error = _submission_error(payload, snapshot, binding)
+    if error:
+        raise ValueError(error)
     action: dict[str, Any] = {
         "type": "submit",
         "action_id": action_id or str(uuid.uuid4()),
@@ -117,6 +154,7 @@ class ClassroomController:
     ) -> None:
         if not isinstance(plans, list) or not plans:
             raise ValueError("plans must be a non-empty list from MAIC-03")
+        self._lock = RLock()
         self.binding = copy.deepcopy(binding)
         self.plans = copy.deepcopy(plans)
         self.plan_by_scene: dict[str, dict[str, Any]] = {}
@@ -130,8 +168,7 @@ class ClassroomController:
             self.scene_versions[str(scene_id)] = int(plan.get("scene_version") or 0)
         self.snapshot: dict[str, Any] | None = None
         self.state = self._empty_state()
-        if state is not None:
-            self._load_state(state)
+        self._restore_state = copy.deepcopy(state)
         if snapshot is not None:
             self.apply_snapshot(snapshot)
 
@@ -160,24 +197,58 @@ class ClassroomController:
             "pending_gate_submits": [],
         }
 
-    def _load_state(self, state: dict[str, Any]) -> None:
-        defaults = self._empty_state()
-        for key, value in state.items():
-            defaults[key] = copy.deepcopy(value)
-        self.state = defaults
+    def _restore_key(self, snapshot: dict[str, Any]) -> dict[str, Any]:
+        prompt = snapshot.get("prompt") or {}
+        return {
+            "binding": {
+                key: self.binding[key]
+                for key in ("tenant_id", "student_id", "lesson_id", "plan_version_id",
+                            "course_id", "course_version")
+            },
+            "scenes": dict(self.scene_versions),
+            "version": snapshot["version"],
+            "prompt_id": prompt.get("prompt_id"),
+            "question_id": prompt.get("question_id"),
+            "stage": prompt.get("stage"),
+            "stage_id": prompt.get("stage_id"),
+            "attempt_id": prompt.get("attempt_id") or prompt.get("attemptId"),
+            "kp_id": prompt.get("kp_id"),
+        }
 
     def export_state(self) -> dict[str, Any]:
         """导出可 JSON 序列化的课堂状态（不含教学真相/掌握证据）。"""
-        return copy.deepcopy(self.state)
+        with self._lock:
+            state = copy.deepcopy(self.state)
+            if self.snapshot is not None:
+                state["restore_key"] = self._restore_key(self.snapshot)
+            return state
 
     # ------------------------------------------------------------ snapshot sync
+    def _snapshot_error(self, snapshot: dict[str, Any]) -> str | None:
+        lesson = self.binding["lesson_id"]
+        if str(snapshot.get("lesson_id", lesson)) != str(lesson):
+            return "bridge_identity_mismatch"
+        if snapshot["version"] < self.state["snapshot_version"]:
+            return "bridge_version_mismatch"
+        return None
+
     def apply_snapshot(self, snapshot: dict[str, Any]) -> None:
-        """以后端快照更新教学版本/prompt/gate；不清除课堂浏览/断点/对话状态。"""
-        self.snapshot = copy.deepcopy(snapshot)
-        self.state["snapshot_version"] = int(snapshot.get("version") or 0)
-        self.state["lesson_status"] = str(snapshot.get("status") or "active")
-        self.state["in_progress_turn_id"] = snapshot.get("in_progress_turn_id")
-        self.state["gate"] = derive_gate(snapshot)
+        """仅在首次对账时加载与当前课次、场景及题目一致的缓存。"""
+        with self._lock:
+            error = self._snapshot_error(snapshot)
+            if error:
+                raise ValueError(error)
+            saved = self._restore_state
+            self._restore_state = None
+            if saved and saved.get("restore_key") == self._restore_key(snapshot):
+                for key in self.state:
+                    if key in saved:
+                        self.state[key] = saved[key]
+            self.snapshot = copy.deepcopy(snapshot)
+            self.state["snapshot_version"] = int(snapshot["version"])
+            self.state["lesson_status"] = str(snapshot.get("status") or "active")
+            self.state["in_progress_turn_id"] = snapshot.get("in_progress_turn_id")
+            self.state["gate"] = derive_gate(snapshot)
 
     def _current_plan(self) -> dict[str, Any]:
         active = self.state.get("active_scene_id")
@@ -322,6 +393,8 @@ class ClassroomController:
             "gate": copy.deepcopy(self.state["gate"]),
             "plan_version_id": int(self.binding["plan_version_id"]),
         }
+        if self.state["gate"]["locked"] and prompt_id:
+            payload["attemptId"] = _attempt_id(prompt)
         return self._base_command(
             plan,
             message_id=f"cmd_sync:{self.binding['lesson_id']}:{snapshot['version']}:{prompt_id or 'none'}",
@@ -379,7 +452,14 @@ class ClassroomController:
     ) -> dict[str, Any] | None:
         self.apply_snapshot(snapshot)
         breakpoints = self.state.get("breakpoints") or {}
-        if not breakpoints:
+        if not isinstance(breakpoints, dict) or not breakpoints:
+            return None
+        if any(
+            not isinstance(item, dict)
+            or key != item.get("segment_id")
+            or type(item.get("updated_seq")) is not int
+            for key, item in breakpoints.items()
+        ):
             return None
         if segment_id is not None:
             breakpoint = breakpoints.get(str(segment_id))
@@ -388,16 +468,22 @@ class ClassroomController:
         else:
             breakpoint = max(
                 breakpoints.values(),
-                key=lambda item: int(item.get("updated_seq") or 0),
+                key=lambda item: item["updated_seq"],
             )
         scene_id = str(breakpoint.get("scene_id"))
-        scene_version = int(breakpoint.get("scene_version") or 0)
+        scene_version = breakpoint.get("scene_version")
         plan = self.plan_by_scene.get(scene_id)
-        if plan is None or self.scene_versions.get(scene_id) != scene_version:
+        if (
+            plan is None
+            or type(scene_version) is not int
+            or self.scene_versions.get(scene_id) != scene_version
+            or str(plan.get("segment_id")) != breakpoint.get("segment_id")
+            or _stale_prompt_fields(breakpoint, snapshot)
+        ):
             return None
-        action_index = int(breakpoint.get("action_index") or 0)
+        action_index = breakpoint.get("action_index")
         actions = (plan.get("scene") or {}).get("actions") or []
-        if action_index < 0 or action_index >= len(actions):
+        if type(action_index) is not int or not 0 <= action_index < len(actions):
             return None
         payload = {
             "segment_id": str(breakpoint.get("segment_id")),
@@ -508,13 +594,33 @@ class ClassroomController:
         snapshot = self.snapshot or {}
         gate = derive_gate(snapshot)
         prompt = snapshot.get("prompt") if isinstance(snapshot.get("prompt"), dict) else {}
+        if event_type == "question.bypass_asked" and gate["locked"]:
+            return self._reject_result("bridge_gate_required")
+        if event_type not in ("gate.submitted", "formal.answer_submitted") and _stale_prompt_fields(payload, snapshot):
+            return self._reject_result("bridge_version_mismatch")
         if event_type == "interaction.widget_changed":
-            if payload.get("widget_action") not in WIDGET_ACTION_TYPES:
+            action = payload.get("widget_action")
+            if not isinstance(action, str) or action not in WIDGET_ACTION_TYPES:
                 return self._reject_result("action_not_allowed")
-        if event_type in ("playback.position_changed", "playback.breakpoint_saved"):
-            scene_id = payload.get("scene_id") or binding.get("scene_id")
-            if scene_id != binding.get("scene_id"):
+        if event_type in (
+            "playback.position_changed", "playback.breakpoint_saved",
+            "playback.action_executed", "replay.requested",
+        ):
+            scene_id = binding["scene_id"]
+            plan = self.plan_by_scene.get(str(scene_id))
+            if (
+                not plan
+                or payload.get("scene_id", scene_id) != scene_id
+                or payload.get("scene_version", binding["scene_version"]) != binding["scene_version"]
+                or payload.get("segment_id", binding["segment_id"]) != binding["segment_id"]
+                or binding["segment_id"] != str(plan["segment_id"])
+                or binding["kp_id"] != str(plan["kp_id"])
+            ):
                 return self._reject_result("bridge_version_mismatch")
+            actions = plan["scene"].get("actions") or []
+            for index in (binding["action_index"], payload.get("action_index")):
+                if type(index) is not int or not 0 <= index < len(actions):
+                    return self._reject_result("bridge_version_mismatch")
         if event_type == "page.switch_requested":
             target_scene = str(payload.get("target_scene_id") or "")
             target_version = payload.get("target_scene_version")
@@ -524,20 +630,6 @@ class ClassroomController:
                 return self._reject_result("bridge_version_mismatch")
             if gate.get("locked"):
                 return self._reject_result("bridge_gate_required")
-        if event_type == "replay.requested":
-            scene_id = str(payload.get("scene_id") or binding.get("scene_id"))
-            plan = self.plan_by_scene.get(scene_id)
-            if plan is None:
-                return self._reject_result("bridge_version_mismatch")
-            action_index = payload.get("action_index")
-            actions = (plan.get("scene") or {}).get("actions") or []
-            if (
-                not isinstance(action_index, int)
-                or isinstance(action_index, bool)
-                or action_index < 0
-                or action_index >= len(actions)
-            ):
-                return self._reject_result("bridge_version_mismatch")
         if event_type == "gate.submitted":
             if (
                 not gate.get("locked")
@@ -545,14 +637,19 @@ class ClassroomController:
                 or "submit" not in (gate.get("allowed_actions") or [])
             ):
                 return self._reject_result("bridge_gate_required")
-            if str(payload.get("lesson_session_id", "")) not in ("", str(binding["lesson_id"])):
-                return self._reject_result("bridge_binding_missing")
-        if event_type == "formal.answer_submitted":
-            if str(payload.get("lesson_session_id")) != str(binding["lesson_id"]):
-                return self._reject_result("bridge_binding_missing")
-            if not isinstance(prompt, dict) or payload.get("practice_kind") != prompt.get("stage"):
-                return self._reject_result("action_not_allowed")
+            payload = {"prompt_id": prompt.get("prompt_id"), "practice_kind": prompt.get("stage"), **payload}
+        if event_type in ("formal.answer_submitted", "gate.submitted"):
+            error = _submission_error(payload, snapshot, binding)
+            if error:
+                return self._reject_result(error)
         if event_type == "question.help_requested":
+            if payload.get("prompt_id") != prompt.get("prompt_id") or (
+                gate["locked"] and (
+                    payload.get("question_id") != prompt.get("question_id")
+                    or payload.get("stage") != prompt.get("stage")
+                )
+            ):
+                return self._reject_result("bridge_version_mismatch")
             actions = gate.get("allowed_actions") or []
             if "hint" not in actions and "question" not in actions:
                 return self._reject_result("action_not_allowed")
@@ -564,7 +661,25 @@ class ClassroomController:
         snapshot: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """校验并路由一条课堂事件；被拒事件不产生任何状态副作用。"""
+        with self._lock:
+            return self._handle_event(message, snapshot)
+
+    def _handle_event(
+        self, message: dict[str, Any], snapshot: dict[str, Any] | None
+    ) -> dict[str, Any]:
+        if (
+            not isinstance(message, dict)
+            or message.get("message_kind") != "event"
+            or not isinstance(message.get("type"), str)
+            or not isinstance(message.get("message_id"), str)
+            or not message["message_id"].strip()
+            or type(message.get("classroom_seq")) is not int
+        ):
+            return self._reject_result("bridge_binding_missing")
         if snapshot is not None:
+            error = self._snapshot_error(snapshot)
+            if error:
+                return self._reject_result(error)
             self.apply_snapshot(snapshot)
         if self.snapshot is None:
             raise ValueError("snapshot is required before handling classroom events")
@@ -594,8 +709,6 @@ class ClassroomController:
         payload = message.get("payload") or {}
         binding = message.get("binding") or {}
         seq = int(message["classroom_seq"])
-        self.state["last_classroom_seq"] = seq
-        self.state["seen_event_ids"].append(str(message["message_id"]))
         snapshot = self.snapshot or {}
         gate = derive_gate(snapshot)
         outcome: dict[str, Any] = {
@@ -812,6 +925,8 @@ class ClassroomController:
                     "call_turn": False,
                 }
             )
+        self.state["last_classroom_seq"] = seq
+        self.state["seen_event_ids"].append(message["message_id"])
         return outcome
 
     # ------------------------------------------------------------ recovery
@@ -822,6 +937,20 @@ class ClassroomController:
         pending_action: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """刷新/断线恢复：先对齐权威快照，再按模式决定下一步，保留课堂独立状态。"""
+        with self._lock:
+            error = self._snapshot_error(snapshot)
+            if error:
+                return {"mode": "reject", "code": error}
+            if pending_action and (
+                pending_action.get("expected_version", snapshot["version"]) != snapshot["version"]
+                or _stale_prompt_fields(pending_action, snapshot)
+            ):
+                return {"mode": "reject", "code": "bridge_version_mismatch"}
+            return self._reconcile(snapshot, pending_action)
+
+    def _reconcile(
+        self, snapshot: dict[str, Any], pending_action: dict[str, Any] | None
+    ) -> dict[str, Any]:
         self.apply_snapshot(snapshot)
         if snapshot.get("status") != "active":
             return {"mode": "read_only", "status": snapshot.get("status")}

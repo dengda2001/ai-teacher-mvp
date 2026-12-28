@@ -29,16 +29,17 @@
 ## 3. 必答 gate 规则
 
 - `derive_gate(snapshot)`：仅 `prompt.kind=="question"` 且 `stage in ("practice","review")` 时 `locked=true`，`gate_id="gate:{prompt_id}"`，`required_kind` 为 `required_practice`/`required_review`，`allowed_actions` 取后端 `prompt.actions`。
-- 课堂命令 `classroom.sync_snapshot`/`classroom.set_required_gate` 携带 gate；课堂不能本地解锁，只有后端快照经 `/turn` 推进（正式提交/允许的 continue）后 gate 才随新快照变化。
+- `classroom.sync_snapshot.payload.attemptId` 必须来自真实 prompt：优先 `prompt.attempt_id`，其次 `prompt.attemptId`，两者都缺失时使用 `attempt:{prompt_id}`。课堂不得自行生成或沿用旧 attempt。
+- 课堂命令 `classroom.sync_snapshot`/`classroom.set_required_gate` 携带 gate；gate 身份由 `gate_id`（`gate:{prompt_id}`）推导，课堂不能本地解锁，只有后端快照经 `/turn` 推进（正式提交/允许的 continue）后 gate 才随新快照变化。
 - `gate.submitted` 必须匹配当前 `gate_id` 且后端 `actions` 含 `submit`；`hint`/`question` 改变 `prompt_id` 时旧 `gate_id` 立即失效。
 - gate 锁定时 `page.switch_requested` 拒绝（`bridge_gate_required`）；`replay.requested` 只允许回看已有动作位置，不改教学进度且 `gate_stayed_locked=true`。
-- `discussion` 确认/跳过、`cue_user` 交棒不属于本 gate；不得作为解锁依据。
+- gate 锁定时拒绝旁路追问（`question.bypass_asked`）、discussion 确认/跳过和 `cue_user` 交棒均不属于解锁依据；不得借此旁路课堂 gate。
 
 ## 4. 对话分流
 
 - **讲解中旁路追问**：课堂原生回答 → 上报 `question.bypass_asked{forward_to_turn:false}` → `ClassroomController` 只追加 `dialogue` 记录，返回 `route="bypass_recorded"`、`call_turn=false`、`student_action=null`；不投 `/turn question`、不触发 `followup_agent`、不产生 `followup` timeline 条目、不改进度。
 - **题前求助**：上报 `question.help_requested` → 预检当前 `prompt.actions`：含 `hint` 则路由 `backend_hint`，否则含 `question` 则 `backend_question`；都不含则拒绝 `action_not_allowed`；课堂不直接回答。调用方按建议动作发现有 `/turn`，返回同题/同反馈门，允许时保留原断点。
-- **正式提交**：`formal.answer_submitted` 校验关联字段与 `practice_kind==prompt.stage`；`map_formal_submit` 生成 `{type:"submit", action_id, expected_version, input, think_s?}` 与 `correlation`；`action_id` 为逻辑提交幂等键，重试复用；`attemptId` 仅作业务关联。
+- **正式提交**：`formal.answer_submitted` 必须带 `prompt_id`，并校验真实当前 prompt 的 `prompt_id`、`question_id`、`kp_id`、`attemptId`（来源同上）、`stage/practice_kind`、`lesson_session_id` 与当前课堂 binding；同时要求同课、当前 gate 锁定且后端允许 `submit`。`map_formal_submit` 生成 `{type:"submit", action_id, expected_version, input, think_s?}` 与 `correlation`；`action_id` 为逻辑提交幂等键，重试复用；关联字段不替代幂等键。
 
 ## 5. 状态分离与恢复
 
@@ -55,6 +56,7 @@
 ## 6. 失败与回退
 
 - 任意事件校验失败（身份/版本/乱序/过期/gate/非法动作）返回 `accepted:false` 与契约错误码，不消耗 `classroom_seq`、不写课堂状态、不写学习证据。
+- 播放/回放事件的 `action_index` 必须是当前场景动作数组中的真实整数索引；无效索引在事件去重和 `seen_event_ids` 写入之前拒绝，保持原事件可安全重试。
 - `classroom.error` 记录错误并返回 `route="fallback", fallback="native_openmaic_entry"`；`runtime_available=false` 返回 `bridge_runtime_unavailable(retryable=true)`。
 - 不完整/未验证的集成：真实 OpenMAIC 页面与桥接网关的端到端浏览器联调、桌面/移动/触摸页面验收仍需在实际集成环境执行；本任务以原版基线证据（MAIC-01）+ 网关自动测试证明命令/事件/权威边界，不把自动测试冒充页面验收。
 
@@ -64,3 +66,10 @@
 .venv/bin/python -m unittest -v tests.test_openmaic_classroom tests.test_openmaic_bridge_contract
 .venv/bin/python -m unittest discover -s tests
 ```
+
+## 8. 本次返修验收证据
+
+- 实例锁：`ClassroomController` 使用实例级 `RLock` 包住事件处理；`test_concurrent_replay_and_import_are_scoped_to_one_classroom` 的 8 路并发重放只接受一次、其余均为 `accept_duplicate`，课堂错误只写一条。
+- 恢复绑定：导出的 `restore_key` 绑定 tenant/student/lesson/plan/course、快照版本、prompt/question/stage/attempt/kp 与场景版本；刷新恢复或跨课/跨题快照不匹配时不导入课堂状态、不恢复断点。
+- 播放索引：无效索引在 `seen_event_ids`/序号消费前拒绝，状态保持不变；损坏断点不生成恢复命令。
+- 页面范围：本次仅执行 Python 网关自动化测试（当前定向 discover 共 27 项）；未执行真实 OpenMAIC 浏览器、桌面端或移动端页面验证，不将其报告为通过。
