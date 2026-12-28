@@ -10,7 +10,13 @@
 # 后端全量单元测试（临时 DB，不访问网络，不读写 data/）
 .venv/bin/python -m unittest discover -s tests
 # Ran 555 tests in 62.460s — OK
+
+# 上游 @openmaic/dsl 校验（de331b9，2026-12-28 经用户允许在 /tmp/maic01 执行）
+MAIC_ROOT=/tmp/maic01 node .trellis/tasks/archive/2026-12/12-28-maic-03-scenes/research/validate_scenes.mjs /tmp/maic03_plans.json
+# validated_scenes 12 validated_actions 98 errors 0
 ```
+
+> 本次上游 DSL 校验从物理 heat 2 段 + 数学 circles 10 段生成 12 个原生场景、98 个动作，`validateScene` / `validateAction` 全部通过（0 errors）。证据脚本：`research/validate_scenes.mjs`；生成中间文件 `/tmp/maic03_plans.json` 为当次临时证据。
 
 > 2026-12-28 本机执行结果；全量中的 `ResourceWarning` 为既有测试提示。未修改前端文件，未运行前端 lint/build。
 
@@ -27,8 +33,8 @@
 
 ## 未验证与边界
 
-- **上游 JS 校验/导出回归未执行**：auto mode 阻止在 `/tmp/maic01` 外部 checkout 执行 Node 代码，因此未运行 `@openmaic/dsl` JS validator 与 Runtime 导入/导出回归；Python 校验器按 `packages/@openmaic/dsl/src/validate.ts` 与 `action.ts`（de331b9）读取到的结构规则镜像实现。
-- **真实 Runtime 渲染/播放/切页/暂停恢复页面检查**：本任务只做计划层纯状态自动检查；实际页面、桌面/移动/触摸、导出导入回归由 MAIC-04/09 按各自任务实跑证据补齐，未标记为通过。
+- **上游 JS 校验已通过**：经用户允许，在 `/tmp/maic01` 运行 `@openmaic/dsl` `validateScene`/`validateAction`，12 个生成场景、98 个动作 0 errors；Python 校验器仍镜像同一结构规则用于日常单测。
+- **Runtime 导入/导出回归与真实渲染/播放/切页/暂停恢复页面检查未执行**：本任务只做计划层纯状态自动检查与上游 DSL 结构校验；实际 Runtime 导入/导出、页面、桌面/移动/触摸由 MAIC-04/09 按各自任务实跑证据补齐，未标记为通过。
 - **未接入上游 generation/renderer**：`app/openmaic_scenes.py` 产出原生 `Scene`/`Action` 结构供后续导入/发布；未调用模型/Provider/工作台生成。
 - 未实现 MAIC-08 的队列/审核/发布存储；本轮只提供幂等键、revision 与回退输入。
 

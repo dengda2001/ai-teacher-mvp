@@ -92,7 +92,7 @@ ID 规则示例：`stage_id = "stage_" + sha256(source.sha256:openmaic-scenes/1:
 - `generate_scene_plans` 对同一输入与 `revision` 输出完全确定、可重复；新 revision 生成新 `idempotency_key`/`scene_id`/`scene_version`。
 - `validate_playback_sequence(plans)` 检查场景顺序严格递增、跨场景动作 ID 唯一、`playback_policy` 常量、每个动作边界的断点可恢复且不重放已播动作、换页清除策略。
 - `resume_from_breakpoint(plan, action_index)` 返回从断点动作开始的剩余动作；越界抛 `ValueError`。
-- 页面级桌面/移动/触摸、真实 Runtime 播放渲染与导出回归不在本任务宣称通过，留待 MAIC-04/09 实跑证据。
+- 上游 `@openmaic/dsl` 已对物理/数学生成的 12 个场景、98 个动作执行 `validateScene`/`validateAction` 校验（0 errors）；页面级桌面/移动/触摸、真实 Runtime 播放渲染与导出回归不在本任务宣称通过，留待 MAIC-04/09 实跑证据。
 
 ## 7. 验证命令
 
