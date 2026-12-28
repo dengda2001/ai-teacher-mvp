@@ -13,7 +13,7 @@ from threading import RLock
 from typing import Any
 
 from app.openmaic_assessment import GRADABLE_VERDICTS
-from app.openmaic_bridge import validate_bridge_message
+from app.openmaic_bridge import DISCUSSION_EVENTS, validate_bridge_message
 
 BRIDGE_SCHEMA = "openmaic-bridge/1"
 WIDGET_ACTION_TYPES = {
@@ -196,6 +196,7 @@ class ClassroomController:
             "browse_position": None,
             "breakpoints": {},
             "dialogue": [],
+            "conversation": None,
             "whiteboard": {},
             "voice": {"position": None, "ended_requests": []},
             "interaction": [],
@@ -611,6 +612,27 @@ class ClassroomController:
         snapshot = self.snapshot or {}
         gate = derive_gate(snapshot)
         prompt = snapshot.get("prompt") if isinstance(snapshot.get("prompt"), dict) else {}
+        conversation = self.state["conversation"]
+        if event_type in DISCUSSION_EVENTS:
+            responder = str(self.binding["student_id"])
+            if event_type in ("discussion.start", "interrupt.start"):
+                if conversation or (event_type == "discussion.start" and gate["locked"]):
+                    return self._reject_result("bridge_gate_required")
+                if str(payload.get("responder_id", responder)) != responder:
+                    return self._reject_result("bridge_identity_mismatch")
+            elif not conversation:
+                return self._reject_result("action_not_allowed")
+            elif event_type == "discussion.skip" and conversation["mode"] != "discussion":
+                return self._reject_result("action_not_allowed")
+            elif event_type.startswith("follow_up."):
+                if str(payload.get("responder_id")) != conversation["responder_id"]:
+                    return self._reject_result("bridge_identity_mismatch")
+                if (event_type == "follow_up.answer") != conversation["awaiting_answer"]:
+                    return self._reject_result("action_not_allowed")
+                if not isinstance(payload.get("text"), str) or not payload["text"].strip():
+                    return self._reject_result("bridge_binding_missing")
+        elif conversation and event_type.startswith(("page.", "playback.", "voice.", "replay.", "interaction.")):
+            return self._reject_result("action_not_allowed")
         if event_type == "question.bypass_asked" and gate["locked"]:
             return self._reject_result("bridge_gate_required")
         if event_type not in ("gate.submitted", "formal.answer_submitted") and _stale_prompt_fields(payload, snapshot):
@@ -739,7 +761,25 @@ class ClassroomController:
         }
         if event_type in ("replay.requested", "page.switch_requested", "playback.breakpoint_saved"):
             self._active_voice = None
-        if event_type == "playback.position_changed":
+        if event_type in DISCUSSION_EVENTS:
+            self._active_voice = None
+            if event_type in ("discussion.start", "interrupt.start"):
+                self.state["conversation"] = {
+                    "mode": event_type.split(".")[0],
+                    "responder_id": str(self.binding["student_id"]),
+                    "awaiting_answer": False,
+                    "resume": self.build_restore_breakpoint_command(snapshot),
+                }
+            elif event_type.startswith("follow_up."):
+                self.state["conversation"].update(
+                    mode="follow_up", awaiting_answer=event_type == "follow_up.ask"
+                )
+            else:
+                outcome["restore"] = self.state["conversation"]["resume"]
+                self.state["conversation"] = None
+            self.state["dialogue"].append({"kind": event_type, "seq": seq, "text": payload.get("text")})
+            outcome.update(effect="classroom_dialogue", call_turn=False)
+        elif event_type == "playback.position_changed":
             self.state["browse_position"] = {
                 "scene_id": str(payload.get("scene_id") or binding["scene_id"]),
                 "action_index": int(payload.get("action_index") or 0),

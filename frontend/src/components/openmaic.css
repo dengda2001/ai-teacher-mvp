@@ -1,0 +1,27 @@
+.maic-note, .maic-lesson {
+  margin: 6px 14px;
+  padding: 8px 14px;
+  border: 1px solid #bddfd6;
+  border-radius: 12px;
+  color: #145449;
+  background: #f0faf7;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.maic-lesson { max-height: 40dvh; overflow: auto; flex-shrink: 0; }
+.maic-lesson summary { cursor: pointer; font-weight: 600; }
+.maic-lesson fieldset { border: 0; margin: 0; min-width: 0; padding: 0; }
+.maic-lesson input, .maic-lesson select { display: block; width: 100%; font-size: 16px; padding: 8px; }
+.maic-lesson button, .maic-lesson a {
+  display: inline-block;
+  margin: 4px 8px 4px 0;
+  padding: 10px;
+  border: 1px solid #9fc5bc;
+  border-radius: 8px;
+  background: white;
+  color: inherit;
+  cursor: pointer;
+}
+.maic-lesson button:disabled { opacity: .55; cursor: default; }
+.maic-lesson small { display: block; }

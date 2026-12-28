@@ -67,6 +67,7 @@ CREATE TABLE IF NOT EXISTS jobs(
  plan TEXT, inherited INTEGER, PRIMARY KEY(revision,key));
 CREATE TABLE IF NOT EXISTS events(revision INTEGER, at REAL, kind TEXT, detail TEXT);
 CREATE TABLE IF NOT EXISTS live(book TEXT PRIMARY KEY, revision INTEGER);
+CREATE TABLE IF NOT EXISTS frozen_books(book TEXT PRIMARY KEY, revision INTEGER);
 """
 
 
@@ -413,6 +414,8 @@ class Authoring:
             row = self._preview(db, revision)
             book = row["book"]
             current = self._current(db, book)
+            if db.execute("SELECT 1 FROM frozen_books WHERE book=?", (book,)).fetchone():
+                raise ValueError("publication frozen")
             if row["blockers"]:
                 raise ValueError("publication blocked")
             if current == revision and row["status"] == "published":
@@ -431,17 +434,20 @@ class Authoring:
 
     def rollback(self, book):
         with self._transaction() as db:
-            current = self._current(db, book)
-            previous = self._revision(db, current)["previous"]
-            row = self._preview(db, previous)
-            if row["book"] != book or row["status"] != "approved" or row["blockers"]:
-                raise ValueError("no safe previous publication")
-            db.execute("UPDATE revisions SET status='rolled_back' WHERE revision=?", (current,))
-            db.execute("UPDATE revisions SET status='published' WHERE revision=?", (previous,))
-            db.execute("UPDATE live SET revision=? WHERE book=?", (previous, book))
-            self._event(db, current, "rolled_back", restored=previous)
-            self._event(db, previous, "restored", replaced=current)
-            return previous
+            return self._rollback(db, book)
+
+    def _rollback(self, db, book):
+        current = self._current(db, book)
+        previous = self._revision(db, current)["previous"]
+        row = self._preview(db, previous)
+        if row["book"] != book or row["status"] != "approved" or row["blockers"]:
+            raise ValueError("no safe previous publication")
+        db.execute("UPDATE revisions SET status='rolled_back' WHERE revision=?", (current,))
+        db.execute("UPDATE revisions SET status='published' WHERE revision=?", (previous,))
+        db.execute("UPDATE live SET revision=? WHERE book=?", (previous, book))
+        self._event(db, current, "rolled_back", restored=previous)
+        self._event(db, previous, "restored", replaced=current)
+        return previous
 
 
 def main():

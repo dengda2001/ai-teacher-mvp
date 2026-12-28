@@ -19,7 +19,12 @@ COMMAND_TYPES = {
     "classroom.revoke_binding",
     "classroom.present_native_error",
 }
+DISCUSSION_EVENTS = {
+    "discussion.start", "discussion.skip", "interrupt.start", "follow_up.ask",
+    "follow_up.answer", "discussion.end", "discussion.timeout",
+}
 EVENT_TYPES = {
+    *DISCUSSION_EVENTS,
     "playback.position_changed",
     "playback.breakpoint_saved",
     "playback.action_executed",

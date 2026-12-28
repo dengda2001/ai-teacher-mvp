@@ -94,6 +94,12 @@ def read_context(service, binding: dict, *, action_id: str | None = None) -> dic
         }
 
 
+def require_learned_scene(snap, plan):
+    learned = {k["id"] for k in snap["progress"]["kps"] if k["status"] == "passed"}
+    if not plan or plan["kp_id"] not in learned:
+        raise ValueError("scene_not_learned")
+
+
 class Remediation:
     """One server-managed classroom binding. Reopen the same database on reconnect."""
 
@@ -292,9 +298,7 @@ class Remediation:
 
     def _replay(self, snap, scene, position):
         plan = self.room.plan_by_scene.get(scene)
-        learned = {k["id"] for k in snap["progress"]["kps"] if k["status"] == "passed"}
-        if not plan or plan["kp_id"] not in learned:
-            raise ValueError("scene_not_learned")
+        require_learned_scene(snap, plan)
         event = self.room.make_event("replay.requested", {
             "target_kp_id": plan["kp_id"], "scene_id": scene, "action_index": position,
             "from_stage": (snap.get("prompt") or {}).get("stage"),

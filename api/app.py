@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from . import config as runtime_config
 from . import errors as errs
+from . import openmaic
 from .errors import ApiError
 from .llm_setup import resolve_default_components
 from .service import COOKIE_NAME, BffService, TurnHandle
@@ -159,6 +160,7 @@ def create_app(
     app.include_router(teacher_router)
     app.include_router(teacher_workbench_router)
     app.state.service = service
+    app.state.openmaic = openmaic.configured()
     app.state.component_selection = selection
 
     def _teacher_headers(request: Request) -> dict[str, str] | None:
@@ -264,6 +266,19 @@ def create_app(
             raise errs.invalid_input("缺少 submission_id。", field="submission_id")
         snapshot = await run_in_threadpool(service.regrade, student_id, lesson_id, submission_id)
         return JSONResponse(content=snapshot)
+
+    @app.api_route("/api/lessons/{lesson_id}/openmaic", methods=["GET", "POST"])
+    async def classroom(request: Request, lesson_id: str):
+        student_id = _auth_student(request, service)
+        body = None
+        if request.method == "POST":
+            _check_origin(request, service)
+            body = await _read_json(request)
+            if not isinstance(body, dict):
+                raise errs.invalid_input("无效课堂事件。")
+        gateway = app.state.openmaic
+        result = await run_in_threadpool(gateway.request, service, student_id, lesson_id, body) if gateway else {"available": False}
+        return JSONResponse(content=result, headers={"Cache-Control": "private, no-store"})
 
     @app.get("/api/lessons/{lesson_id}/state")
     async def state(request: Request, lesson_id: str):

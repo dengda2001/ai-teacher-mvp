@@ -1,0 +1,100 @@
+// Local rehearsal only. Generate input with python -m scripts.openmaic_preview.
+import assert from 'node:assert/strict'
+import { createHash, randomUUID } from 'node:crypto'
+import { createRequire } from 'node:module'
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { widget } from './openmaic_widget.mjs'
+
+const root = resolve(process.env.MAIC_ROOT || '/tmp/maic01')
+const dir = resolve(process.argv[3] || '/tmp/maic09-results')
+mkdirSync(dir, { recursive: true, mode: 0o700 })
+const JSZip = createRequire(root + '/package.json')('jszip')
+const { createRuntimeClient } = await import(root + '/runtime/contract/generated/sdk.ts')
+const origin = 'http://127.0.0.1:3091'
+const sdk = createRuntimeClient({
+  baseUrl: origin + '/api',
+  fetch: (url, init) => fetch(url, {
+    ...init, redirect: 'error', signal: AbortSignal.timeout(90000),
+    headers: { ...init.headers, origin },
+  }),
+})
+const key = () => ({ idempotencyKey: randomUUID() })
+async function finish(read) {
+  for (let i = 0; i < 120; i++) {
+    const job = await read()
+    if (job.status === 'succeeded') return job
+    if (['failed', 'cancelled'].includes(job.status)) throw Error(job.errorCode || job.status)
+    await sleep(500)
+  }
+  throw Error('Runtime job timeout')
+}
+
+async function restore(name, bytes) {
+  const { resource: { id } } = await sdk.registerImport({ ...key(), body: { name, bytes: bytes.length } })
+  const { upload: { partBytes } } = await sdk.getImportSnapshot({ id })
+  assert(partBytes > 0)
+  for (let start = 0; start < bytes.length; start += partBytes) {
+    await sdk.putImportPart({ id, number: String(1 + start / partBytes), body: bytes.subarray(start, start + partBytes) })
+  }
+  await sdk.completeImport({ id, ...key() })
+  return (await finish(() => sdk.getImportSnapshot({ id }))).courseId
+}
+
+async function inspect(id, expected) {
+  const snapshot = await sdk.getCourseSnapshot({ id })
+  assert(snapshot.owned)
+  assert.deepEqual(snapshot.scenes.map(s => s.type), expected.map(s => s.type))
+  const ids = snapshot.scenes.map(s => s.id)
+  const { scenes } = await sdk.getCourseScenes({ id, ids: ids.join(',') })
+  assert.deepEqual(scenes.map(s => s.id), ids)
+  const script = scenes.map(s => s.content.actions.map(a => [a.type, a.text, a.target, a.state, a.content]))
+  assert.deepEqual(script, expected.map(s => s.actions.map(a => [a.type, a.text, a.target, a.state, a.content])))
+  return { ids, digest: createHash('sha256').update(JSON.stringify(script)).digest('hex') }
+}
+
+const input = JSON.parse(readFileSync(process.argv[2] || '/tmp/maic09.json'))
+const caps = await sdk.getCapabilities()
+assert.equal(caps.contractVersion, '0.35.0')
+assert.equal(input.contractVersion, caps.contractVersion)
+assert.equal(caps.runtimeVersion, '1.7.0')
+assert.equal(caps.principal.kind, 'user')
+assert.equal(caps.principal.ownerId, 'teacher01')
+const results = []
+for (const course of input.courses) {
+  const { course_id, plans } = course
+  assert(['physics_heat', 'maths_circles'].includes(course_id))
+  assert.equal(course.status, 'preview')
+  const scenes = plans.map(plan => {
+    assert.equal(plan.status, 'validated')
+    assert.equal(plan.upstream_snapshot, 'de331b9dcccf62d51475637292b091ef61f2c6c3')
+    const { type, title, order, content, actions } = plan.scene
+    return { type, title, order, actions, content: type === 'interactive' ? { ...content, html: widget(plan) } : content }
+  })
+  const zip = new JSZip()
+  const now = Date.now()
+  zip.file('manifest.json', JSON.stringify({
+    formatVersion: 1, exportedAt: new Date(now).toISOString(), appVersion: caps.runtimeVersion,
+    stage: { name: '[预演] ' + plans[0].title, description: course.source.path, language: 'zh-CN',
+      style: 'professional', createdAt: now, updatedAt: now },
+    agents: [], scenes, mediaIndex: {},
+  }))
+  const name = course_id + '.maic.zip'
+  const id = await restore(name, await zip.generateAsync({ type: 'nodebuffer' }))
+  console.log(course_id, origin + '/classroom/' + id)
+  const first = await inspect(id, scenes)
+  const { resource } = await sdk.startExport({ id, ...key(), body: { format: 'course-package' } })
+  const job = await finish(() => sdk.getExportSnapshot({ id: resource.id }))
+  const bytes = Buffer.from(await (await sdk.getExportContent({ id: job.id })).arrayBuffer())
+  assert.equal(bytes.length, job.bytes)
+  writeFileSync(dir + '/' + name, bytes, { mode: 0o600 })
+  const restored = await restore(name, bytes)
+  assert.notEqual(restored, id)
+  const second = await inspect(restored, scenes)
+  assert.equal(first.digest, second.digest)
+  results.push({ course_id, source: course.source, id, restored, digest: first.digest,
+    segments: plans.map((p, i) => ({ kp: p.kp_id, segment: p.segment_id, scene: p.scene.id,
+      runtimeScene: first.ids[i], restoredScene: second.ids[i], type: p.scene.type })) })
+}
+writeFileSync(dir + '/runtime.json', JSON.stringify(results, null, 2), { mode: 0o600 })

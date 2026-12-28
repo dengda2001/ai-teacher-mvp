@@ -1,3 +1,5 @@
+import { OpenMaicLesson } from './components/OpenMaicLesson'
+import { resolveTransportMode } from './api/transport'
 import { FigureMedia } from './components/FigureMedia'
 import { useEffect, useRef, useState } from 'react'
 import type { VisualView } from './api/contract'
@@ -72,6 +74,9 @@ function LessonView({ controller }: { controller: LessonController }) {
             railOpen={railOpen}
             onToggle={() => setRailOpen(!railOpen)}
           />
+          {resolveTransportMode() === 'live' && (
+            <OpenMaicLesson key={snapshot.lesson_id + '-' + snapshot.version} snapshot={snapshot} />
+          )}
           <Timeline
             snapshot={snapshot}
             state={state}
