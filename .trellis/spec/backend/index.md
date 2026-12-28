@@ -25,6 +25,7 @@ This directory contains guidelines for backend development. Fill in each file wi
 | [OpenMAIC Classroom Gateway](./openmaic-classroom.md) | Classroom commands/events, gate derivation, bypass/help routing, recovery and state separation | Active |
 | [OpenMAIC Voice Contract](./openmaic-voice.md) | TTS/ASR request fields, metadata/recording limits, cancel/late-response idempotency and fallback | Active |
 | [OpenMAIC Assessment & Hints](./openmaic-assessment.md) | Fixed four-level hints, question isolation, evidence audit, pending review and gate non-unlocking presentation | Active |
+| [OpenMAIC Remediation & Replay](./openmaic-remediation.md) | Shared remediation plans, isolated async jobs, whiteboard fallback, replay and recovery | Active |
 
 ---
 
