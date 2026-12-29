@@ -4,6 +4,7 @@ import type {
   ApiError,
   ChaptersResponse,
   MeResponse,
+  OpenLessonRequest,
   Prompt,
   Snapshot,
   StudentAction,
@@ -156,7 +157,7 @@ export interface LessonController {
   logout: () => void
   retryBoot: () => void
   getChapters: () => Promise<ChaptersResponse>
-  openLesson: (id: string, mode?: 'resume' | 'remedial') => void
+  openLesson: (id: string, mode?: 'resume' | 'remedial', assignment?: OpenLessonRequest['assignment']) => void
   nextLesson: (mode?: 'resume' | 'remedial') => void
   regrade: (submissionId: string) => void
   performAction: (actionId: string) => void
@@ -552,7 +553,7 @@ export function useLessonController(): LessonController {
     dispatch({ type: 'AUTH_REQUIRED' })
   }
 
-  async function openLessonInternal(isNext: boolean, chapterId?: string, mode?: 'resume' | 'remedial'): Promise<void> {
+  async function openLessonInternal(isNext: boolean, chapterId?: string, mode?: 'resume' | 'remedial', assignment?: OpenLessonRequest['assignment']): Promise<void> {
     if (busyRef.current) return
     const s = stateRef.current
     if (isNext && s.openingNext) return
@@ -563,6 +564,7 @@ export function useLessonController(): LessonController {
     let snapshot: Snapshot | null = null
     try {
       const res = await transport.openLesson({
+        ...(assignment && { assignment }),
         chapter_id: isNext ? s.snapshot?.chapter.id : chapterId,
         ...(mode === 'resume' && { resume_only: true }),
         ...(mode === 'remedial' && { remedial: true }),
@@ -586,7 +588,7 @@ export function useLessonController(): LessonController {
         dispatch({ type: 'AUTH_REQUIRED' })
         return
       }
-      if (errorStatus(error) === 403 || error.code === 'forbidden') {
+      if (!assignment && (errorStatus(error) === 403 || error.code === 'forbidden')) {
         dispatch({ type: 'FORBIDDEN', message: error.message || '没有权限访问该课次。' })
         return
       }
@@ -820,7 +822,7 @@ export function useLessonController(): LessonController {
     logout: () => void logout(),
     retryBoot: () => void boot(),
     getChapters: transport.getChapters,
-    openLesson: (id, mode) => void openLessonInternal(false, id, mode),
+    openLesson: (id, mode, assignment) => void openLessonInternal(false, id, mode, assignment),
     nextLesson: mode => void openLessonInternal(true, undefined, mode),
     regrade: submissionId => void regrade(submissionId),
     performAction,

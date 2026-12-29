@@ -1,4 +1,6 @@
-import { LessonAction } from './LessonAction'
+import type { LessonController } from '../state/useLessonController'
+import { ChapterAction, MyCourses } from './MyCourses'
+import { resolveTransportMode } from '../api/transport'
 import { useEffect, useState } from 'react'
 import type { ApiError, MeResponse, Snapshot, ChaptersResponse, ChapterSummary } from '../api/contract'
 import { LessonSummary } from './LessonSummary'
@@ -8,7 +10,7 @@ interface OpenLessonScreenProps {
   busy: boolean
   openError: ApiError | null
   openCompleteSnapshot: Snapshot | null
-  onOpen: (id: string, mode?: 'resume' | 'remedial') => void
+  onOpen: LessonController['openLesson']
   getChapters: () => Promise<ChaptersResponse>
   onLogout: () => void
 }
@@ -52,6 +54,10 @@ export function OpenLessonScreen({
         </div>
       </div>
 
+      {openError?.code === 'forbidden' && <p role="alert">{openError.message}</p>}
+      {me && resolveTransportMode() === 'live' && (
+        <MyCourses key={me.student_id + (openError?.code === 'forbidden' ? '-refresh' : '')} chapters={chapters} busy={busy} onOpen={onOpen} />
+      )}
       {isComplete ? (
         <div className="screen-card">
           <div className="eyebrow">章节完成</div>
@@ -74,7 +80,7 @@ export function OpenLessonScreen({
             </button>
           ) : chapters === null ? <p role="status">正在加载课程…</p> :
             chapters.length === 0 ? <p>暂时没有可学习的章节。</p> : null}
-          {openError && <p role="alert">{openError.message}</p>}
+          {openError && openError.code !== 'forbidden' && <p role="alert">{openError.message}</p>}
           {chapters?.map(chapter => (
             <div className="chapter-row" key={chapter.chapter_id}>
               <div>
@@ -82,16 +88,7 @@ export function OpenLessonScreen({
                 <h2>{chapter.title}</h2>
                 {chapter.next?.targets?.length ? <p>需要复习：{chapter.next.targets.join('、')}</p> : null}
               </div>
-              {chapter.next ? (
-                <LessonAction next={chapter.next} busy={busy} onOpen={mode => onOpen(chapter.chapter_id, mode)} />
-              ) : chapter.status === 'completed' || chapter.status === 'review' ? (
-                <span>{chapter.status === 'completed' ? '已完成' : '待复习'}</span>
-              ) : (
-                <button type="button" className="btn primary" disabled={busy}
-                  onClick={() => onOpen(chapter.chapter_id, chapter.status === 'active' ? 'resume' : undefined)}>
-                  {chapter.status === 'active' ? '继续学习（免费）' : '开始学习'}
-                </button>
-              )}
+              <ChapterAction chapter={chapter} busy={busy} onOpen={onOpen} />
             </div>
           ))}
           <p className="screen-note">

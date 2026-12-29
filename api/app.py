@@ -15,6 +15,7 @@ from . import openmaic
 from .errors import ApiError
 from .llm_setup import resolve_default_components
 from .service import COOKIE_NAME, BffService, TurnHandle
+from .student_courses import FAILURES, UNAVAILABLE, StudentCourses
 from .trace import JsonlTraceSink, resolve_trace_path
 from .teacher_workbench import router as teacher_workbench_router
 from .teacher_report import router as teacher_router
@@ -34,13 +35,15 @@ def _format_sse(event: dict[str, Any]) -> str:
     return f"{prefix}event: {event_type}\ndata: {data}\n\n"
 
 
-def _stream_response(handle: TurnHandle, ping_interval_s: float) -> StreamingResponse:
+def _stream_response(handle: TurnHandle, ping_interval_s: float, on_snapshot=None) -> StreamingResponse:
     def generator():
         index = 0
         while True:
             batch, done = handle.wait_events(index, timeout=ping_interval_s)
             if batch:
                 for event in batch:
+                    if on_snapshot and event.get("type") == "turn_completed" and event.get("snapshot"):
+                        on_snapshot(event["snapshot"])
                     yield _format_sse(event)
                     index += 1
                 continue
@@ -164,6 +167,17 @@ def create_app(
     app.state.service = service
     app.state.openmaic = openmaic.configured() if load_environment else None
     app.state.component_selection = selection
+    app.state.student_courses = None
+    if load_environment and (path := os.environ.get("MAIC_COURSES_CONFIG")):
+        try:
+            app.state.student_courses = StudentCourses(path, app.state.openmaic)
+        except (*FAILURES, OSError, AttributeError):
+            # A configured assignment restriction must never degrade to unrestricted rollout.
+            app.state.openmaic = None
+
+    def sync_assignment(student_id, snapshot):
+        if app.state.student_courses:
+            app.state.student_courses.sync(service, student_id, snapshot)
 
     def _teacher_headers(request: Request) -> dict[str, str] | None:
         if request.url.path.startswith("/api/teacher/"):
@@ -231,6 +245,22 @@ def create_app(
         student_id = _auth_student(request, service)
         return JSONResponse(content=service.me(student_id))
 
+    @app.get("/api/my-courses")
+    async def my_courses(request: Request):
+        student_id = _auth_student(request, service)
+        courses = app.state.student_courses
+        result = await run_in_threadpool(courses.listing, service, student_id) if courses else UNAVAILABLE
+        return JSONResponse(content=result, headers={"Cache-Control": "private, no-store"})
+
+    @app.get("/api/my-courses/lesson")
+    async def assigned_lesson(request: Request):
+        student_id = _auth_student(request, service)
+        courses = app.state.student_courses
+        if not courses:
+            raise errs.forbidden()
+        result = await run_in_threadpool(courses.lesson, service, student_id, dict(request.query_params))
+        return JSONResponse(content=result, headers={"Cache-Control": "private, no-store"})
+
     @app.get("/api/chapters")
     async def chapters(request: Request):
         student_id = _auth_student(request, service)
@@ -244,10 +274,16 @@ def create_app(
         if not isinstance(body, dict):
             raise errs.invalid_input("请求体必须是 JSON 对象。")
         chapter_id = body.get("chapter_id")
-        result = service.open_lesson(
-            student_id, chapter_id, remedial=body.get("remedial", False),
-            resume_only=body.get("resume_only", False),
-        )
+        options = dict(remedial=body.get("remedial", False), resume_only=body.get("resume_only", False))
+        if "assignment" in body:
+            courses = app.state.student_courses
+            if not courses:
+                raise errs.forbidden()
+            result = await run_in_threadpool(
+                courses.open_lesson, service, student_id, chapter_id, body["assignment"], **options
+            )
+        else:
+            result = service.open_lesson(student_id, chapter_id, **options)
         return JSONResponse(content=result)
 
     @app.post("/api/lessons/{lesson_id}/turn")
@@ -256,7 +292,7 @@ def create_app(
         _check_origin(request, service)
         body = await _read_json(request)
         handle = service.dispatch_turn(student_id, lesson_id, body)
-        return _stream_response(handle, service.ping_interval_s)
+        return _stream_response(handle, service.ping_interval_s, lambda snap: sync_assignment(student_id, snap))
 
     @app.post("/api/lessons/{lesson_id}/regrade")
     async def regrade(request: Request, lesson_id: str):
@@ -267,6 +303,8 @@ def create_app(
         if not isinstance(submission_id, str) or not submission_id.strip():
             raise errs.invalid_input("缺少 submission_id。", field="submission_id")
         snapshot = await run_in_threadpool(service.regrade, student_id, lesson_id, submission_id)
+        if app.state.student_courses:
+            await run_in_threadpool(sync_assignment, student_id, snapshot)
         return JSONResponse(content=snapshot)
 
     @app.api_route("/api/lessons/{lesson_id}/openmaic", methods=["GET", "POST"])
@@ -286,6 +324,8 @@ def create_app(
     async def state(request: Request, lesson_id: str):
         student_id = _auth_student(request, service)
         snapshot = service.get_state(student_id, lesson_id)
+        if app.state.student_courses:
+            await run_in_threadpool(sync_assignment, student_id, snapshot)
         return JSONResponse(content=snapshot)
 
     @app.get("/api/trace")

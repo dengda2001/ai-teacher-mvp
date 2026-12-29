@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>课程分配 · 教师工作台</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header>
+    <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#187563"/><path d="M6 8q6 0 10 3 4-3 10-3v15q-6 0-10 3-4-3-10-3z" fill="#fff"/><path d="M16 11v15" stroke="#187563" stroke-width="2"/></svg>
+    <strong>教师工作台</strong><span id="demo" hidden>演示数据</span><span id="teacher"></span>
+  </header>
+  <main>
+    <div class="row"><h1>课程分配</h1><button id="reload">刷新数据</button></div>
+    <div id="message" role="status">正在读取课程…</div>
+    <div id="workspace" hidden>
+      <section><h2>学生 <small id="count"></small></h2>
+        <input id="search" type="search" aria-label="搜索学生" placeholder="搜索姓名或学号">
+        <div id="students"></div>
+      </section>
+      <section class="middle">
+        <div class="row"><h2>课程目录</h2><button id="clear">清空选择</button></div>
+        <div id="catalog"></div>
+        <footer>
+          <div id="summary"></div>
+          <div class="row"><button id="revoke">撤销分配</button><button id="assign">分配课程</button></div>
+        </footer>
+      </section>
+      <section><h2 id="name"></h2><div id="progress"></div></section>
+    </div>
+  </main>
+</body>
+</html>

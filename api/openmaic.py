@@ -12,6 +12,7 @@ from api.view import kp_ext
 from app.openmaic_assessment import AssessmentError, feedback_presentation, next_hint_request
 from app.openmaic_authoring import Slot, _digest, _json
 from app.openmaic_bridge import EVENT_TYPES
+from app.openmaic_courses import Actor
 from app.openmaic_classroom import ClassroomController, map_formal_submit
 from app.openmaic_remediation import Remediation, require_learned_scene
 from app.openmaic_rollout import Blocker, Rollout
@@ -81,12 +82,21 @@ class Gateway:
     def __init__(self, rollout, runtime_courses, *, runtime_scenes=None):
         self.runtime_scenes = runtime_scenes or {}
         self.rollout = rollout
+        self.assignments = None
         if not isinstance(runtime_courses, dict) or not all(
             isinstance(mapping, dict) for mapping in runtime_courses.values()
         ):
             raise ValueError("invalid runtime mapping")
         self.runtime_courses = runtime_courses
         self.executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="maic-remediation")
+
+    def runtime_id(self, book, rev):
+        runtime_id = self.runtime_courses.get(book, {}).get(str(rev))
+        if (isinstance(runtime_id, str) and re.fullmatch(r"[a-zA-Z0-9_-]+", runtime_id)
+                and sum(value == runtime_id for mapping in self.runtime_courses.values()
+                        for value in mapping.values()) == 1):
+            return runtime_id
+        return None
 
     def _remediation(self, room, service, textbook):
         return Remediation(Path(str(self.rollout.path) + ".remediation"), room, service,
@@ -112,6 +122,10 @@ class Gateway:
         with service._store() as store:
             store.conn.execute("BEGIN")
             session = service._session_for_student(store, student_id, lesson_id)
+            if self.assignments:
+                user = store.bff.get_student(student_id)
+                if not user or user["role"] != 0 or user["tenant_id"] != session["tenant_id"]:
+                    return {"available": False}
             snap = service._build_snapshot_for_session(store, session)
             info = snap["lesson"].get("plan") or {}
             if info.get("mode") != "versioned":
@@ -126,10 +140,8 @@ class Gateway:
                 if not row:
                     return {"available": False}
                 book, rev = row["book"], row["revision"]
-                runtime_id = self.runtime_courses.get(book, {}).get(str(rev))
-                if (not isinstance(runtime_id, str) or not re.fullmatch(r"[a-zA-Z0-9_-]+", runtime_id)
-                        or sum(value == runtime_id for mapping in self.runtime_courses.values()
-                               for value in mapping.values()) != 1):
+                runtime_id = self.runtime_id(book, rev)
+                if not runtime_id:
                     raise Blocker(book, rev, "runtime_missing")
                 targets = {t["target"]: [s["segment_id"] for s in t["segments"]] for t in fixed["targets"]}
                 for kp in row["chapters"][chapter]:
@@ -140,6 +152,13 @@ class Gateway:
                 plans = [dict(p, kp_id=anchors[p["target"]]) for p in row["plans"]]
                 binding = dict(tenant_id=tenant, student_id=student, lesson_id=lesson_id,
                                plan_version_id=info["version_id"], course_id=book, course_version=rev)
+                if self.assignments:
+                    revision = self.assignments.open_room(
+                        Actor(tenant, "student", student), chapter, row, snap, anchors, opening=body is None
+                    )
+                    if not revision:
+                        return {"available": False}
+                    binding["assignment_revision"] = revision
                 scope = _digest(binding)
                 saved = db.execute("SELECT state FROM room_state WHERE scope=?", (scope,)).fetchone()
                 room = ClassroomController(binding, plans, snapshot=snap,

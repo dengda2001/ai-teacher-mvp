@@ -11,9 +11,14 @@ from pathlib import Path
 from api.app import create_app
 from api.dev_components import DevGrader, DevPlanner, DevTeacher
 from api.openmaic import Gateway
+from api.student_courses import StudentCourses
 from app.ch23_source import CHAPTER_CODE
 from app.course_import import stage_course
 from app.openmaic_authoring import Slot
+from app.openmaic_conversion import PILOTS
+from app.openmaic_courses import Courses
+from app.openmaic_new_book import NewBook
+from app.openmaic_questions import Questions
 from app.openmaic_rollout import Rollout
 from app.seed import seed_ch23
 from llm.types import LLMResponse, LLMUsage
@@ -78,6 +83,42 @@ def prepare(directory):
     print(preview)
 
 
+class RehearsalBook(NewBook):
+    def _paths(self, conn):
+        return [path for path, _ in PILOTS]
+
+
+def assignments(directory):
+    """Publish just the two offline pilot targets inside a prepared disposable rehearsal."""
+    db = directory / "courses.sqlite"
+    config_path = directory / "courses.json"
+    if (db.exists() or config_path.exists() or not (directory / "preview.json").is_file()
+            or not (directory / "authoring.sqlite").is_file() or db.is_symlink() or config_path.is_symlink()):
+        raise ValueError("use a fresh prepared rehearsal")
+    queue, _ = queue_at(directory)
+    teacher = "本地演练教师"
+    repo = Questions(RehearsalBook(db), teacher)
+    for entry in repo.book.sync()["files"]:
+        repo.book.approve(entry["revision"], teacher)
+    courses = []
+    for (path, target), book in PILOTS.items():
+        repo.lessons.approve(repo.lessons.draft(path, target), teacher)
+        row = queue.published(book)
+        native = dict(chapter=path, kp=target, chapter_id=CHAPTERS[book], revision=row["revision"])
+        title, subject = ("电流的热效应", "物理") if book == "physics_heat" else ("圆与扇形", "数学")
+        courses.append(dict(id=book, title=title, subject=subject, chapters=[path], native=[native]))
+    draft = repo.draft([p for p, _ in PILOTS], targets=PILOTS, actor=teacher)
+    revision = repo.publish(draft, actor=teacher)
+    config = dict(tenant="1", teacher=teacher, students={"2": "演练学生"}, courses=courses,
+                  revision=revision, evidence="isolated rehearsal only; no production acceptance")
+    service = Courses(repo, **config)
+    service.change(service.teacher, "assign", "2", [
+        dict(course=book, revision=revision, chapter=path, kp=target)
+        for (path, target), book in PILOTS.items()])
+    config_path.write_text(json.dumps(dict(config, db=str(db.resolve())), ensure_ascii=False))
+    print(config_path)
+
+
 def build_app(directory):
     if not all((directory / item).is_file() and not (directory / item).is_symlink()
                for item in ("teaching.sqlite", "authoring.sqlite", "preview.json", "runtime.json")):
@@ -105,12 +146,14 @@ def build_app(directory):
                      session_secret=secrets.token_hex(32), trace_path=str(directory / "trace.jsonl"),
                      allowed_origins=["http://127.0.0.1:5173", "http://localhost:5173"])
     app.state.openmaic = Gateway(queue, courses, runtime_scenes=scenes)
+    if (directory / "courses.json").is_file():
+        app.state.student_courses = StudentCourses(directory / "courses.json", app.state.openmaic)
     return app
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("operation", choices=["prepare", "serve"])
+    parser.add_argument("operation", choices=["prepare", "assignments", "serve"])
     parser.add_argument("--directory", type=Path, required=True)
     parser.add_argument("--port", type=int, default=18109)
     args = parser.parse_args()
@@ -119,6 +162,8 @@ if __name__ == "__main__":
         parser.error("use a new directory immediately below the temporary root")
     if args.operation == "prepare":
         prepare(root)
+    elif args.operation == "assignments":
+        assignments(root)
     else:
         import uvicorn
         uvicorn.run(build_app(root), host="127.0.0.1", port=args.port)

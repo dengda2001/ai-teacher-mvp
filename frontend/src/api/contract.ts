@@ -776,6 +776,7 @@ export interface ChaptersResponse {
 
 /** POST /api/lessons → application/json（纯 JSON，非 SSE）；错误同样为 ErrorResponse JSON。 */
 export interface OpenLessonRequest {
+  assignment?: { course: string; revision: string; chapter: string; kp: string };
   /** 可选：指定章节（不透明 id；省略时按目录顺序选首章）。 */
   chapter_id?: string;
   remedial?: boolean;

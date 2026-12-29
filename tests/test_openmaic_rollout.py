@@ -8,7 +8,8 @@ from fastapi.testclient import TestClient
 
 from api.openmaic import Gateway
 from app.ch23_source import CHAPTER_CODE
-from scripts.openmaic_local import build_app, prepare, stage_maths
+from scripts.openmaic_local import assignments, build_app, prepare, stage_maths
+from app.openmaic_courses import Courses
 from app.openmaic_authoring import Slot
 from app.openmaic_rollout import Rollout
 from scripts.openmaic_preview import course_input, preview
@@ -32,7 +33,7 @@ class RolloutTest(ApiTestBase):
         with closing(sqlite3.connect(self.db)) as db, db:
             return stage_maths(db)
 
-    def test_loopback_rehearsal_scene_mapping(self):
+    def rehearsal(self):
         directory = self.db.parent / "rehearsal"
         prepare(directory)
         courses = json.loads((directory / "preview.json").read_text())["courses"]
@@ -46,6 +47,11 @@ class RolloutTest(ApiTestBase):
                                             for i, p in enumerate(course["plans"])]))
         path = directory / "runtime.json"
         path.write_text(json.dumps(inventory))
+        return directory, inventory
+
+    def test_loopback_rehearsal_scene_mapping(self):
+        directory, inventory = self.rehearsal()
+        path = directory / "runtime.json"
         app = build_app(directory)
         self._services.append(app.state.service)
         self.client = TestClient(app)
@@ -68,6 +74,66 @@ class RolloutTest(ApiTestBase):
         path.write_text(json.dumps(inventory))
         with self.assertRaisesRegex(ValueError, "reimport"):
             build_app(directory)
+
+    def test_student_assignments(self):
+        listing = "/api/my-courses"
+        lesson = listing + "/lesson"
+        self.assertEqual(self.client.get(listing).json(), dict(available=False, assignments=[]))
+        directory, _ = self.rehearsal()
+        assignments(directory)
+        app = build_app(directory)
+        self._services.append(app.state.service)
+        teacher = Courses.from_config(directory / "courses.json")
+        self.client = TestClient(app)
+        self.assertEqual(self.client.get(listing).status_code, 401)
+        self.assertEqual(self.client.get(lesson).status_code, 401)
+        self.login(self.client)
+        response = self.client.get(listing)
+        self.assertIn("no-store", response.headers["cache-control"])
+        data = response.json()
+        self.assertTrue(data["available"])
+        self.assertNotIn(teacher.teacher.id, response.text)
+        self.assertEqual({r["chapter_id"] for r in data["assignments"]}, {CHAPTER_CODE, "maths-circles"})
+        for row in sorted(data["assignments"], key=lambda r: r["chapter_id"]):
+            item = {k: row[k] for k in ("course", "revision", "chapter", "kp")}
+            self.assertNotIn("student", row)
+            projected = self.client.get(lesson, params=item).json()
+            self.assertTrue(projected["plans"])
+            for question in projected["questions"]:
+                self.assertNotIn("answers", question)
+                self.assertNotIn("explanations", question)
+            for bad in [dict(item, student="3"), dict(item, revision="old"), dict(item, kp="unknown")]:
+                self.assertEqual(self.client.get(lesson, params=bad).status_code, 403)
+            body = dict(chapter_id=row["chapter_id"], assignment=item)
+            teacher.change(teacher.teacher, "revoke", "2", [item])
+            self.assertEqual(self.client.post("/api/lessons", json=body).status_code, 403)
+            teacher.change(teacher.teacher, "assign", "2", [item])
+            stale = dict(body, assignment=dict(item, revision="stale"))
+            self.assertEqual(self.client.post("/api/lessons", json=stale).status_code, 403)
+            response = self.client.post("/api/lessons", json=body)
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertTrue(response.json()["created"])
+            self.open(row["chapter_id"])
+            self.assertEqual(self.room["binding"]["assignment_revision"], teacher.revision)
+            self.assertEqual(self.room["binding"]["course_id"], row["course"])
+            teacher.change(teacher.teacher, "revoke", "2", [item])
+            self.assertEqual(self.client.get(lesson, params=item).status_code, 403)
+            self.assertFalse(self.client.get(self.url).json()["available"])
+            self.assertFalse(self.client.post(self.url, json={}).json()["available"])
+            self.assertEqual(len(self.client.get(listing).json()["assignments"]), 1)
+            teacher.change(teacher.teacher, "assign", "2", [item])
+            self.assertTrue(self.client.get(self.url).json()["available"])
+        # Circles is explanation-only. Finish the real BFF turn flow, without a client progress API.
+        for _ in range(25):
+            snap = self.state(self.client, self.lesson)
+            if snap["progress"]["kps"][0]["status"] == "passed":
+                break
+            self.assertEqual(snap["prompt"]["kind"], "continue")
+            self.turn(self.client, self.lesson, self.action("continue", snap["version"]))
+        self.assertEqual({a["course"]: a["completed"] for a in teacher.dashboard(teacher.teacher)["assignments"]},
+                         {"physics_heat": False, "maths_circles": True})
+        self.assertEqual(self.client.post(listing, json=dict(completed=True)).status_code, 405)
+        self.assertEqual(sum(a["action"] == "complete" for a in teacher.dashboard(teacher.teacher)["audit"]), 1)
 
     def release(self, book, code, parent=None):
         q = self.queue

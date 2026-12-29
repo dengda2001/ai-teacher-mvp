@@ -865,3 +865,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .figure-dialog::backdrop { background: rgb(16 26 42 / 68%); }
 .figure-dialog .btn { display: block; margin: 0 0 8px auto; }
 .figure-dialog img { display: block; width: 100%; max-height: calc(96dvh - 80px); object-fit: contain; }
+
+.my-courses { overflow-wrap: anywhere; border-top: 4px solid var(--accent); }
+.course-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.course-done { color: var(--green); background: var(--green-soft); padding: 4px 8px; border-radius: 6px; font: 13px var(--sans); }
+.course-reading { padding: 4px 20px; margin-bottom: 16px; border-radius: 10px; background: var(--surface-2); line-height: 1.8; }
+.screen:has(.my-courses) > .screen-card { max-width: 760px; flex-shrink: 0; }

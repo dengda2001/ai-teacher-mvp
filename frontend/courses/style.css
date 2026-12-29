@@ -1,0 +1,58 @@
+* { box-sizing:border-box }
+body { margin:0; background:#f4f6f7; color:#182f39; font:14px/1.55 system-ui,sans-serif; overflow-wrap:anywhere; --green:#146b59; --line:#e1e8ea }
+header,.row,footer,label,.student { display:flex; align-items:center; gap:10px }
+header { background:white; padding:16px 4%; font-size:17px; border-bottom:1px solid var(--line) }
+#teacher { margin-left:auto; font-size:14px }
+#demo { color:#8b5408; background:#fff3dc; border-radius:6px; font-size:12px; padding:3px 8px; white-space:nowrap }
+main { width:94%; max-width:1480px; margin:24px auto }
+.row,footer { justify-content:space-between }
+h1,h2,p { margin:0 }
+h1 { font-size:26px }
+h2 { font-size:17px }
+small,#message,p { font-weight:400; color:#5c707b }
+#message { min-height:36px; padding:5px 0 }
+#message.error { color:#a02d23 }
+#workspace:not([hidden]) { display:grid; grid-template-columns:minmax(200px,1fr) minmax(430px,2.35fr) minmax(255px,1.35fr); gap:18px }
+section { background:white; border:1px solid var(--line); border-radius:15px; padding:20px; height:max(510px,calc(100dvh - 205px)); min-width:0; overflow:auto }
+button,input { font:inherit; color:inherit; background:white; border:1px solid #cedbdd; padding:8px 13px; border-radius:8px }
+button,label { cursor:pointer }
+button:hover:enabled,label:hover { background:#f1f7f5 }
+button:disabled { opacity:.45; cursor:default }
+#assign { color:white; background:var(--green); border-color:var(--green) }
+#assign:hover:enabled { background:#0c5345 }
+#revoke:enabled { color:#aa3929 }
+#clear { color:var(--green); border:none; padding:6px }
+#search { width:100%; margin:16px 0 }
+.student { text-align:left; border:none; width:100%; margin-bottom:6px; padding:12px 10px }
+.student[aria-pressed=true],.student[aria-pressed=true]:hover { color:var(--green); background:#e4f4ee; font-weight:600 }
+.avatar { border-radius:50%; flex:none; display:grid; place-items:center; width:36px; height:36px; background:#eef1fa; color:#425b8c }
+[aria-pressed=true] .avatar { background:var(--green); color:white }
+small { font-size:12px }
+.student small,label small { display:block }
+.middle { display:flex; flex-direction:column }
+#catalog { flex:1; overflow:auto; margin:12px -8px; padding:0 8px }
+label { border-radius:7px; padding:10px; font-weight:600 }
+.subject { background:#edf2f6; color:#29496b }
+.course { margin-left:12px }
+.chapter { margin-left:24px; border-top:1px solid var(--line); border-radius:0 }
+.lesson { margin-left:44px; font-weight:400 }
+input[type=checkbox] { margin:0; width:17px; height:17px; accent-color:var(--green); flex:none }
+em { color:var(--green); font:12px system-ui; margin-left:auto; white-space:nowrap }
+footer { padding-top:14px; border-top:1px solid var(--line); flex-wrap:wrap }
+.stats { background:#164e4a; color:white; border-radius:12px; margin:17px 0; padding:18px }
+.stats strong { font-size:28px; display:block }
+progress { width:100%; height:10px; accent-color:#8ce1bd }
+.record { margin-top:18px; border-top:1px solid var(--line); padding-top:13px }
+.record p { margin:6px 0 }
+.record .row { margin:9px 0 }
+@media(max-width:1000px) {
+  #workspace:not([hidden]) { grid-template-columns:1fr }
+  section { height:auto; padding:15px }
+  #students { max-height:155px; overflow:auto }
+  #catalog { flex:auto; max-height:55dvh }
+  .lesson { margin-left:26px }
+  .chapter { margin-left:16px }
+  .course { margin-left:7px }
+  header { font-size:15px }
+  footer .row { flex:1; justify-content:end; white-space:nowrap }
+}
