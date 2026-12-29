@@ -42,12 +42,26 @@ async function restore(name, bytes) {
   return (await finish(() => sdk.getImportSnapshot({ id }))).courseId
 }
 
-async function inspect(id, expected) {
+async function inspect(id, expected, chapterName) {
   const snapshot = await sdk.getCourseSnapshot({ id })
   assert(snapshot.owned)
+  if (chapterName) assert.equal(snapshot.name, chapterName)
   assert.deepEqual(snapshot.scenes.map(s => s.type), expected.map(s => s.type))
   const ids = snapshot.scenes.map(s => s.id)
-  const { scenes } = await sdk.getCourseScenes({ id, ids: ids.join(',') })
+  const scenes = []
+  while (scenes.length < ids.length) {
+    const batch = await sdk.getCourseScenes({ id, ids: ids.slice(scenes.length, scenes.length + 10).join(',') })
+    assert(batch.scenes.length, 'Runtime returned an empty scene batch')
+    scenes.push(...batch.scenes)
+  }
+  if (chapterName) {
+    for (const [i, scene] of scenes.entries()) {
+      assert.equal(scene.content.title, expected[i].title)
+      if (expected[i].type === 'interactive') {
+        assert(scene.content.content.html === expected[i].content.html, 'Interactive HTML changed at page ' + (i + 1))
+      }
+    }
+  }
   assert.deepEqual(scenes.map(s => s.id), ids)
   const script = scenes.map(s => s.content.actions.map(a => [a.type, a.text, a.target, a.state, a.content]))
   assert.deepEqual(script, expected.map(s => s.actions.map(a => [a.type, a.text, a.target, a.state, a.content])))
@@ -62,9 +76,21 @@ assert.equal(caps.runtimeVersion, '1.7.0')
 assert.equal(caps.principal.kind, 'user')
 assert.equal(caps.principal.ownerId, 'teacher01')
 const results = []
+const chapters = input.courses.some(c => c.course_id === 'chem_equilibrium')
+if (chapters) {
+  assert.deepEqual(input.courses.map(c => c.course_id).sort(), ['chem_equilibrium', 'maths_circles', 'physics_heat'])
+  for (const course of input.courses) {
+    assert(course.title?.trim() && course.source.revision && course.plans.length)
+    course.plans.forEach((plan, i) => {
+      assert.equal(plan.source_revision, course.source.revision)
+      assert.equal(plan.scene.order, i + 1)
+    })
+  }
+}
 for (const course of input.courses) {
   const { course_id, plans } = course
-  assert(['physics_heat', 'maths_circles'].includes(course_id))
+  if (!chapters) assert(['physics_heat', 'maths_circles'].includes(course_id))
+  const chapterName = chapters ? '[预演] ' + course.title : undefined
   assert.equal(course.status, 'preview')
   const scenes = plans.map(plan => {
     assert.equal(plan.status, 'validated')
@@ -76,14 +102,14 @@ for (const course of input.courses) {
   const now = Date.now()
   zip.file('manifest.json', JSON.stringify({
     formatVersion: 1, exportedAt: new Date(now).toISOString(), appVersion: caps.runtimeVersion,
-    stage: { name: '[预演] ' + plans[0].title, description: course.source.path, language: 'zh-CN',
+    stage: { name: chapterName ?? '[预演] ' + plans[0].title, description: course.source.path, language: 'zh-CN',
       style: 'professional', createdAt: now, updatedAt: now },
     agents: [], scenes, mediaIndex: {},
   }))
   const name = course_id + '.maic.zip'
   const id = await restore(name, await zip.generateAsync({ type: 'nodebuffer' }))
   console.log(course_id, origin + '/classroom/' + id)
-  const first = await inspect(id, scenes)
+  const first = await inspect(id, scenes, chapterName)
   const { resource } = await sdk.startExport({ id, ...key(), body: { format: 'course-package' } })
   const job = await finish(() => sdk.getExportSnapshot({ id: resource.id }))
   const bytes = Buffer.from(await (await sdk.getExportContent({ id: job.id })).arrayBuffer())
@@ -91,9 +117,9 @@ for (const course of input.courses) {
   writeFileSync(dir + '/' + name, bytes, { mode: 0o600 })
   const restored = await restore(name, bytes)
   assert.notEqual(restored, id)
-  const second = await inspect(restored, scenes)
+  const second = await inspect(restored, scenes, chapterName)
   assert.equal(first.digest, second.digest)
-  results.push({ course_id, rehearsal_sha256: course.rehearsal_sha256, source: course.source, id, restored, digest: first.digest,
+  results.push({ course_id, chapterName, rehearsal_sha256: course.rehearsal_sha256, source: course.source, id, restored, digest: first.digest,
     segments: plans.map((p, i) => ({ kp: p.kp_id, role: p.role, segment: p.segment_id, scene: p.scene.id,
       runtimeScene: first.ids[i], restoredScene: second.ids[i], type: p.scene.type })) })
 }
