@@ -27,6 +27,7 @@ This directory contains guidelines for backend development. Fill in each file wi
 | [OpenMAIC Assessment & Hints](./openmaic-assessment.md) | Fixed four-level hints, question isolation, evidence audit, pending review and gate non-unlocking presentation | Active |
 | [OpenMAIC Remediation & Replay](./openmaic-remediation.md) | Shared remediation plans, isolated async jobs, whiteboard fallback, replay and recovery | Active |
 | [OpenMAIC Authoring, Review & Publication](./openmaic-authoring.md) | Durable batch jobs, leases, cost audit, review blockers, revision publication and rollback | Active |
+| [OpenMAIC Question Linking](./openmaic-question-linking.md) | Immutable source question projections, teacher review, release revisions, and LangGraph submit boundary | Active |
 
 ---
 
