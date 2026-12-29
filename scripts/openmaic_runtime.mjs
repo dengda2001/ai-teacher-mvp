@@ -70,7 +70,7 @@ for (const course of input.courses) {
     assert.equal(plan.status, 'validated')
     assert.equal(plan.upstream_snapshot, 'de331b9dcccf62d51475637292b091ef61f2c6c3')
     const { type, title, order, content, actions } = plan.scene
-    return { type, title, order, actions, content: type === 'interactive' ? { ...content, html: widget(plan) } : content }
+    return { type, title, order, actions, content: type === 'interactive' && plan.role !== 'reading' ? { ...content, html: widget(plan) } : content }
   })
   const zip = new JSZip()
   const now = Date.now()
@@ -94,7 +94,7 @@ for (const course of input.courses) {
   const second = await inspect(restored, scenes)
   assert.equal(first.digest, second.digest)
   results.push({ course_id, rehearsal_sha256: course.rehearsal_sha256, source: course.source, id, restored, digest: first.digest,
-    segments: plans.map((p, i) => ({ kp: p.kp_id, segment: p.segment_id, scene: p.scene.id,
+    segments: plans.map((p, i) => ({ kp: p.kp_id, role: p.role, segment: p.segment_id, scene: p.scene.id,
       runtimeScene: first.ids[i], restoredScene: second.ids[i], type: p.scene.type })) })
 }
 writeFileSync(dir + '/runtime.json', JSON.stringify(results, null, 2), { mode: 0o600 })

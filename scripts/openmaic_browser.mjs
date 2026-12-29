@@ -25,8 +25,11 @@ async function check(course, mobile) {
   const press = locator => mobile ? locator.tap() : locator.click()
   const playing = async () => (await play.getAttribute('aria-label')) === 'Pause'
   const toggle = async active => {
-    if (await playing() !== active) await press(play)
-    await expect(play).toHaveAttribute('aria-label', active ? 'Pause' : 'Play', { timeout: 10000 })
+    // On a cold import hydration or progress restoration may consume the first click.
+    await expect(async () => {
+      if (await playing() !== active) await press(play)
+      await expect(play).toHaveAttribute('aria-label', active ? 'Pause' : 'Play', { timeout: 1800 })
+    }).toPass({ timeout: 12000, intervals: [450, 900] })
   }
   page.setDefaultTimeout(15000)
   await page.route('**/*', route =>
@@ -36,6 +39,7 @@ async function check(course, mobile) {
     await play.waitFor({ timeout: 60000 })
     const number = page.locator('[data-canvas-page-number]').first()
     await number.waitFor({ state: 'attached' })
+    await page.waitForTimeout(900) // Let the classroom restore its playback position.
     await toggle(false)
     for (let i = Number(await number.textContent()); i > 1; i--) {
       await press(tool('previous'))
@@ -101,6 +105,35 @@ async function check(course, mobile) {
     log({ actions: await body.getAttribute('data-actions'), elapsed })
     assert(elapsed >= 4200 && elapsed < 6500)
     await shot('cleared')
+    if (course.segments[index + 1]?.role === 'reading') {
+      await press(tool('next'))
+      await expect(page.locator('[data-canvas-page-number]').first()).toHaveText(String(index + 2).padStart(2, '0'))
+      let reader
+      await expect.poll(async () => {
+        for (const f of page.frames()) {
+          if (f !== page.mainFrame() && await f.locator('main#reading').count()) reader = f
+        }
+        return Boolean(reader)
+      }).toBe(true)
+      await toggle(true)
+      await expect(reader.locator('main .active').first()).toBeVisible({ timeout: 30000 })
+      await toggle(false)
+      const images = reader.locator('main img')
+      const count = await images.count()
+      if (course.course_id === 'maths_circles') {
+        assert(count > 0)
+        await expect.poll(() => images.evaluateAll(nodes => nodes.every(img => img.naturalWidth > 0))).toBe(true)
+        for (const [control, output] of [['#sectorA', '#sectorMetrics'], ['#degRadSlider', '#degRadRadOut']]) {
+          const initial = await reader.locator(output).innerText()
+          await reader.locator(control).press('ArrowRight')
+          await expect(reader.locator(output)).not.toHaveText(initial)
+        }
+      } else await expect(reader.locator('main')).toContainText('Collisions transfer energy')
+      await shot('reading')
+      log({ reading: true, images: count })
+      await press(tool('previous'))
+      await expect(page.locator('[data-canvas-page-number]').first()).toHaveText(String(index + 1).padStart(2, '0'))
+    }
     await press(tool('previous'))
     await expect(page.locator('[data-canvas-page-number]').first()).toHaveText(String(index).padStart(2, '0'))
     await toggle(true)

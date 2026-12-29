@@ -47,7 +47,7 @@ export function widget(plan) {
   const { targets, variables } = plan.evidence.action
   const controls = variables.map(({ name }, i) => [name, targets[i]])
   const options = { controls, targets, duration: plan.playback_policy.effect_auto_clear_ms }
-  const prediction = plan.evidence.prediction.prompt.replaceAll('&', '&amp;').replaceAll('<', '&lt;')
+  const prediction = (plan.evidence.prediction?.prompt ?? "").replaceAll('&', '&amp;').replaceAll('<', '&lt;')
   return plan.scene.content.html.replace('<body>', `<style>
     body{font:clamp(14px,2vw,20px)/1.35 system-ui;color:#153655;margin:0 auto;width:92%;max-width:740px}
     h2,p{margin:.45em 0}label{display:grid;align-items:center;grid-template-columns:7em minmax(0,1fr) 3em;gap:.55em}
