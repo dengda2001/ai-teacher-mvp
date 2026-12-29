@@ -24,10 +24,19 @@ contract=`source-units-v1:new-book-v1`，version=`3`。未调用 `approve` 或 `
 
 - 仅 New Book：`didnt check/Maths/1. real_numbers.html`
 - 仅 review：无
-- 共同路径：48；sha256 相同 39；sha256 不同 9
-- 不同哈希路径：`Maths/3. length_area_volume.html`、`ch18_static_electricity.html`、`ch19_potential_difference.html`、`ch23_heating_effect_of_an_electric_current.html`、`didnt check/Maths/10. probability_and_statistics.html`、`didnt check/Maths/12. trigonometry.html`、`didnt check/Maths/13. coordinate_geometry_line.html`、`didnt check/Maths/17. proof_by_induction.html`、`didnt check/Maths/9. integral_calculus.html`
+- 共同路径：48；按 manifest/report 与 review.sqlite 的 `path → sha256` 对照，48/48 一致
+- 仅 New Book：`didnt check/Maths/1. real_numbers.html`
+- 仅 review：无
 
-以上差集仅作为只读证据，不触发同步、覆盖或批准；哈希值未在本记录展开，避免报告膨胀，原始报告仍只在本地忽略目录。
+### sha256 复核命令与结论（MAIC15 启动复核）
+
+复核命令（按字节读取源 HTML，避免文本解码口径差异）：
+
+```text
+python3 -c 'import sqlite3,json,hashlib,pathlib; a={i["path"]:i["sha256"] for i in json.load(open("data/openmaic.local/manifest-2.json"))["files"]}; b=dict(sqlite3.connect("file:data/bank-review-media-v4/review.sqlite?mode=ro",uri=True).execute("select path,sha256 from chapter")); print(len(a),len(b),sum(a.get(k)==v for k,v in b.items()),sum(hashlib.sha256((pathlib.Path("data/source/new-book")/k).read_bytes()).hexdigest()==v for k,v in a.items()))'
+```
+
+输出：`49 48 48 49`。结论是 review.sqlite 覆盖 New Book 的 48 个共同路径且全部哈希一致；唯一缺失路径为 `didnt check/Maths/1. real_numbers.html`，不是内容哈希差异。以上差集仅作为只读证据，不触发同步、覆盖或批准。
 
 ## 安全与限制
 
