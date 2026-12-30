@@ -18,9 +18,22 @@
   "commit": null,
   "pr_url": null,
   "subtasks": [],
-  "children": [],
+  "children": [
+    "12-30-maic-15d-0-heat-practice",
+    "12-30-maic-15d-1-scaffold-removal",
+    "12-30-maic-15d-2-formal-quiz",
+    "12-30-maic-15d-3-three-course-mobile-acceptance"
+  ],
   "parent": "12-28-openmaic-integration",
   "relatedFiles": [],
   "notes": "",
-  "meta": {"depends_on": ["maic-15a-teacher-script", "maic-15b-lesson-anchors-visual-interaction", "maic-15c-coherent-teaching-branch-feedback"], "execution_order": "15D", "next": "maic-16-teacher-side-by-side-regeneration"}
+  "meta": {
+    "depends_on": [
+      "maic-15a-teacher-script",
+      "maic-15b-lesson-anchors-visual-interaction",
+      "maic-15c-coherent-teaching-branch-feedback"
+    ],
+    "execution_order": "15D",
+    "next": "maic-16-teacher-side-by-side-regeneration"
+  }
 }
