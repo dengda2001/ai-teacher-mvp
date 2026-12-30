@@ -1,0 +1,42 @@
+{
+  "id": "maic-15c-2d-guided-spec-pipeline",
+  "name": "maic-15c-2d-guided-spec-pipeline",
+  "title": "MAIC-15C-2D guided-board 候选生成与教师审核版本库",
+  "description": "通用管线：从任意知识点 15A 讲稿与来源引文生成 openmaic-guided-board/1 候选 spec（LLM + 严格校验 + 重试/缓存/预算/无答案泄漏），并提供 append-only/审批/回滚的教师版本库与 CLI；不针对单一课程写分支。",
+  "status": "completed",
+  "dev_type": "feature",
+  "scope": "OpenMAIC guided-board authoring pipeline",
+  "package": "app/openmaic_guided_spec.py",
+  "priority": "P0",
+  "creator": "dd",
+  "assignee": "dd",
+  "createdAt": "2026-12-30",
+  "completedAt": "2026-12-30",
+  "branch": "docs/openmaic-integration-plan",
+  "base_branch": "docs/openmaic-integration-plan",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": "12-30-maic-15c-2-dynamic-board-animation",
+  "relatedFiles": [
+    "prompts/openmaic/guided_board/system.md",
+    "app/openmaic_guided_spec.py",
+    "scripts/openmaic_guided_spec.py",
+    "tests/test_openmaic_guided_spec.py"
+  ],
+  "notes": "通用 guided-board spec 生成/校验/重试/缓存/预算 + SQLite 教师审核版本库 + CLI 完成；已用 filament KP 真实生成并校验通过（候选未自动批准）。",
+  "meta": {
+    "depends_on": [
+      "maic-15a-teacher-script",
+      "maic-15c-2b-guided-board",
+      "maic-15c-2c-guided-board-tokens"
+    ],
+    "execution_order": "15C-2D (generic guided-board authoring pipeline)",
+    "feeds": [
+      "maic-15c-2-dynamic-board-animation",
+      "maic-16-teacher-side-by-side-regeneration"
+    ]
+  }
+}

@@ -54,3 +54,8 @@
 - 不重绘为脱离来源的原创教材图，不改题、不改知识路径、不改正式 Quiz/多空契约。
 - 不让 OpenMAIC 本地判题、写入掌握度/正式成绩、解除必答或代替 LangGraph。
 - 不把未与官方演示/源码核对的 `wb_*`、widget 或激光能力写成完成；不以演示录屏替代真实双科课堂证据。
+
+## 已定实现策略：通用 guided-board 组件（MAIC-15C-2B）
+
+- 固定版本 OpenMAIC 原生白板只能整块 `wb_draw_latex` 浮现，`laser` 只作用于 slide 元素，无法原生实现“从左到右逐项浮现 + 激光跟随”。因此本任务的主实现采用**一次开发、全课程复用**的通用 `interactive` 组件 `guided-board`（声明式 `openmaic-guided-board/1` schema + 通用编译器 + 自包含 HTML/JS/CSS），由教师/LLM 编辑 JSON 内容，不按课程写定制代码；原生白板 v1（`openmaic-board/1`）保留为简版与降级路径。
+- 首个正式接入样例为物理 heat（`MAIC-15C-2B`），数学/化学只新增 spec 数据，不新增 Python 分支；正式验收仍按本任务 PRD 的双科真实课堂与人工验收。

@@ -1,0 +1,114 @@
+{
+  "schema": "openmaic-board/1",
+  "kp_id": "heat",
+  "after_role": "intro",
+  "title": "Deriving the heating formula P = I²R",
+  "body": "Start from two relations you already know, then watch how the heating formula appears on the board.",
+  "actions": [
+    {
+      "type": "speech",
+      "text": "Welcome. Let's build the heating formula P equals I squared R together on the board."
+    },
+    {
+      "type": "spotlight",
+      "target": "title"
+    },
+    {
+      "type": "speech",
+      "text": "Watch how each line appears as we derive it."
+    },
+    {
+      "type": "laser",
+      "target": "body"
+    },
+    {
+      "type": "speech",
+      "text": "Start from this sentence about energy transfer."
+    },
+    {
+      "type": "wb_clear"
+    },
+    {
+      "type": "wb_open"
+    },
+    {
+      "type": "wb_draw_text",
+      "x": 90,
+      "y": 34,
+      "width": 760,
+      "content": "<p style=\"font-size:20px\"><strong>Deriving P = I²R</strong></p>"
+    },
+    {
+      "type": "speech",
+      "text": "Start from the definition of power: P equals V times I."
+    },
+    {
+      "type": "wb_draw_latex",
+      "x": 100,
+      "y": 92,
+      "width": 360,
+      "latex": "P = V I"
+    },
+    {
+      "type": "speech",
+      "text": "Now bring in Ohm's law: V equals I R."
+    },
+    {
+      "type": "wb_draw_latex",
+      "x": 100,
+      "y": 186,
+      "width": 360,
+      "latex": "V = I R"
+    },
+    {
+      "type": "speech",
+      "text": "Substitute V equals I R into the power relation."
+    },
+    {
+      "type": "wb_draw_latex",
+      "x": 100,
+      "y": 280,
+      "width": 400,
+      "latex": "P = (I R)\\, I = I^2 R"
+    },
+    {
+      "type": "wb_draw_line",
+      "startX": 100,
+      "startY": 362,
+      "endX": 390,
+      "endY": 362,
+      "color": "#f59e0b",
+      "width": 4,
+      "points": [
+        "",
+        "arrow"
+      ]
+    },
+    {
+      "type": "speech",
+      "text": "The current appears twice, so doubling the current multiplies the heating power by four."
+    },
+    {
+      "type": "wb_draw_text",
+      "x": 110,
+      "y": 380,
+      "width": 760,
+      "content": "<p style=\"font-size:20px\">This holds when resistance <strong>R</strong> stays constant.</p>"
+    },
+    {
+      "type": "speech",
+      "text": "Notice the condition: this holds only when resistance stays constant."
+    },
+    {
+      "type": "wb_draw_text",
+      "x": 90,
+      "y": 442,
+      "width": 840,
+      "content": "<p style=\"font-size:20px\"><strong>Think first:</strong> with R fixed, if I doubles, what happens to P?</p><p style=\"font-size:20px\">A) same &nbsp;&nbsp; B) 2 times &nbsp;&nbsp; C) 4 times &nbsp;&nbsp; D) 8 times</p>"
+    },
+    {
+      "type": "speech",
+      "text": "Pause and think: with resistance fixed, if the current doubles, what happens to the heating power? Choose one of the four options on the board, then tell me why."
+    }
+  ]
+}

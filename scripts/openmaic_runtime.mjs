@@ -58,7 +58,15 @@ async function inspect(id, expected, chapterName) {
     for (const [i, scene] of scenes.entries()) {
       assert.equal(scene.content.title, expected[i].title)
       if (expected[i].type === 'interactive') {
-        assert(scene.content.content.html === expected[i].content.html, 'Interactive HTML changed at page ' + (i + 1))
+        const expectedHtml = expected[i].content.html
+        const actualHtml = scene.content.content.html
+        if (expectedHtml.includes('/vendor/interactive/')) {
+          // Runtime inlines hosted interactive libraries on read; keep the authored tail intact.
+          assert(actualHtml.startsWith('<!DOCTYPE html>') && actualHtml.endsWith(expectedHtml.slice(-1000)),
+            'Interactive HTML changed at page ' + (i + 1))
+        } else {
+          assert(actualHtml === expectedHtml, 'Interactive HTML changed at page ' + (i + 1))
+        }
       }
     }
   }

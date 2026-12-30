@@ -3,6 +3,7 @@
 仅在 MAIC-15C 通过并经复核后执行；本文件是交付计划，不在规划阶段开发。
 
 1. [ ] 固定 OpenMAIC 版本，核对官方演示与 `lib/action/engine.ts`、`lib/playback/engine.ts`、`components/slide-renderer/Editor/LaserOverlay.tsx`，记录 29 页 `wb_* = 0` 基线和可用/不可用动作。
+   - 已核对（2026-12-30）：原生白板为整块浮现、无逐笔与白板内 laser；改用通用 `guided-board` interactive 组件方案（见 MAIC-15C-2B），原生白板保留为简版回退。
 2. [ ] 建立 New Book 适用段判定、原教案常驻回看、原图来源指纹与锚点映射；证明知识路径和题目未变，列出不适用段与降级。
 3. [ ] 为物理建立 `P=VI → V=IR → P=(IR)I=I²R` 逐行逐项动作，联动激光、高亮、代入变换和保留前步；接入恒阻电流翻倍 A/B/C/D 及真实电阻丝滑块差异反馈，禁止提前泄题。
 4. [ ] 为数学接入 New Book 真实扇形课原图，完成同步指向/推导/表格或遮罩步骤；禁止原创图替代，逐步隐藏后续信息。

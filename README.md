@@ -349,6 +349,7 @@ START → begin（读取 active 课次，注入时间盒；章节已完成则去
 | [OpenMAIC 集成决策](docs/openmaic-integration.md) | 原版课堂 × LangGraph AI 私教的边界、双课样本、分镜验收与后续任务 |
 | [OpenMAIC 双课验收](docs/openmaic-pilot.md) | 物理 ch23 与数学圆/扇形的原版和融合课堂试跑清单 |
 | [OpenMAIC 能力清单](docs/openmaic-capabilities.md) | 上游源码核对、能力证据、限制与复用入口 |
+| [OpenMAIC 能力全景与差距](docs/openmaic-capability-map.md) | 动态讲解/白板/动画、互动/Quiz/答疑/多智能体、布局与生成能力全景；对照本项目的业务差距与优先级 |
 | [教学诊断](docs/teaching-diagnosis.md) | M1a 技术和师生体验诊断，含误判与续课证据 |
 | [离线审题库](docs/question-bank.md) | 1,276 条待审练习、452 条例题、数值与分问复核、知识点覆盖 |
 | [教材适配](docs/material-audit.md) | 三学科教材盘点、可用范围与缺口 |

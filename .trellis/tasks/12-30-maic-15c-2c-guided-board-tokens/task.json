@@ -1,0 +1,38 @@
+{
+  "id": "maic-15c-2c-guided-board-tokens",
+  "name": "maic-15c-2c-guided-board-tokens",
+  "title": "MAIC-15C-2C 通用板书主题/动画 token 与模板版本化",
+  "description": "把 guided-board 的配色、字体、圆角、显隐动画类型/时长、激光指针等从模板硬编码抽成声明式可配置 token（全局默认 + spec 可选覆盖），并将模板版本/哈希纳入场景元数据与版本；不改任何课程 demo 内容，向后兼容现有 spec。",
+  "status": "completed",
+  "dev_type": "feature",
+  "scope": "OpenMAIC reusable guided-board component",
+  "package": "app/openmaic_guided_board.py",
+  "priority": "P0",
+  "creator": "dd",
+  "assignee": "dd",
+  "createdAt": "2026-12-30",
+  "completedAt": "2026-12-30",
+  "branch": "docs/openmaic-integration-plan",
+  "base_branch": "docs/openmaic-integration-plan",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": "12-30-maic-15c-2-dynamic-board-animation",
+  "relatedFiles": [
+    "content/openmaic_boards/guided_board.template.html",
+    "app/openmaic_guided_board.py",
+    "tests/test_openmaic_guided_board.py"
+  ],
+  "notes": "theme/animation token 与模板版本化完成：CSS custom properties + 内嵌 config、严格校验、默认向下兼容、模板/规范哈希进入 plan.board；7 项单测与浏览器验收通过。",
+  "meta": {
+    "depends_on": [
+      "maic-15c-2b-guided-board"
+    ],
+    "execution_order": "15C-2C (generic component tokens/versioning)",
+    "feeds": [
+      "maic-15c-2-dynamic-board-animation"
+    ]
+  }
+}

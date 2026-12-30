@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title_html}}</title>
+<meta name="guided-board-template" content="{{template_version}}">
+<link rel="stylesheet" href="/vendor/interactive/katex@0.16.38/dist/katex.min.css">
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:transparent;max-width:820px!important;width:94%!important}
+  .board-card{position:relative;background:var(--board-bg,#ffffff);color:var(--board-fg,#153655);border-radius:var(--board-radius,16px);padding:18px 24px 20px;
+    font:16px/1.45 var(--board-font,system-ui,-apple-system,"Segoe UI",sans-serif);box-shadow:0 1px 3px rgba(15,23,42,.12);overflow:hidden}
+  .board-head h1{margin:0 0 4px;font-size:24px;line-height:1.25}
+  .board-head .lede{margin:0 0 12px;font-size:15px;color:var(--board-muted,#52667a)}
+  .board-lines{display:flex;flex-direction:column;gap:10px;min-height:260px}
+  .line{display:flex;flex-wrap:wrap;align-items:baseline;gap:.14em .22em;min-height:1.2em}
+  .line-heading{align-self:flex-start;font-size:22px;font-weight:700;color:var(--board-accent,#0f5c55);margin-bottom:4px}
+  .line-formula{font-size:clamp(26px,4.6vw,42px);color:var(--board-formula,#0f172a);padding-left:8px;gap:.12em .22em}
+  .line-body{font-size:19px}
+  .line-note{font-size:18px;color:var(--board-muted,#475569);padding-left:8px}
+  .line-question{font-size:20px;font-weight:600;margin-top:6px;padding:8px 12px;border-radius:8px;border-left:4px solid transparent}
+  .line-question:has(.part.revealed){background:var(--board-question-bg,#f0f7ff);border-left-color:var(--board-question-border,#0f766e)}
+  .line-options{font-size:19px;padding-left:12px;gap:.1em 1em}
+  .part{display:inline-block;opacity:0;clip-path:inset(0 100% 0 0);transform:translateX(-4px);
+    transition:opacity .18s ease;will-change:clip-path,transform}
+  .part.revealed{opacity:1;clip-path:inset(0 0 0 0);transform:none;animation:wipeIn var(--reveal-ms,500ms) cubic-bezier(.2,.7,.2,1) both}
+  [data-reveal="fade"] .part.revealed{animation:fadeIn var(--reveal-ms,500ms) ease both}
+  .part.focus{filter:drop-shadow(0 0 8px var(--board-highlight,#f59e0b));animation:focusPulse .6s ease}
+  @keyframes wipeIn{from{opacity:0;clip-path:inset(0 100% 0 0);transform:translateX(-4px)}
+    to{opacity:1;clip-path:inset(0 0 0 0);transform:none}}
+  @keyframes fadeIn{from{opacity:0;transform:translateY(4px)} to{opacity:1;transform:none}}
+  @keyframes focusPulse{0%{transform:scale(1)}35%{transform:scale(1.06)}100%{transform:scale(1)}}
+  .part .katex{font-size:1em}
+  #laser{position:absolute;left:0;top:0;width:var(--laser-size,14px);height:var(--laser-size,14px);border-radius:50%;pointer-events:none;z-index:40;
+    transform:translate(-50%,-50%);opacity:0;transition:opacity .15s ease;
+    background:radial-gradient(circle at 40% 40%,#fff 0 18%,var(--board-laser,#f97316) 30%,var(--board-laser-core,#dc2626) 62%,rgba(220,38,38,0) 72%);
+    box-shadow:0 0 0 4px rgba(220,38,38,.16),0 0 18px 6px rgba(249,115,22,.6)}
+  #laser.on{opacity:1}
+  input[hidden],[hidden]{display:none!important}
+  .board-card output{display:block;margin-top:8px;color:#174377;font-size:14px}
+  @media(max-width:560px){.board-card{padding:14px}.board-lines{min-height:200px}.line-formula{font-size:clamp(22px,7vw,34px)}}
+</style>
+</head>
+<body>
+<main class="board-card" aria-label="{{title_html}}" style="{{theme_style}}" data-reveal="{{reveal}}">
+  <header class="board-head">
+    <h1>{{title_html}}</h1>
+    <p class="lede">{{intro_html}}</p>
+  </header>
+  <section class="board-lines" id="board-lines">
+{{lines_html}}
+  </section>
+  <input id="board-progress" type="range" min="0" max="{{max_parts}}" step="1" value="0" hidden aria-hidden="true">
+  <div id="laser" hidden aria-hidden="true"></div>
+</main>
+<script id="guided-board-config" type="application/json">{{config_json}}</script>
+<script src="/vendor/interactive/katex@0.16.38/dist/katex.min.js"></script>
+<script>
+(function () {
+  var parts = Array.prototype.slice.call(document.querySelectorAll('.part'));
+  var lines = new Map(Array.prototype.slice.call(document.querySelectorAll('.line')).map(function (el) { return [el.id, el]; }));
+  var byId = new Map(parts.map(function (el) { return [el.id, el]; }));
+  var card = document.querySelector('.board-card');
+  var laser = document.getElementById('laser');
+  var progress = document.getElementById('board-progress');
+  var queue = Promise.resolve();
+  var config = { animation: { reveal: 'wipe', revealMs: 500, staggerMs: 260, sweepMs: 440, focusMs: 2400, pointer: 'laser' } };
+  try {
+    var rawConfig = document.getElementById('guided-board-config');
+    if (rawConfig) {
+      var parsed = JSON.parse(rawConfig.textContent);
+      if (parsed && parsed.animation) Object.assign(config.animation, parsed.animation);
+    }
+  } catch (e) { /* keep defaults */ }
+  var anim = config.animation;
+
+  function renderMath() {
+    if (!window.katex) return;
+    parts.forEach(function (el) {
+      var tex = el.getAttribute('data-latex');
+      if (tex === null) return;
+      try { window.katex.render(tex, el, { throwOnError: false, displayMode: false }); }
+      catch (e) { /* keep raw latex as fallback */ }
+    });
+  }
+  function setLaser(el, sweep, duration) {
+    if (!el || !laser || !card || anim.pointer === 'none') return;
+    var cardRect = card.getBoundingClientRect();
+    var r = el.getBoundingClientRect();
+    var top = r.top - cardRect.top + Math.min(r.height * 0.56, 34);
+    var left = r.left - cardRect.left + Math.min(16, r.width * 0.12);
+    var right = r.left - cardRect.left + r.width - Math.min(12, r.width * 0.1);
+    laser.hidden = false;
+    laser.classList.add('on');
+    laser.style.top = top + 'px';
+    if (sweep) {
+      laser.style.transition = 'none';
+      laser.style.left = left + 'px';
+      void laser.offsetWidth;
+      laser.style.transition = 'left ' + (duration || 440) + 'ms linear';
+      laser.style.left = right + 'px';
+    } else {
+      laser.style.transition = 'left 220ms ease, top 220ms ease';
+      laser.style.left = ((left + right) / 2) + 'px';
+    }
+  }
+  function syncProgress() {
+    if (progress) progress.value = String(parts.filter(function (p) { return p.classList.contains('revealed'); }).length);
+  }
+  function revealPart(el, animate) {
+    if (!el || el.classList.contains('revealed')) return;
+    el.classList.add('revealed');
+    el.setAttribute('aria-hidden', 'false');
+    syncProgress();
+    if (animate === false) { setLaser(el, false); return; }
+    setLaser(el, true, Number(anim.sweepMs) || 440);
+    el.classList.remove('focus');
+    void el.offsetWidth;
+    el.classList.add('focus');
+    window.setTimeout(function () { el.classList.remove('focus'); }, 520);
+  }
+  function revealParts(list, delay) {
+    list.forEach(function (el, i) {
+      queue = queue.then(function () {
+        return new Promise(function (resolve) {
+          window.setTimeout(function () { revealPart(el, true); resolve(); }, i === 0 ? 0 : delay);
+        });
+      });
+    });
+  }
+  function resolveId(target) {
+    if (typeof target !== 'string' || !target) return '';
+    return target.charAt(0) === '#' ? target.slice(1) : target;
+  }
+  function onReveal(target) {
+    var id = resolveId(target);
+    var line = lines.get(id);
+    if (line) {
+      var pending = Array.prototype.slice.call(line.querySelectorAll('.part')).filter(function (p) {
+        return !p.classList.contains('revealed');
+      });
+      revealParts(pending, Number(anim.staggerMs) || 0);
+      return;
+    }
+    var part = byId.get(id);
+    if (part) revealParts([part], 0);
+  }
+  function onFocus(target) {
+    var id = resolveId(target);
+    var el = byId.get(id) || lines.get(id);
+    if (!el) return;
+    Array.prototype.slice.call(document.querySelectorAll('.focus')).forEach(function (n) { n.classList.remove('focus'); });
+    el.classList.add('focus');
+    var targetEl = byId.get(id) ? el : (el.querySelector('.part.revealed') || el.querySelector('.part'));
+    if (targetEl) setLaser(targetEl, false);
+    window.setTimeout(function () { el.classList.remove('focus'); }, Number(anim.focusMs) || 2400);
+  }
+  function applyProgress(n) {
+    n = Math.max(0, Math.min(parts.length, Math.floor(Number(n) || 0)));
+    parts.forEach(function (p, i) {
+      if (i < n) {
+        if (!p.classList.contains('revealed')) { p.classList.add('revealed'); p.setAttribute('aria-hidden', 'false'); }
+      } else { p.classList.remove('revealed'); p.setAttribute('aria-hidden', 'true'); }
+    });
+    syncProgress();
+    var last = parts[n - 1];
+    if (last) setLaser(last, false);
+  }
+  window.addEventListener('message', function (event) {
+    if (event.source !== window.parent || !event.data) return;
+    var d = event.data;
+    if (d.type === 'REVEAL_ELEMENT') onReveal(d.target);
+    else if (d.type === 'HIGHLIGHT_ELEMENT') onFocus(d.target);
+    else if (d.type === 'SET_WIDGET_STATE' && d.state && typeof d.state.progress === 'number') applyProgress(d.state.progress);
+  });
+  if (progress) progress.addEventListener('input', function () { applyProgress(progress.value); });
+  renderMath();
+})();
+</script>
+</body>
+</html>

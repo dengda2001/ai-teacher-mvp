@@ -1,0 +1,36 @@
+{
+  "id": "maic-15c-2a-heat-board-preview",
+  "name": "maic-15c-2a-heat-board-preview",
+  "title": "MAIC-15C-2A 物理 heat 动态板书首版",
+  "description": "为物理 heat 知识点生成一版原生白板逐步推导 + 激光/聚光灯 + 板书提问暂停的课堂样课，验证不读整页文字也能像老师边讲边写的体验。",
+  "status": "completed",
+  "dev_type": "feature",
+  "scope": "OpenMAIC pilot preview (physics heat)",
+  "package": "app/openmaic_board.py",
+  "priority": "P0",
+  "creator": "dd",
+  "assignee": "dd",
+  "createdAt": "2026-12-30",
+  "completedAt": "2026-12-30",
+  "branch": "docs/openmaic-integration-plan",
+  "base_branch": "docs/openmaic-integration-plan",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": "12-30-maic-15c-2-dynamic-board-animation",
+  "relatedFiles": [
+    "app/openmaic_board.py",
+    "scripts/openmaic_board_preview.py",
+    "scripts/openmaic_board_browser.mjs",
+    "tests/test_openmaic_board.py",
+    "docs/openmaic-capability-map.md"
+  ],
+  "notes": "首版垂直切片：物理 heat 一页原生白板推导 P=VI → V=IR → P=I²R，逐行浮现公式+橙线强调+板书思考题；停在问题页等待学生。15C-2 主线（数学原图、全课批量、cue/branch 合并）仍为 planning。",
+  "meta": {
+    "depends_on": ["maic-15a-teacher-script", "maic-15b-lesson-anchors-visual-interaction"],
+    "execution_order": "15C-2A (heat vertical slice, before full 15C-2)",
+    "feeds": ["maic-15c-2-dynamic-board-animation", "maic-15d-step-by-step-practice"]
+  }
+}

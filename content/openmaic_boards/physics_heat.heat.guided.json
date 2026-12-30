@@ -1,0 +1,38 @@
+{
+  "schema": "openmaic-guided-board/1",
+  "kp_id": "heat",
+  "after_role": "intro",
+  "title": "Deriving the heating formula P = I²R",
+  "intro": "Watch each line appear from left to right as we derive the heating formula together.",
+  "lines": [
+    {"id": "heading", "type": "text", "style": "heading", "parts": ["Deriving P = I²R"]},
+    {"id": "power", "type": "latex", "parts": ["P", "=", "V", "I"]},
+    {"id": "ohm", "type": "latex", "parts": ["V", "=", "I", "R"]},
+    {"id": "sub", "type": "latex", "parts": ["P", "=", "(I R)\\, I", "=", "I^2 R"]},
+    {"id": "note", "type": "text", "style": "note", "parts": ["This holds when resistance R stays constant."]},
+    {"id": "question", "type": "text", "style": "question", "parts": ["Think first: with R fixed, if I doubles, what happens to P?"]},
+    {"id": "options", "type": "text", "style": "options", "parts": ["A) same", "B) 2 times", "C) 4 times", "D) 8 times"]}
+  ],
+  "steps": [
+    {"type": "speech", "text": "Welcome. Let's build the heating formula P equals I squared R together."},
+    {"type": "reveal", "target": "heading"},
+    {"type": "reveal", "target": "power"},
+    {"type": "speech", "text": "Start from the definition of power: P equals V times I."},
+    {"type": "reveal", "target": "ohm"},
+    {"type": "speech", "text": "Now bring in Ohm's law: V equals I R."},
+    {"type": "reveal", "target": "sub"},
+    {"type": "speech", "text": "Substitute V equals I R into the power relation."},
+    {"type": "focus", "target": "sub:4"},
+    {"type": "speech", "text": "The current appears twice, so doubling the current multiplies the heating power by four."},
+    {"type": "reveal", "target": "note"},
+    {"type": "speech", "text": "Notice the condition: this holds only when resistance stays constant."},
+    {"type": "reveal", "target": "question"},
+    {"type": "reveal", "target": "options"},
+    {"type": "speech", "text": "Pause and think: with resistance fixed, if the current doubles, what happens to the heating power? Choose one of the four options on the board, then tell me why."}
+  ],
+  "source_refs": ["/html[1]/body[1]/div[2]/main#main[1]/section#heat[1]"],
+  "question": {
+    "prompt": "With R fixed, if I doubles, what happens to P?",
+    "options": ["A) same", "B) 2 times", "C) 4 times", "D) 8 times"]
+  }
+}

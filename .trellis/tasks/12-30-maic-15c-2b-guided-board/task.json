@@ -1,0 +1,43 @@
+{
+  "id": "maic-15c-2b-guided-board",
+  "name": "maic-15c-2b-guided-board",
+  "title": "MAIC-15C-2B 通用互动板书组件（逐项浮现 + 激光跟随）",
+  "description": "实现一次开发、所有课程复用的 guided-board interactive 组件与声明式 schema：公式/文本分片从左到右逐项浮现、激光跟随当前项、高亮与 speech 同步；由教师/LLM 编辑 JSON，不按课程定制代码。",
+  "status": "completed",
+  "dev_type": "feature",
+  "scope": "OpenMAIC pilot preview + reusable interactive component",
+  "package": "app/openmaic_guided_board.py",
+  "priority": "P0",
+  "creator": "dd",
+  "assignee": "dd",
+  "createdAt": "2026-12-30",
+  "completedAt": "2026-12-30",
+  "branch": "docs/openmaic-integration-plan",
+  "base_branch": "docs/openmaic-integration-plan",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": "12-30-maic-15c-2-dynamic-board-animation",
+  "relatedFiles": [
+    "app/openmaic_guided_board.py",
+    "content/openmaic_boards/guided_board.template.html",
+    "content/openmaic_boards/physics_heat.heat.guided.json",
+    "scripts/openmaic_guided_board_preview.py",
+    "scripts/openmaic_guided_board_browser.mjs",
+    "tests/test_openmaic_guided_board.py"
+  ],
+  "notes": "通用 guided-board 组件与 heat 正式接入样例完成：schema 校验/HTML 渲染/action 编译/plan 构建、6 项单测、真实浏览器逐项+激光跟随验收与录屏；数学/化学只需新增 spec 数据。",
+  "meta": {
+    "depends_on": [
+      "maic-15a-teacher-script",
+      "maic-15c-2-dynamic-board-animation"
+    ],
+    "execution_order": "15C-2B (generic guided-board component)",
+    "feeds": [
+      "maic-15c-2-dynamic-board-animation",
+      "maic-15d-step-by-step-practice"
+    ]
+  }
+}
