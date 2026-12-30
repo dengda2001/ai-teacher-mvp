@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync, realpathSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
 
-const file = '/private/tmp/maic09-native/components/edit/PlaybackChromeRoot.tsx'
+const file = (process.env.MAIC_FOCUS === '1' ? '/private/tmp/maic15b-native' : '/private/tmp/maic09-native') + '/components/edit/PlaybackChromeRoot.tsx'
 assert.equal(realpathSync(file), file)
 let source = readFileSync(file, 'utf8')
 assert.equal(createHash('sha256').update(source).digest('hex'),

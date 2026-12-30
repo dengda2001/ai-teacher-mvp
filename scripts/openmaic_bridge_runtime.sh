@@ -4,6 +4,11 @@ set -euo pipefail
 umask 077
 base=/private/tmp/maic01
 root=/private/tmp/maic09-native
+port=3091
+if [[ ${MAIC_FOCUS:-} == 1 ]]; then
+  root=/private/tmp/maic15b-native
+  port=3101
+fi
 case "${1:-}" in
   prepare)
     archive=/private/tmp/openmaic-source27.tar.gz
@@ -16,16 +21,20 @@ case "${1:-}" in
     done
     node scripts/openmaic_inject.mjs
     node scripts/openmaic_inject_widget.mjs
+    if [[ ${MAIC_FOCUS:-} == 1 ]]; then
+      node scripts/openmaic_inject_cue.mjs
+      node scripts/openmaic_inject_quiz.mjs
+    fi
     ;;
   start)
     cd "$root"
     grep -q rehearsalPort components/edit/PlaybackChromeRoot.tsx
     grep -q teacher-widget-input components/scene-renderers/InteractiveIframeHost.tsx
     [[ ! -e .env && ! -e .env.local && ! -e .env.development && ! -e .env.development.local ]]
-    if nc -z 127.0.0.1 3091; then echo '3091 occupied' >&2; exit 1; fi
+    if nc -z 127.0.0.1 "$port"; then echo "$port occupied" >&2; exit 1; fi
     exec env -i PATH="$PATH" HOME="$PWD" OWNER_SINGLE_USER=true OWNER_SINGLE_USER_ID=teacher01 \
       ALLOWED_FRAME_ANCESTORS=http://127.0.0.1:5173 NEXT_TELEMETRY_DISABLED=1 \
-      node launcher/next.mjs dev --port 3091 >>runtime.log 2>&1
+      node launcher/next.mjs dev --port "$port" >>runtime.log 2>&1
     ;;
   *) echo 'prepare | start' >&2; exit 2 ;;
 esac

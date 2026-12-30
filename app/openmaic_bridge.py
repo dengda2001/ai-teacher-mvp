@@ -29,6 +29,7 @@ EVENT_TYPES = {
     "playback.breakpoint_saved",
     "playback.action_executed",
     "interaction.widget_changed",
+    "interaction.cue_user",
     "question.bypass_asked",
     "question.help_requested",
     "whiteboard.updated",

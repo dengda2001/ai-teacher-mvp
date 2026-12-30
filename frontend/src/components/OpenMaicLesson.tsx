@@ -9,6 +9,10 @@ type Plan = {
   scene: { id: string; title: string; actions: { type: string; text?: string }[] }
 }
 export type Classroom = {
+  cues?: Record<string, {
+    action_index: number; interactionId: string; lessonSessionId: string; sceneId: string
+    anchorId: string; promptVersion: string; closed?: boolean
+  }>
   runtime_scenes: Record<string, string>
   outcome?: { decision: string }
   available: true
@@ -28,7 +32,9 @@ const baseUrl = String(import.meta.env.VITE_API_BASE ?? '').replace(/\/+$/, '')
 function nativeUrl(id?: string) {
   const rehearsal = import.meta.env.DEV && location.origin === 'http://127.0.0.1:5173' &&
     new URLSearchParams(location.search).get('maic') === 'local'
-  const origin = rehearsal ? 'http://127.0.0.1:3091' : import.meta.env.VITE_MAIC_ORIGIN
+  const local = new URLSearchParams(location.search).get('focus') === '1'
+    ? 'http://127.0.0.1:3101' : 'http://127.0.0.1:3091'
+  const origin = rehearsal ? local : import.meta.env.VITE_MAIC_ORIGIN
   if (!origin || !id || !/^[\w-]+$/.test(id)) return
   try {
     const url = new URL('/classroom/' + id, origin)

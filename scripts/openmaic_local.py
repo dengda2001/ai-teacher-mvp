@@ -56,7 +56,7 @@ def stage_maths(db):
     return code
 
 
-def prepare(directory):
+def prepare(directory, *, focus=False):
     directory.mkdir(mode=0o700, exist_ok=False)
     path = directory / "teaching.sqlite"
     seed_ch23(path)
@@ -65,9 +65,14 @@ def prepare(directory):
         db.execute("INSERT INTO credit_txn(tenant_id,student_id,delta,reason,created_at) VALUES(1,2,10,1,?)",
                    (int(time.time()*1000),))
     queue, slot = queue_at(directory)
+    if focus:
+        from scripts.openmaic_focus import FocusRollout, experiment
+        queue = FocusRollout(directory / "authoring.sqlite", slot)
     courses = []
     for book, chapter in CHAPTERS.items():
         kp = course_input(book)
+        if focus and book == "physics_heat":
+            experiment(kp)
         rev = queue.submit(book, {chapter: [kp]}, 1000000)
         while queue.work(rev, slot):
             pass
@@ -153,15 +158,15 @@ def build_app(directory):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("operation", choices=["prepare", "assignments", "serve"])
+    parser.add_argument("operation", choices=["prepare", "focus", "assignments", "serve"])
     parser.add_argument("--directory", type=Path, required=True)
     parser.add_argument("--port", type=int, default=18109)
     args = parser.parse_args()
     root = args.directory.resolve()
     if root.parent not in {Path(tempfile.gettempdir()).resolve(), Path("/tmp").resolve()}:
         parser.error("use a new directory immediately below the temporary root")
-    if args.operation == "prepare":
-        prepare(root)
+    if args.operation in ("prepare", "focus"):
+        prepare(root, focus=args.operation == "focus")
     elif args.operation == "assignments":
         assignments(root)
     else:

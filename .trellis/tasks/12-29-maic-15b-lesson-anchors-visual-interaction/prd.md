@@ -2,6 +2,10 @@
 
 依赖 MAIC-15A 的讲稿和锚点。优先桌面端，保留 OpenMAIC 原生舞台、播放器、工具栏和课堂讨论入口。保留当前 Demo 供对照。
 
+## 本任务边界
+
+15B 只负责教案锚点的视觉呈现、原生动作编排，以及 `cue_user` 的表达提示。`cue_user` 的快捷项只是帮助学生组织表达的可选句式/观察角度，不代表学生已经回答，也不作对错判断、不产生正式答案、成绩、掌握度、分支或解锁。练习题、正式 Quiz、多空答案契约和判题统一归 MAIC-15D；真实回答后的分支衔接归 MAIC-15C。
+
 ## 原生编排规则
 
 - 依据 de331b9 的 packages/@openmaic/generation/templates 下 slide-actions 和 interactive-actions 的 system.md。普通页短指示用 laser，持续聚焦用 spotlight，先定位再开讲。遵循原生效果清理时序，长段按语义转移焦点。不要全页轮流描框。
@@ -20,10 +24,8 @@
 - [ ] 电脑端在浅色及深色舞台检查普通态、高亮态、暂停态和清除后截图。前景背景成对设置，正文对比度至少 4.5:1。图中文字、公式换行、表格、投影和字幕均清楚，不遮挡当前目标。长段自动定位不跳读。
 - [ ] Luna 记录真实动作、前后读数、截图和回放时间点。只有播放器成功打开或高亮事件返回成功不能通过。先验电流热效应，数学与化学作为跨学科复用检查。
 
-## 追加契约：原生 cue_user 与 Quiz
+## 追加契约：原生 cue_user 表达提示
 
 - `cue_user` 必须使用 OpenMAIC 原生交棒能力：教师停在明确的教学锚点，给学生 2–4 个与当前问题相关的快捷选项，并同时提供“自由回答”入口。快捷选项是可选表达提示，不得伪造学生回答、不得直接写入正式答案或解锁必答门槛。
-- 快捷选项和自由回答都必须携带 `lessonSessionId`、`sceneId`、`anchorId`、`promptVersion`、`interactionId`；自由回答保留原文和草稿，重复发送由 `interactionId` 幂等。课堂呈现只显示受控回复，正式答题仍走后端契约。
-- 原生 Quiz 使用 OpenMAIC 原生题面/提交/回放能力，题型至少包括 `single`、`multiple`、`short_answer`；不得用普通聊天、按钮点击或播放器完成事件冒充 Quiz 提交。
-- 多空题契约为 `answers[]`，每个空带稳定 `blankId`、`order`、`inputType`（`text|numeric|unit|expression`）、展示提示和可选单位约束；提交带 `questionVersionId`、`attemptId`、`answers[]`，缺空、重复 `blankId`、乱序或未知版本必须拒绝。
-- 原生 Quiz 的旁路预览/练习反馈与正式判题隔离：OpenMAIC 只呈现控件和后端返回的反馈，LangGraph 独占正式 verdict、证据、掌握度、路由和必答锁。答案、草稿和尝试按学生/课程/版本隔离，不能进入共享课件。
+- 快捷选项和自由回答都必须携带 `lessonSessionId`、`sceneId`、`anchorId`、`promptVersion`、`interactionId`；自由回答保留原文和草稿，重复发送由 `interactionId` 幂等。课堂呈现只显示受控回复；15B 不判定其正确性、不写入正式答案，正式回答分支由 15C 衔接，正式练习由 15D 接管。
+- 快捷提示文案应描述“可以从哪里观察/如何表达”，不得使用“正确/错误”“得分”“已掌握”等判定性措辞，也不得暗示学生已选答案。

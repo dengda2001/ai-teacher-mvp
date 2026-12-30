@@ -3,7 +3,7 @@
 import { readFileSync, writeFileSync, realpathSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
-const file = '/private/tmp/maic09-native/components/scene-renderers/InteractiveIframeHost.tsx'
+const file = (process.env.MAIC_FOCUS === '1' ? '/private/tmp/maic15b-native' : '/private/tmp/maic09-native') + '/components/scene-renderers/InteractiveIframeHost.tsx'
 assert.equal(realpathSync(file), file)
 const source = readFileSync(file, 'utf8')
 if (!source.includes('teacher-widget-input')) {

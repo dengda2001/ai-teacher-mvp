@@ -1,0 +1,61 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<style>
+*{box-sizing:border-box}html{background:#f4f8fa}main{padding:1.2em 0;font:clamp(14px,2.15vw,19px)/1.4 system-ui}
+section{display:grid;grid-template-columns:1fr 1fr;gap:.8em;margin-bottom:.75em}
+article{border-radius:14px;padding:.7em 1em;background:white;color:#173655;border:1px solid #ccdae2}
+svg{width:100%;display:block}text{font:15px system-ui;fill:#173655}b{color:#006659}
+#meters{display:flex;justify-content:space-between;gap:.5em;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+#meters b{font-size:1.45em;display:block}small{color:#455c70}
+button{background:#125861;color:white;border:0;border-radius:8px;padding:.55em .9em;cursor:pointer}
+footer{display:flex;justify-content:space-between;align-items:center;margin-top:.4em}mark{background:#ffebba;color:#603900}
+[hidden]{display:none!important}
+@media(max-width:530px){section{grid-template-columns:1fr}article{padding:.45em}}
+</style><body><main>
+<section>
+<article id="circuit"><b>01 · Same current</b>
+<svg viewBox="0 0 300 110" role="img" aria-label="A battery, lead and heating element in series">
+<path d="M132 87H24V30H163M268 30H277V87H150M132 68V106M150 77V97" stroke="#14746b" stroke-width="4" fill="none"/>
+<path d="M163 30l8 -11 16 22 16 -22 16 22 16 -22 16 22 17 -11" stroke="#b94a13" stroke-width="4" fill="none"/>
+<path d="M94 22l16 8-16 8" fill="#14746b"/><text x="58" y="56">Lead</text><text x="163" y="62">Element</text>
+</svg><small>One loop · different resistances</small></article>
+<article><b>02 · Inside the element</b>
+<div id="lattice" hidden><svg viewBox="0 0 300 110" role="img" aria-label="Energy transfer to the metal lattice">
+<defs><g id="ion"><circle r="10" fill="#bfdedb" stroke="#12635e" stroke-width="2"/><path d="M-5 0h10M0 -5v10" stroke="#12635e" stroke-width="2"/></g></defs>
+<g id="ions"></g><circle cx="23" cy="55" r="6" fill="#224977"><animate attributeName="cx" values="23;126;100" dur="3s" repeatCount="indefinite"/></circle>
+<path d="M128 55l26 -18m-26 18 26 18" stroke="#bb4e14" stroke-width="3"/><text x="10" y="49">e⁻</text>
+</svg></div><small>Illustration only · motion and scale exaggerated</small></article>
+</section>
+<article><b>03 · Ideal resistor　4 Ω　/　10 s</b>
+<label>Current<input aria-label="Current" id="current-slider" type="range" min="1" max="2" step=".5" value="1" disabled><strong id="amps">1 A</strong></label>
+<div id="meters"><div>Voltage<b id="volts">4 V</b></div><div>Power<b id="power-display">4 W</b></div><div>Heat in 10 s<b id="energy-display">40 J</b></div><div>Ratio<b id="ratio">1×</b></div></div>
+<svg viewBox="0 0 600 49"><rect y="6" width="600" height="12" rx="6" fill="#e3edf1"/><rect id="bar" y="6" width="150" height="12" rx="6" fill="#098174"/>
+<path id="reference-line" d="M150 0v27" stroke="#983d09" stroke-width="3" stroke-dasharray="4 2"/><text x="0" y="44">Reference · 1 A　4 W　40 J</text></svg>
+<footer><span id="reason">Predict first, then move the slider.</span><button id="reset">Reset</button></footer>
+</article></main>
+<script>
+const byId = id => document.getElementById(id), slider = byId('current-slider')
+for(let i=0;i<10;i++){
+ const ion=document.createElementNS('http://www.w3.org/2000/svg','use')
+ ion.setAttribute('href','#ion')
+ ion.setAttribute('x',54+55*(i%5))
+ ion.setAttribute('y',i<5?21:89)
+ byId('ions').append(ion)
+ if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
+   ion.animate([{transform:'translateY(-3px)'},{transform:'translateY(3px)'}],{duration:310+i*7,iterations:Infinity,direction:'alternate'})
+}
+function render(){
+ const i=Number(slider.value), p=4*i*i
+ byId('amps').textContent=i+' A'
+ byId('volts').textContent=4*i+' V'
+ byId('power-display').textContent=p+' W'
+ byId('energy-display').textContent=10*p+' J'
+ byId('ratio').textContent=i*i+'×'
+ byId('bar').setAttribute('width',150*i*i)
+ byId('reason').innerHTML=i===2?'P = <mark>I²</mark>R · Four times the heat, not temperature.':'Move to 2 A to compare.'
+}
+slider.oninput=render
+byId('reset').onclick=()=>{slider.value='1';render()}
+window.addEventListener('message',e=>{
+ if(e.source===parent && e.data?.type==='HIGHLIGHT_ELEMENT' && e.data.target==='#current-slider'){slider.disabled=false;render()}
+})
+</script></body></html>

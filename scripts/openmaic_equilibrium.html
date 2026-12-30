@@ -1,0 +1,42 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<style>
+html{background:white}svg{width:100%;max-height:300px}text{font:16px system-ui;fill:#153655}
+#rates path{fill:none;stroke-width:4}#particles circle{r:8}
+</style><body>
+<h2>Dynamic equilibrium · A ⇌ B</h2>
+<p>Illustration only · no measured values or time scale.</p>
+<label>Progress<input type="range" min="0" max="100" id="time" value="0"><span id="state">Start</span></label>
+<svg viewBox="0 0 650 250">
+<g id="particles">
+<rect x="12" y="30" width="125" height="186" rx="14" fill="#d6f6f1"/>
+<rect x="179" y="30" width="125" height="186" rx="14" fill="#ffebce"/>
+<text x="61" y="20">A</text><text x="233" y="20">B</text>
+<g fill="#006659"><circle cx="40" cy="58"/><circle cx="89" cy="160"/><circle cx="45" cy="192"/>
+<circle cx="65" cy="110"/><circle cx="104" cy="84"/>
+<circle cy="124"><animate attributeName="cx" values="86;259" repeatCount="indefinite" dur="2s"/></circle></g>
+<g fill="#913903"><circle cx="232" cy="175"/><circle cx="268" cy="57"/>
+<circle cy="97"><animate attributeName="cx" values="243;63" repeatCount="indefinite" dur="2s"/></circle></g>
+</g>
+<g id="rates">
+<path d="M345 29V215H634" stroke="#687d90"/>
+<path d="M346 48Q410 118 519 118H632" stroke="#006659"/>
+<path d="M346 198Q410 118 519 118H632" stroke="#913903" stroke-dasharray="8 5"/>
+<text x="343" y="20">Rate</text><text x="545" y="240">Time</text>
+<text x="406" y="56">Forward</text><text x="406" y="193">Reverse</text>
+<line id="cursor" x1="346" x2="346" y1="30" y2="215" stroke="#193459" stroke-width="2"/>
+</g></svg>
+<p id="observation">Follow both rates as they approach each other.</p>
+<script>
+const slider=document.querySelector('#time')
+function draw(){
+ const equal=+slider.value>=61
+ document.querySelector('#state').textContent=equal?'Equal':'Unequal'
+ document.querySelector('#particles').style.visibility=equal?'visible':'hidden'
+ for(const a of ['x1','x2']) document.querySelector('#cursor').setAttribute(a,346+2.86*slider.value)
+ document.querySelector('#observation').textContent=equal
+   ?'Both directions continue at equal rates. Concentrations stay constant but can differ.'
+   :'Move the cursor until the rate curves meet.'
+}
+slider.addEventListener('input',draw)
+draw()
+</script></body></html>

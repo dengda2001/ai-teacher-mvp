@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>整章复核 · OpenMAIC</title>
+<style>
+  body{margin:0;font:14px/34px system-ui;color:#f6f8fc;background:#20334d}
+  header{padding:0 1rem}iframe{display:block;border:0;width:100%;height:calc(100dvh - 34px)}
+</style>
+<header>整章预览 · 未发布　预测仅供体验，关闭页面后不保留。</header>
+<iframe title="OpenMAIC" sandbox="allow-scripts allow-forms allow-same-origin"></iframe>
+<script type="module">
+  const params = new URLSearchParams(location.search)
+  const course = params.get('course')
+  const scene = params.get('scene')
+  const channel = crypto.randomUUID()
+  const origin = 'http://127.0.0.1:3101'
+  const frame = document.querySelector('iframe')
+  if (!import.meta.env.DEV || location.origin !== 'http://127.0.0.1:5173' ||
+      !course || !/^[\da-f-]{36}$/.test(course) || !scene || !/^[\w-]{8,64}$/.test(scene)) {
+    throw Error('无效的本地课堂预览')
+  }
+  const cue = {
+    action_index: 7, interactionId: crypto.randomUUID(), freeResponse: true,
+    lessonSessionId: channel, sceneId: scene, promptVersion: 'heat-4ohm-v1', anchorId: '#reference-line',
+    prompt: 'Double the current from 1 A to 2 A. How much heat will the same resistor transfer in 10 seconds?',
+    options: ['Twice as much', 'Four times as much', "I’m unsure"],
+  }
+  let waiting = false
+  const post = kind => frame.contentWindow.postMessage({ kind, channel, course, scene, cue }, origin)
+  addEventListener('message', event => {
+    const d = event.data
+    if (event.source !== frame.contentWindow || event.origin !== origin || d?.channel !== channel ||
+        d.course !== course || d.scene !== scene || d.action !== cue.action_index) return
+    if (d.kind === 'action' && d.type === 'speech') {
+      waiting = true
+      post('cue_user')
+    } else if (waiting && d.kind === 'cue_user' && d.interactionId === cue.interactionId &&
+               ['quick','skip','free'].includes(d.source)) {
+      waiting = false
+      post('cue_saved')
+    }
+  })
+  frame.src = origin + '/classroom/' + course + '?bridge=' + channel
+</script>
+</html>

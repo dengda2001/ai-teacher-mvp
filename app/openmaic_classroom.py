@@ -200,6 +200,7 @@ class ClassroomController:
             "whiteboard": {},
             "voice": {"position": None, "ended_requests": []},
             "interaction": [],
+            "cues": {},
             "widget_state": {},
             "audit": [],
             "errors": [],
@@ -637,6 +638,11 @@ class ClassroomController:
             return self._reject_result("bridge_gate_required")
         if event_type not in ("gate.submitted", "formal.answer_submitted") and _stale_prompt_fields(payload, snapshot):
             return self._reject_result("bridge_version_mismatch")
+        if event_type == "interaction.cue_user":
+            from app.openmaic_cue import check_cue
+            error = "bridge_gate_required" if gate["locked"] else check_cue(self, binding, payload)
+            if error:
+                return self._reject_result(error)
         if event_type == "interaction.widget_changed":
             action = payload.get("widget_action")
             if not isinstance(action, str) or action not in WIDGET_ACTION_TYPES:
@@ -808,6 +814,10 @@ class ClassroomController:
                 }
             )
             outcome["effect"] = "classroom_audit"
+        elif event_type == "interaction.cue_user":
+            from app.openmaic_cue import record_cue
+            outcome["duplicate"] = record_cue(self.state, payload, seq)
+            outcome["effect"] = "none" if outcome["duplicate"] else "cue_user"
         elif event_type == "interaction.widget_changed":
             self.state["interaction"].append(
                 {

@@ -62,7 +62,15 @@ export function OpenMaicFrame({ room, href, path, baseUrl, close }: Props) {
       const identity = { scene_id: plan.scene.id, runtime_scene_id: data.scene }
       const action = plan.scene.actions[data.action]
       const input = data.kind === 'input'
-      if (input) {
+      const reply = data.kind === 'cue_user'
+      const cue = latest.current.cues?.[plan.scene.id]
+      const post = (kind: string) => frame.current?.contentWindow?.postMessage({
+        kind, cue, channel: data.channel, scene: data.scene, course: data.course,
+      }, url.origin)
+      if (reply) {
+        if (!cue || cue.interactionId !== data.interactionId || cue.action_index !== data.action ||
+            typeof data.text !== 'string' || data.text.length > 500) return fail()
+      } else if (input) {
         const control = plan.evidence.action.variables?.find(v => v.name === data.name)
         if (!control || !Number.isFinite(data.value) || data.value < control.min || data.value > control.max) return
       } else if (!Number.isInteger(data.action) || !action || !['action', 'ready', 'restart'].includes(data.kind) ||
@@ -72,7 +80,12 @@ export function OpenMaicFrame({ room, href, path, baseUrl, close }: Props) {
       pending++
       queue = queue.then(async () => {
         if (!active) return
-        if (input) {
+        if (reply && cue) {
+          const { lessonSessionId, sceneId, anchorId, promptVersion, interactionId, action_index } = cue
+          await send('interaction.cue_user', { ...identity, lessonSessionId, sceneId, anchorId,
+            promptVersion, interactionId, action_index, source: data.source, text: data.text })
+          if (active && data.source !== 'draft') post('cue_saved')
+        } else if (input) {
           await send('interaction.widget_changed', {
             ...identity, widget_action: 'widget_setState', variables: { [data.name]: data.value },
           })
@@ -83,6 +96,9 @@ export function OpenMaicFrame({ room, href, path, baseUrl, close }: Props) {
           }
           if (data.kind !== 'action' || action.type === 'speech') {
             await send('playback.breakpoint_saved', { ...cursor, paused_reason: 'native' })
+            if (active && data.kind === 'action' && cue && cue.action_index === data.action && !cue.closed) {
+              post('cue_user')
+            }
             if (active) setStatus(data.kind === 'restart' ? '互动状态无法跳转，已回到本段开头' :
               plan.scene.title + ' · 动作 ' + (data.action + 1))
           }

@@ -12,7 +12,7 @@ const dir = resolve(process.argv[3] || '/tmp/maic09-results')
 mkdirSync(dir, { recursive: true, mode: 0o700 })
 const JSZip = createRequire(root + '/package.json')('jszip')
 const { createRuntimeClient } = await import(root + '/runtime/contract/generated/sdk.ts')
-const origin = 'http://127.0.0.1:3091'
+const origin = process.env.MAIC_FOCUS === '1' ? 'http://127.0.0.1:3101' : 'http://127.0.0.1:3091'
 const sdk = createRuntimeClient({
   baseUrl: origin + '/api',
   fetch: (url, init) => fetch(url, {
@@ -90,13 +90,13 @@ if (chapters) {
 for (const course of input.courses) {
   const { course_id, plans } = course
   if (!chapters) assert(['physics_heat', 'maths_circles'].includes(course_id))
-  const chapterName = chapters ? '[预演] ' + course.title : undefined
+  const chapterName = chapters || course.teacher_script ? '[预演] ' + course.title : undefined
   assert.equal(course.status, 'preview')
   const scenes = plans.map(plan => {
     assert.equal(plan.status, 'validated')
     assert.equal(plan.upstream_snapshot, 'de331b9dcccf62d51475637292b091ef61f2c6c3')
     const { type, title, order, content, actions } = plan.scene
-    return { type, title, order, actions, content: type === 'interactive' && plan.role !== 'reading' ? { ...content, html: widget(plan) } : content }
+    return { type, title, order, actions, content: type === 'interactive' && !['reading', 'practice'].includes(plan.role) ? { ...content, html: widget(plan) } : content }
   })
   const zip = new JSZip()
   const now = Date.now()
@@ -110,6 +110,9 @@ for (const course of input.courses) {
   const id = await restore(name, await zip.generateAsync({ type: 'nodebuffer' }))
   console.log(course_id, origin + '/classroom/' + id)
   const first = await inspect(id, scenes, chapterName)
+  if (course.teacher_script && plans[1]?.cue_user && process.env.MAIC_FOCUS === '1') {
+    console.log('Chapter review', 'http://127.0.0.1:5173/maic-preview.html?course=' + id + '&scene=' + first.ids[1])
+  }
   const { resource } = await sdk.startExport({ id, ...key(), body: { format: 'course-package' } })
   const job = await finish(() => sdk.getExportSnapshot({ id: resource.id }))
   const bytes = Buffer.from(await (await sdk.getExportContent({ id: job.id })).arrayBuffer())

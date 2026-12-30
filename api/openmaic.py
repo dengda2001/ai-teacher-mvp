@@ -13,6 +13,7 @@ from app.openmaic_assessment import AssessmentError, feedback_presentation, next
 from app.openmaic_authoring import Slot, _digest, _json
 from app.openmaic_bridge import EVENT_TYPES
 from app.openmaic_courses import Actor
+from app.openmaic_cue import cue_for
 from app.openmaic_classroom import ClassroomController, map_formal_submit
 from app.openmaic_remediation import Remediation, require_learned_scene
 from app.openmaic_rollout import Blocker, Rollout
@@ -196,7 +197,9 @@ class Gateway:
                     if remediation["version"] != snap["version"]:
                         raise errors.invalid_input("课堂已更新，请重新读取。")
                     remediation.pop("review", None)
-                return dict(available=True, expected_version=snap["version"], binding=binding, plans=plans, gate=room.state["gate"],
+                cues = {p["scene"]["id"]: dict(cue, **room.state.get("cues", {}).get(cue["interactionId"], {}))
+                        for p in plans if (cue := cue_for(binding, p))}
+                return dict(available=True, cues=cues, widget_state=room.state["widget_state"], expected_version=snap["version"], binding=binding, plans=plans, gate=room.state["gate"],
                             remediation=remediation, current_scene_id=current_scene,
                             runtime_scenes=scene_map, runtime_course_id=runtime_id, last_classroom_seq=room.state["last_classroom_seq"],
                             conversation=room.state["conversation"], restore=restore, outcome=outcome,

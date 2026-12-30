@@ -8,6 +8,7 @@ import { dirname, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { tmpdir } from 'node:os'
 
+const focus = process.env.MAIC_FOCUS === '1'
 const dir = realpathSync(process.argv[2])
 assert([realpathSync(tmpdir()), realpathSync('/tmp')].includes(dirname(dir)))
 const runtime = JSON.parse(readFileSync(dir + '/runtime.json'))
@@ -73,6 +74,12 @@ try {
   const login = await student.request.post(bff + '/api/auth/dev-login', { data: {}, headers: { origin: base } })
   assert(login.ok())
   assert.equal(String((await login.json()).student_id), '2')
+  if (focus) {
+    student.on('console', msg => {
+      if (msg.type() === 'error') console.error('browser:', msg.text().slice(0, 240))
+    })
+    student.on('requestfailed', request => console.error('failed', new URL(request.url()).pathname, request.failure()))
+  }
   student.on('response', response => {
     const path = new URL(response.url()).pathname
     if (path.startsWith('/api/') || !response.ok()) console.log(response.status(), path)
@@ -82,7 +89,10 @@ try {
     const target = new URL(route.request().url())
     return route.continue({ url: bff + target.pathname + target.search })
   })
-  await student.goto(base + '/?mock=0&maic=local')
+  if (focus) await student.addInitScript(theme => {
+    if (location.origin === 'http://127.0.0.1:3101') localStorage.setItem('theme', theme)
+  }, process.env.MAIC_THEME || 'light')
+  await student.goto(base + '/?mock=0&maic=local' + (focus ? '&focus=1' : ''))
   const list = student.locator('.my-courses')
   const rows = list.locator('.assigned-kp')
   const refresh = () => list.getByRole('button', { name: '刷新课程' }).click()
@@ -108,7 +118,9 @@ try {
   const courses = catalog.assignments.filter(row => row.chapter_id)
   assert.equal(courses.length, 2)
   await shot('student-assigned')
-  for (const row of catalog.assignments) {
+  const ordered = focus ? [...catalog.assignments].sort((a,b) =>
+    Number(b.course === 'physics_heat') - Number(a.course === 'physics_heat')) : catalog.assignments
+  for (const row of ordered) {
     const entry = rows.filter({ hasText: row.title })
     if (!row.chapter_id) {
       await entry.getByText('查看讲义').click()
@@ -137,6 +149,10 @@ try {
       const back = student.getByText('返回讲稿', { exact: true })
       await expect(back).toBeEnabled({ timeout: 100000 })
       await shot('student-native-' + expected.course_id)
+      if (focus && row.course === 'physics_heat') {
+        const { focusBrowser } = await import('./openmaic_focus_browser.mjs')
+        await focusBrowser(student, room, dir, expect)
+      }
       await back.click()
     }
     await student.getByRole('button', { name: '选章', exact: true }).click()
