@@ -29,8 +29,14 @@
   ],
   "notes": "首版垂直切片：物理 heat 一页原生白板推导 P=VI → V=IR → P=I²R，逐行浮现公式+橙线强调+板书思考题；停在问题页等待学生。15C-2 主线（数学原图、全课批量、cue/branch 合并）仍为 planning。",
   "meta": {
-    "depends_on": ["maic-15a-teacher-script", "maic-15b-lesson-anchors-visual-interaction"],
+    "depends_on": [
+      "maic-15a-teacher-script",
+      "maic-15b-lesson-anchors-visual-interaction"
+    ],
     "execution_order": "15C-2A (heat vertical slice, before full 15C-2)",
-    "feeds": ["maic-15c-2-dynamic-board-animation", "maic-15d-step-by-step-practice"]
+    "feeds": [
+      "maic-15c-2-dynamic-board-animation",
+      "maic-15d-step-by-step-practice"
+    ]
   }
 }
