@@ -34,3 +34,10 @@ node /tmp/maic15_script_check.mjs data/openmaic.local/maic15-script
   - 截图：`data/openmaic.local/maic15-script/check-*.png`（intro、simulation-initial、simulation-dragged、simulation-action-4a、simulation-action-formula、reading、practice、mobile-simulation）。
 - 移动端（390×844）：OpenMAIC 移动课堂沿用原生「整页缩放 iframe」方式，截图可见组件完整无横向溢出，但整体字号偏小；待 15B/Luna 页面检查决定是否接受或另做移动端适配。
 - 边界：所有生成结果仍为 `preview` / `unreviewed`，未审核、未发布、未分配学生；生成讲稿里是否完全满足教师听审（开场/机制/实验/公式/例题）仍需人工复核。
+
+## 15A 工程收尾补充（2026-12-30）
+
+- 本轮最终物理 heat 预览为 29 个场景：10 intro、10 reading、8 practice、1 simulation；生成结果 10/10，fallback 0。
+- 回归命令：`.venv/bin/python -m scripts.openmaic_pilot revise-heat` 成功；`.venv/bin/python -m unittest -v tests.test_openmaic_teacher_script tests.test_openmaic_conversion tests.test_openmaic_scenes` 为 28/28 OK。
+- 新增回归覆盖不完整批次不得覆盖旧预览、离线修订保留非 heat 已验证内容、不得宣布课程/替学生回答实验；相关 comparison 仅作本地教师审阅材料。
+- 真实教师评课、开场/机制/实验/公式/例题盲听和“不像念稿”判断尚未完成，明确留给 MAIC-15C；本记录不伪造人工结论。

@@ -29,9 +29,9 @@ PRIVATE = re.compile(r"answer|solution|teacher|hint|feedback|explanation|worked-
                      r"mark.scheme|correct|rationale|sr-only|visually-hidden", re.I)
 LAB_IDS = set("sectorDrawing sectorRout sectorR sectorAout sectorA segmentToggle sectorMetrics "
               "degRadDegOut degRadRadOut degRadSlider degRadDegreesSvg degRadRadiansSvg".split())
-STYLE = """<style>body{font:17px/1.55 system-ui;color:#193455;margin:1em auto;width:92%;max-width:810px}
+STYLE = """<style>body{font:17px/1.55 system-ui;color:#f2f5fb;background:transparent;margin:1em auto;width:92%;max-width:810px}
 img,svg{display:block;max-width:100%;max-height:390px;margin:auto}table{display:block;overflow:auto}
-td,th{padding:.4em;border-bottom:1px solid #ccd}figure{margin:1em 0}article{margin:1em 0}
+td,th{padding:.4em;border-bottom:1px solid #617086}figure{margin:1em 0}article{margin:1em 0}
 .fraction{display:inline-grid;text-align:center;vertical-align:middle}.numerator{border-bottom:1px solid}
 label{display:block}input{min-height:32px;vertical-align:middle}main{overflow-wrap:anywhere}
 .active{box-shadow:0 0 0 3px #ffa930}</style>"""
@@ -111,8 +111,10 @@ def _asset(node, item, html, redraw):
     return f'<img src="{escape(src)}" alt="">', _sha(src)
 
 
-def _reading(source, root, redraws, circles):
+def _reading(source, roots, redraws, circles, *, skip=frozenset()):
     items = {i["anchor"]: i for i in source["items"]}
+    if not isinstance(roots, (list, tuple)):
+        roots = [roots]
     assets, excluded, anchors, controls, words = [], [], [], set(), []
     narration, unsupported = [], []
 
@@ -120,6 +122,8 @@ def _reading(source, root, redraws, circles):
         if node.tag == "#text":
             words.append(node.text)
             return escape(node.text)
+        if node.path in skip:
+            return ""
         tag, key = node.tag, node.get("id")
         item = items.get(node.path)
         if not _private(node) and (tag in {"button", "select", "textarea", "iframe", "video", "audio", "script"}
@@ -175,8 +179,8 @@ def _reading(source, root, redraws, circles):
             return "<br>"
         return f"<{tag}{attrs}>{inner}</{tag}>" if tag in TAGS else inner
 
-    body = render(root)
-    if not anchors or not (assets or "".join(words).strip()):
+    body = "".join(render(root) for root in roots)
+    if not (assets or "".join(words).strip()):
         raise ValueError("empty_student_content")
     if circles and controls != LAB_IDS:
         raise ValueError("interaction_changed")
@@ -249,7 +253,25 @@ def _verified_nodes(source):
     return {n.path: n for n in units._iter_descendants(dom.root)}
 
 
-def _compile(source, target, suggestions, redraws, previous, nodes):
+def _split_roots(root, question_anchors):
+    """Split a KP section into teaching children and worked/practice children."""
+    reading, practice = [], []
+    for child in root.children:
+        if child.tag == "#text":
+            continue
+        subtree = [child.path]
+        stack = [child]
+        while stack:
+            node = stack.pop()
+            for grand in node.children:
+                if grand.tag != "#text":
+                    subtree.append(grand.path)
+                    stack.append(grand)
+        (practice if any(path in question_anchors for path in subtree) else reading).append(child)
+    return reading, practice
+
+
+def _compile(source, target, suggestions, redraws, previous, nodes, *, split_practice=False):
     path = source["path"]
     kps = [i for i in source["items"] if i["kind"] == "kp" and i["target"] == target]
     if len(kps) != 1 or kps[0]["teacher_only"]:
@@ -264,8 +286,28 @@ def _compile(source, target, suggestions, redraws, previous, nodes):
     course = PILOTS.get((path, target))
     if course and kp["content_sha256"] != SIMULATION_SOURCES[course]:
         raise ValueError("simulation_source_drift")
-    document, anchors, assets, excluded, narration, unsupported = _reading(
-        source, root, redraws, course == "maths_circles")
+    question_anchors = {
+        item["anchor"] for item in source["items"] if item["kind"] in ("example", "practice")
+    }
+    practice_document = None
+    practice_anchors, practice_assets, practice_narration = [], [], []
+    if split_practice:
+        reading_roots, practice_roots = _split_roots(root, question_anchors)
+    else:
+        reading_roots, practice_roots = [root], []
+    if practice_roots:
+        document, anchors, assets, excluded, narration, unsupported = _reading(
+            source, reading_roots, redraws, course == "maths_circles")
+        if kp["anchor"] not in anchors:
+            anchors.insert(0, kp["anchor"])
+        (practice_document, practice_anchors, practice_assets,
+         practice_excluded, practice_narration, practice_unsupported) = _reading(
+            source, practice_roots, redraws, course == "maths_circles")
+        excluded = excluded + practice_excluded
+        unsupported = unsupported + practice_unsupported
+    else:
+        document, anchors, assets, excluded, narration, unsupported = _reading(
+            source, root, redraws, course == "maths_circles")
     title = next((n["quote"] for n in narration if re.search(r"/h[123][#\[]", n["anchor"])
                   and len(n["quote"]) <= 80), "Lesson " + str(kp["order"]))
     cue = next((n["quote"] for n in narration if n["quote"] != title
@@ -275,6 +317,8 @@ def _compile(source, target, suggestions, redraws, previous, nodes):
     if course:
         stages.append(("simulation", _simulation(course)))
     stages.append(("reading", _reader(document, title, narration)))
+    if practice_document is not None:
+        stages.append(("practice", _reader(practice_document, title, practice_narration)))
     revision = _sha(_json([seed, stages, native.UPSTREAM_SNAPSHOT]))
     plans = []
     for index, (role, (content, actions, evidence)) in enumerate(stages, 1):
@@ -286,8 +330,9 @@ def _compile(source, target, suggestions, redraws, previous, nodes):
         plan = dict(scene=scene, scene_type=scene["type"], title=title, kp_id=target,
                     segment_id=key, role=role, source_revision=source["revision"],
                     revision=revision, fallback_revision=previous, source_order=kp["order"],
-                    anchors=anchors if role == "reading" else [kp["anchor"]],
-                    assets=assets if role == "reading" else [], evidence=dict(action=evidence),
+                    anchors=anchors if role == "reading" else practice_anchors if role == "practice" else [kp["anchor"]],
+                    assets=assets if role == "reading" else practice_assets if role == "practice" else [],
+                    evidence=dict(action=evidence),
                     upstream_snapshot=native.UPSTREAM_SNAPSHOT, status="validated",
                     playback_policy=dict(effect_auto_clear_ms=native.EFFECT_AUTO_CLEAR_MS))
         diagnostics = []
@@ -295,9 +340,13 @@ def _compile(source, target, suggestions, redraws, previous, nodes):
         if diagnostics:
             raise ValueError(diagnostics)
         plans.append(plan)
+    narrations = {"reading": narration}
+    if practice_document is not None:
+        narrations["practice"] = practice_narration
     return dict(path=path, target=target, source_revision=source["revision"], revision=revision,
                 fallback_revision=previous, suggestions=suggestions, redraws=redraws,
-                excluded=excluded, unsupported_interactions=unsupported, narration=narration, plans=plans)
+                excluded=excluded, unsupported_interactions=unsupported, narration=narration,
+                narrations=narrations, plans=plans)
 
 
 class Lessons:

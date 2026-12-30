@@ -1,0 +1,40 @@
+{
+  "question": "Why does a kettle element heat the water while its lead stays relatively cool, even though both carry the same current?",
+  "understand": "Charge flows through both parts. At equal current the higher resistance element transfers more energy per second to its lattice.",
+  "takeaway": "At a given current a larger resistance means more heating power. What if the resistance itself changes as the wire warms?",
+  "scenes": {
+    "intro": {"actions": [
+      {"type":"speech","text":"Hello everyone. Imagine switching on a kettle. In a few minutes the water boils, yet the lead usually stays quite cool."},
+      {"type":"spotlight","target":"body"},
+      {"type":"speech","text":"The current through the heating element is the same as the current in the lead. So why does so much of the heating happen in the element?"},
+      {"type":"speech","text":"Keep those two parts in mind. To separate the effects of current and resistance, let’s change just one of them."}
+    ]},
+    "simulation": {"actions": [
+      {"type":"widget_setState","state":{"current_a":2,"resistance_ohm":20}},
+      {"type":"widget_highlight","target":"#power-display"},
+      {"type":"speech","text":"At two amperes through twenty ohms, the meter shows eighty watts. Think of that as eighty joules arriving every second."},
+      {"type":"widget_highlight","target":"#energy-display"},
+      {"type":"speech","text":"Over ten seconds those deliveries add up to eight hundred joules. One display tells us how fast energy arrives. The other keeps the total for ten seconds."},
+      {"type":"widget_highlight","target":"#power-point"},
+      {"type":"speech","text":"Watch the dot on the curve. Make a prediction first, then move the current slider to four amperes. With resistance held at twenty ohms, where do you expect the dot to land compared with its starting height?"}
+    ]},
+    "reading": {"actions": [
+      {"type":"widget_highlight","target":"#cue146"},
+      {"type":"speech","text":"It’s tempting to imagine that the element uses up some current. But charge keeps moving round the circuit. What changes hands is energy. The electric field gives energy to moving electrons, and their interactions with the metal pass it on to the lattice."},
+      {"type":"widget_highlight","target":"#cue148"},
+      {"type":"speech","text":"Picture the atoms vibrating around their usual positions. As they gain energy those vibrations grow, and the metal warms. The lead warms a little too. So what gives the element such a large share of the heating?"},
+      {"type":"widget_highlight","target":"#cue165"},
+      {"type":"speech","text":"Power is voltage times current. In a resistor the voltage is current times resistance. Put that in place of voltage and the current appears twice. That’s why the curve bends upwards when resistance stays fixed."},
+      {"type":"speech","text":"Now compare the two parts of the kettle at the same current. The element has much more resistance, so it transfers more energy every second. A larger resistance alone doesn’t guarantee more heating. Hold voltage fixed instead and a larger resistance draws less current, so power falls."},
+      {"type":"widget_highlight","target":"#cue163"},
+      {"type":"speech","text":"How much energy reaches the element in three minutes? The rate tells us what happens in one second. If that rate stays steady, we can count how many seconds it lasts."}
+    ]},
+    "practice": {"actions": [
+      {"type":"widget_highlight","target":"#cue307"},
+      {"type":"speech","text":"Here we have the same twenty ohms and two amperes as our starting point. Multiplying them gives a voltage of forty volts. Multiply that by two amperes and we’re back at eighty watts."},
+      {"type":"speech","text":"Using three straight away would count just three seconds of heating. Three minutes gives us a hundred and eighty seconds. At eighty joules each second that makes fourteen thousand four hundred joules, or fourteen point four kilojoules."},
+      {"type":"widget_highlight","target":"#cue371"},
+      {"type":"speech","text":"Try the next heater. Which two quantities are given directly, and which calculation can you make before you even know the resistance?"}
+    ]}
+  }
+}

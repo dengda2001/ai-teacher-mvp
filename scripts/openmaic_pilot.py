@@ -14,6 +14,7 @@ import httpx
 
 from api.config import load_env_file
 from app import openmaic_conversion as conversion
+from app import openmaic_teacher_script as teacher_script
 from app.openmaic_new_book import NewBook, _json, _preview, _sha
 from llm.pricing import canonical_model, compute_cost_rmb
 
@@ -93,7 +94,7 @@ def project(source, nodes):
     return omitted
 
 
-def compile_course(source, course):
+def compile_course(source, course, *, lesson=None, split_practice=False):
     nodes = conversion._verified_nodes(source)
     omitted = project(source, nodes)
     title, _, _, count = COURSES[course]
@@ -108,9 +109,12 @@ def compile_course(source, course):
         if (course, target, section["kind"]) == ("chem_equilibrium", "review", "practice"):
             view = dict(source, items=[dict(i, kind="kp", target=target) if i is section else i
                                        for i in source["items"]])
-        draft = conversion._compile(view, target, None, {}, None, nodes)
+        draft = conversion._compile(view, target, None, {}, None, nodes, split_practice=split_practice)
         controls.extend(draft["unsupported_interactions"])
         plans.extend(draft["plans"])
+        if lesson is not None:
+            lesson[target] = dict(narration=draft["narration"],
+                                  narrations=draft.get("narrations") or {"reading": draft["narration"]})
         excerpt = EXCERPTS[course].get(target)
         if excerpt:
             cue = next((n for n in draft["narration"] if excerpt in n["quote"]), None)
@@ -306,13 +310,93 @@ def build(mode, local=LOCAL, selected=None):
     print(name, [(c["course_id"], len(c["plans"]), c["report"]["generated"]) for c in courses])
 
 
+def script_comparison(previous, course):
+    """Local review copy in playback order. Keep original source text out of version control."""
+    lines = ["# Heating effect · teacher review", "", "Unreviewed. Student responses are absent."]
+    for plan in course["plans"]:
+        target, role = plan["kp_id"], plan["role"]
+        current = course["teacher_script"][target]
+        if role == "intro":
+            lines.extend(["", f"## {target}", "", current["question"], "", current["understand"]])
+        lines.extend(["", f"### {role}", ""])
+        if target == "heat":
+            lines.extend(["**Earlier speech**", ""])
+            lines.extend(unit["text"] + "\n" for unit in previous["teacher_script"][target]["speech_units"]
+                         if unit["scene"] == role)
+        lines.extend(["**Current playback**", ""])
+        refs = {ref["selector"]: ref["quote"] for ref in current["source_refs"] if ref["scene"] == role}
+        for action in plan["scene"]["actions"]:
+            if action["type"] == "speech":
+                lines.extend([action["text"], ""])
+            else:
+                focus = action.get("target") or action.get("elementId") or _json(action["state"])
+                lines.extend([f'`{action["type"]} {focus}`', ""])
+                if focus in refs:
+                    lines.extend(["> " + refs[focus], ""])
+    return "\n".join(lines)
+
+
+def build_teacher_script(local=LOCAL, selected=None, *, revise=False):
+    """MAIC-15A: replace template speech with LLM-written natural teacher scripts."""
+    if selected not in (None, "physics_heat"):
+        raise ValueError("teacher_script_course_unsupported")
+    original = local / "maic15-script"
+    out = local / "maic15-revised" if revise else original
+    with closing(sqlite3.connect((local / "new-book.sqlite").resolve().as_uri() + "?mode=ro", uri=True)) as conn:
+        source = snapshot(conn, "physics_heat")
+    lesson = {}
+    course = compile_course(source, "physics_heat", lesson=lesson, split_practice=True)
+    out.mkdir(parents=True, exist_ok=True, mode=0o700)
+    specs = teacher_script.build_specs(course, lesson)
+    if revise:
+        previous, = json.loads((original / "preview.json").read_text(encoding="utf-8"))["courses"]
+        if previous["source"] != course["source"] or previous["course_id"] != course["course_id"]:
+            raise teacher_script.Blocked("source_changed")
+        generated = teacher_script.revise_heat(previous, specs)
+        course["report"].update(parent_version=previous["course_version"], edited_targets=["heat"])
+    else:
+        load_env_file()
+        generated = teacher_script.generate(course, lesson, out)
+    results = generated["results"]
+    failures = []
+    for spec in specs:
+        result = results.get(spec["target"], {})
+        if result.get("status") != "generated":
+            failures.append(dict(target=spec["target"], errors=result.get("errors") or ["missing"],
+                                 anchors=[cue["selector"] for cues in spec["role_cues"].values() for cue in cues]))
+    if failures:
+        save(out / "last-failure.json", dict(source=course["source"], failures=failures))
+        raise teacher_script.Blocked("teacher_script_incomplete")
+    ok = len(specs)
+    records = teacher_script.apply_scripts(course, specs, results)
+    finish(course, {})
+    course["teacher_script"] = records
+    usage = {target: result["usage"] for target, result in results.items() if result["status"] == "generated"}
+    course["report"].update(generated=ok, version=course["course_version"], source=course["source"],
+                            usage=usage, peak_cny=round(sum(estimate(*item) for item in usage.values()), 6),
+                            script_fallbacks=[])
+    blockers = ["teacher_review_required", "unsupported_controls", "question_linking_unverified"]
+    save(out / "preview-report.json", dict(
+        status="unreviewed", budget_cny=teacher_script.LIMIT,
+        cumulative_peak_cny=generated["spent"], failed_or_reserved=generated["failed_or_reserved"],
+        blockers=blockers, courses={course["course_id"]: course["report"]},
+    ))
+    save(out / "preview.json", dict(contractVersion="0.35.0", courses=[course]))
+    if revise:
+        (out / "comparison.md").write_text(script_comparison(previous, course), encoding="utf-8")
+    print("teacher-script", [(course["course_id"], len(course["plans"]), ok, 0)])
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("mode", choices=["offline", "generate"])
+    parser.add_argument("mode", choices=["offline", "generate", "teacher-script", "revise-heat"])
     parser.add_argument("--course", choices=COURSES)
     args = parser.parse_args()
     try:
-        build(args.mode, selected=args.course)
+        if args.mode in ("teacher-script", "revise-heat"):
+            build_teacher_script(selected=args.course, revise=args.mode == "revise-heat")
+        else:
+            build(args.mode, selected=args.course)
     except Exception as exc:
         reason = str(exc) if isinstance(exc, ValueError) and re.fullmatch(r"[a-zA-Z0-9_:/-]{1,80}", str(exc)) else type(exc).__name__
         print("blocked", reason)

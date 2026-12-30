@@ -8,6 +8,7 @@ from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
+from app import openmaic_conversion as conversion
 from app import openmaic_new_book as source
 from app.openmaic_conversion import Lessons, PILOTS
 
@@ -138,6 +139,45 @@ class LessonTests(unittest.TestCase):
             self.assertEqual(cue["quote"], speech["text"])
             self.assertIn('id="' + cue["target"][1:] + '"', scene["content"]["html"])
         self.assertEqual(["script", "input"], [d["tag"] for d in draft["unsupported_interactions"]])
+
+    def test_split_practice_moves_worked_and_practice_blocks_to_own_scene(self):
+        page = (
+            '<main><section id="pressure">'
+            '<div class="card teaching"><h2>Pressure</h2><p>Area matters.</p></div>'
+            '<article class="card worked"><div class="worked-label">Worked example 1</div>'
+            '<h3>A force on an area</h3><p>Find the pressure for 20 N on 2 m2.</p>'
+            '<div class="worked-answer"><p>SECRET ANSWER</p></div></article>'
+            '<div class="practice-pair"><p>Try these questions.</p><div>'
+            '<article class="card quiz-card"><p>A force of 10 N acts on 5 m2. Find the pressure.</p>'
+            '<details class="solution"><p>SECRET SOLUTION</p></details></article>'
+            '</div></div></section></main>'
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / PATH).write_text(page)
+            with patch.object(source, "MANIFEST", (PATH,)):
+                book = source.NewBook(root / "split.sqlite", root)
+                revision = book.sync()["files"][0]["revision"]
+                book.approve(revision, "teacher")
+                approved = book.approved(PATH)
+            draft = conversion._compile(
+                approved, "pressure", None, {}, None, conversion._verified_nodes(approved),
+                split_practice=True,
+            )
+        self.assertEqual(["intro", "reading", "practice"], [plan["role"] for plan in draft["plans"]])
+        reading, practice = draft["plans"][-2:]
+        reading_html = reading["scene"]["content"]["html"]
+        practice_html = practice["scene"]["content"]["html"]
+        self.assertIn("Area matters.", reading_html)
+        self.assertNotIn("worked example", reading_html.lower())
+        self.assertNotIn("10 N", reading_html)
+        self.assertIn("A force on an area", practice_html)
+        self.assertIn("10 N", practice_html)
+        self.assertNotIn("SECRET", practice_html)
+        self.assertEqual([n["quote"] for n in draft["narrations"]["practice"]],
+                         ["Worked example 1", "A force on an area", "Find the pressure for 20 N on 2 m2.",
+                          "Try these questions.", "A force of 10 N acts on 5 m2. Find the pressure."])
+        self.assertNotIn("SECRET", json.dumps(draft))
 
     def test_print_preference_never_overrides_private_ancestors(self):
         for classes in ("print-no-answers", "print-no-answers answer-panel", "teacher-only print-no-answers"):
