@@ -29,7 +29,7 @@ footer{display:flex;justify-content:space-between;align-items:center;margin-top:
 <label>Current<input aria-label="Current" id="current-slider" type="range" min="1" max="2" step=".5" value="1" disabled><strong id="amps">1 A</strong></label>
 <div id="meters"><div>Voltage<b id="volts">4 V</b></div><div>Power<b id="power-display">4 W</b></div><div>Heat in 10 s<b id="energy-display">40 J</b></div><div>Ratio<b id="ratio">1×</b></div></div>
 <svg viewBox="0 0 600 49"><rect y="6" width="600" height="12" rx="6" fill="#e3edf1"/><rect id="bar" y="6" width="150" height="12" rx="6" fill="#098174"/>
-<path id="reference-line" d="M150 0v27" stroke="#983d09" stroke-width="3" stroke-dasharray="4 2"/><text x="0" y="44">Reference · 1 A　4 W　40 J</text></svg>
+<path id="reference-line" d="M148.5 0h3v4h-3z M148.5 6h3v4h-3z M148.5 12h3v4h-3z M148.5 18h3v4h-3z M148.5 24h3v3h-3z" fill="#983d09"/><text x="0" y="44">Reference · 1 A　4 W　40 J</text></svg>
 <footer><span id="reason">Predict first, then move the slider.</span><button id="reset">Reset</button></footer>
 </article></main>
 <script>

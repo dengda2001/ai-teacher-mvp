@@ -29,6 +29,10 @@ export async function focusBrowser(page, room, dir, expect, preview = false) {
     if (await play.getAttribute('aria-label') === 'Pause') await play.click()
     const at = room.plans.findIndex(p => p.cue_user)
     assert(at >= 0)
+    if (!preview) {
+      const scene = room.plans[at].scene.id
+      assert(!room.cues?.[scene]?.closed, 'Prediction already completed. Prepare a fresh rehearsal directory per theme.')
+    }
     const go = async target => {
       const from = Number(await number.textContent())
       assert(Number.isInteger(from) && from > 0)
@@ -64,9 +68,10 @@ export async function focusBrowser(page, room, dir, expect, preview = false) {
     if (!preview) await expect.poll(() => studentEvents.some(e => e.payload.source === 'draft')).toBe(true)
     await shot('paused')
     const source = theme === 'dark' ? 'free' : 'quick'
-    await cue.getByText(source === 'free' ? '发送预测' : 'Twice as much', { exact: true }).click()
+    await cue.getByText(source === 'free' ? '发送预测' : 'Compare the power readings', { exact: true }).click()
     await expect(cue).toBeHidden()
     if (!preview) {
+      await expect.poll(() => studentEvents.some(e => e.payload.source === source)).toBe(true)
       const event = studentEvents.find(e => e.payload.source === source)
       assert(event && event.state.expected_version === room.expected_version)
       const saved = event.state.cues[event.payload.sceneId]
@@ -77,7 +82,14 @@ export async function focusBrowser(page, room, dir, expect, preview = false) {
     const reading = async (power, heat) => {
       await expect(widget.locator('#power-display')).toHaveText(power + ' W')
       await expect(widget.locator('#energy-display')).toHaveText(heat + ' J')
-      await expect(widget.locator('#reference-line')).toBeVisible()
+      const reference = widget.locator('#reference-line')
+      await expect(reference).toBeVisible()
+      const geometry = await reference.evaluate(line => {
+        const box = line.getBBox()
+        return { center: box.x + box.width / 2, bar: Number(document.querySelector('#bar').getAttribute('width')) }
+      })
+      assert.equal(geometry.center, 150)
+      assert.equal(geometry.bar, geometry.center * heat / 40)
       log({ amperes: await slider.inputValue(), power, heat })
     }
     await reading(4, 40)
@@ -88,8 +100,19 @@ export async function focusBrowser(page, room, dir, expect, preview = false) {
     await reading(16, 160)
     await expect(widget.locator('mark')).toHaveText('I²')
     await shot('compare')
-    await widget.locator('#reset').click()
+    // The native host scales its iframe. Map the button center into page pixels.
+    const reset = widget.locator('#reset')
+    await expect(reset).toBeVisible()
+    const center = await reset.evaluate(button => {
+      const box = button.getBoundingClientRect()
+      return { x: (box.x + box.width / 2) / innerWidth, y: (box.y + box.height / 2) / innerHeight }
+    })
+    const host = await (await widget.frameElement()).boundingBox()
+    assert(host && center.x > 0 && center.x < 1 && center.y > 0 && center.y < 1)
+    await page.mouse.click(host.x + center.x * host.width, host.y + center.y * host.height)
     await reading(4, 40)
+    await expect(widget.locator('mark')).toHaveCount(0)
+    await shot('reset')
     await slider.press('End')
     await reading(16, 160)
     if (!preview) await expect.poll(() => studentEvents.some(e => e.payload.variables?.current_a === 2)).toBe(true)

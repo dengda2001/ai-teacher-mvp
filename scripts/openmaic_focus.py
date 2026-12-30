@@ -53,8 +53,8 @@ class FocusRollout(Rollout):
             plan["scene"].update(content=intro["scene"]["content"], actions=intro["scene"]["actions"])
             plan["evidence"]["action"].update(targets=intro["evidence"]["action"]["targets"], visual_actions=1)
         else:
-            plan["cue_user"] = dict(anchorId="#reference-line", promptVersion="heat-4ohm-v1", action_index=7,
-                                    prompt=PROMPT, options=["Twice as much", "Four times as much", "I'm unsure"],
+            plan["cue_user"] = dict(anchorId="#reference-line", promptVersion="heat-4ohm-v2", action_index=7,
+                                    prompt=PROMPT, options=["Compare the power readings", "Use the 40 J reference", "Keep time fixed"],
                                     freeResponse=True)
         if errors := validate_scene_plan(plan):
             raise ValueError(str(errors))

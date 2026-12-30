@@ -8,6 +8,9 @@ const { chromium, expect } = createRequire('/private/tmp/maic15b-native/package.
 const browser = await chromium.launch({ channel: 'chrome' })
 try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 960 }, locale: 'zh-CN' })
+  await page.addInitScript(theme => {
+    if (location.origin === 'http://127.0.0.1:3101') localStorage.setItem('theme', theme)
+  }, process.env.MAIC_THEME || 'light')
   page.on('pageerror', e => console.error(e.message))
   page.on('console', msg => { if (msg.type() === 'error') console.error(msg.text().slice(0, 240)) })
   const url = new URL('http://127.0.0.1:5173/maic-preview.html')

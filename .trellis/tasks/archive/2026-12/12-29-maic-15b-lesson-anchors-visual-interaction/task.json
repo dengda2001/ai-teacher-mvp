@@ -1,0 +1,32 @@
+{
+  "id": "maic-15b-lesson-anchors-visual-interaction",
+  "name": "maic-15b-lesson-anchors-visual-interaction",
+  "title": "MAIC-15B 教案锚点与原生视觉互动编排",
+  "description": "定义教案锚点与 OpenMAIC 原生视觉互动之间的编排关系。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "dd",
+  "assignee": "dd",
+  "createdAt": "2026-12-29",
+  "completedAt": "2026-12-30",
+  "branch": "docs/openmaic-integration-plan",
+  "base_branch": "docs/openmaic-integration-plan",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": "12-28-openmaic-integration",
+  "relatedFiles": [],
+  "notes": "验收记录：`.venv/bin/python -m unittest discover -s tests -p 'test_openmaic*.py'` 101 tests 全部通过；focus preview/runtime 29 页导入、导出、恢复成功，5173 预览 HTTP 200。Quiz draft/submit/review 通过。最新 2026-12-30 20:50 后整章原生浏览器浅色与深色均通过：`Chapter review cue, readings and reset OK`；包含 cue、暂停、读数、参考线几何、比较、reset 与主题检查。预览资源仍有既有 404 日志，但无验收断言失败。",
+  "meta": {
+    "depends_on": [
+      "maic-15a-teacher-script"
+    ],
+    "execution_order": "15B",
+    "next": "maic-15c-coherent-teaching-branch-feedback"
+  }
+}
