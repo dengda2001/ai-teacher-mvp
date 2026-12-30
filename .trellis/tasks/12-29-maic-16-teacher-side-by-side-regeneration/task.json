@@ -22,5 +22,12 @@
   "parent": "12-28-openmaic-integration",
   "relatedFiles": [],
   "notes": "",
-  "meta": {}
+  "meta": {
+    "depends_on": [
+      "maic-15a-teacher-script",
+      "maic-15b-lesson-anchors-visual-interaction",
+      "maic-15c-coherent-teaching-branch-feedback",
+      "maic-15d-step-by-step-practice"
+    ]
+  }
 }
