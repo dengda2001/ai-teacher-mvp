@@ -201,6 +201,9 @@ class ClassroomController:
             "voice": {"position": None, "ended_requests": []},
             "interaction": [],
             "cues": {},
+            "waitState": None,
+            "branch": None,
+            "branch_parent": None,
             "widget_state": {},
             "audit": [],
             "errors": [],
@@ -217,6 +220,7 @@ class ClassroomController:
                 for key in ("tenant_id", "student_id", "lesson_id", "plan_version_id",
                             "course_id", "course_version")
             },
+            "assignment_revision": self.binding.get("assignment_revision"),
             "scenes": dict(self.scene_versions),
             "version": snapshot["version"],
             "prompt_id": prompt.get("prompt_id"),
@@ -250,6 +254,8 @@ class ClassroomController:
             error = self._snapshot_error(snapshot)
             if error:
                 raise ValueError(error)
+            if self.snapshot and self._restore_key(self.snapshot) != self._restore_key(snapshot):
+                self.state.update(waitState=None, branch=None, branch_parent=None)
             saved = self._restore_state
             self._restore_state = None
             if saved and saved.get("restore_key") == self._restore_key(snapshot):
@@ -614,6 +620,11 @@ class ClassroomController:
         gate = derive_gate(snapshot)
         prompt = snapshot.get("prompt") if isinstance(snapshot.get("prompt"), dict) else {}
         conversation = self.state["conversation"]
+        wait = self.state["waitState"]
+        if wait and event_type not in ("interaction.branch", "classroom.error"):
+            if (event_type != "playback.breakpoint_saved" or binding["scene_id"] != wait["sceneId"]
+                    or payload.get("action_index") != wait["action_index"]):
+                return self._reject_result("bridge_wait_required")
         if event_type in DISCUSSION_EVENTS:
             responder = str(self.binding["student_id"])
             if event_type in ("discussion.start", "interrupt.start"):
@@ -814,6 +825,12 @@ class ClassroomController:
                 }
             )
             outcome["effect"] = "classroom_audit"
+        elif event_type == "interaction.branch":
+            from app.openmaic_branch import handle_branch
+            if error := handle_branch(self, message):
+                return self._reject_result(error)
+            self._active_voice = None
+            outcome["effect"] = "branch"
         elif event_type == "interaction.cue_user":
             from app.openmaic_cue import record_cue
             outcome["duplicate"] = record_cue(self.state, payload, seq)

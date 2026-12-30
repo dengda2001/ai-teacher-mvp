@@ -8,6 +8,7 @@ import { dirname, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { tmpdir } from 'node:os'
 
+const teaching = process.env.MAIC_TEACHING === '1'
 const focus = process.env.MAIC_FOCUS === '1'
 const dir = realpathSync(process.argv[2])
 assert([realpathSync(tmpdir()), realpathSync('/tmp')].includes(dirname(dir)))
@@ -92,7 +93,7 @@ try {
   if (focus) await student.addInitScript(theme => {
     if (location.origin === 'http://127.0.0.1:3101') localStorage.setItem('theme', theme)
   }, process.env.MAIC_THEME || 'light')
-  await student.goto(base + '/?mock=0&maic=local' + (focus ? '&focus=1' : ''))
+  await student.goto(base + '/?mock=0&maic=local' + (focus ? '&focus=1' : '') + (teaching ? '&teaching=1' : ''))
   const list = student.locator('.my-courses')
   const rows = list.locator('.assigned-kp')
   const refresh = () => list.getByRole('button', { name: '刷新课程' }).click()
@@ -149,7 +150,10 @@ try {
       const back = student.getByText('返回讲稿', { exact: true })
       await expect(back).toBeEnabled({ timeout: 100000 })
       await shot('student-native-' + expected.course_id)
-      if (focus && row.course === 'physics_heat') {
+      if (teaching && row.course === 'physics_heat') {
+        const { teachingBrowser } = await import('./openmaic_teaching_browser.mjs')
+        await teachingBrowser(student, room, dir, expect)
+      } else if (focus && row.course === 'physics_heat') {
         const { focusBrowser } = await import('./openmaic_focus_browser.mjs')
         await focusBrowser(student, room, dir, expect)
       }

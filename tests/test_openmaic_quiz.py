@@ -34,6 +34,8 @@ class NativeQuizTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.store.event("alice", self.event)
         self.assertEqual(self.store.event("alice", self.load), result)
+        self.assertEqual(self.store.audit, [dict(source="quiz", kind="draft", seq=1),
+                                            dict(source="quiz", kind="submit", seq=2)])
         self.assertEqual(shared, fixture())
 
     def test_reject_invalid_event(self):

@@ -61,6 +61,7 @@ class QuizPreview:
         self.sequence = 0
         self.submission = None
         self.answers = {}
+        self.audit = []
 
     def event(self, owner, body):
         if owner != self.owner:
@@ -83,6 +84,7 @@ class QuizPreview:
                     raise ValueError("quiz_sequence")
                 self.answers = self._decode(body["items"], kind == "draft")
                 self.sequence += 1
+                self.audit.append(dict(source="quiz", kind=kind, seq=self.sequence))
                 if kind == "submit":
                     self.submission = json.dumps(body, sort_keys=True)
         return dict(binding=self.binding.copy(), seq=self.sequence, answers=deepcopy(self.answers),

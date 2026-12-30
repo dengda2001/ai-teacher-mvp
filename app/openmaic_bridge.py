@@ -30,6 +30,7 @@ EVENT_TYPES = {
     "playback.action_executed",
     "interaction.widget_changed",
     "interaction.cue_user",
+    "interaction.branch",
     "question.bypass_asked",
     "question.help_requested",
     "whiteboard.updated",

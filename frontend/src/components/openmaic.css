@@ -40,3 +40,11 @@
 .maic-frame header span { flex: 1; overflow-wrap: anywhere; font-size: 14px; }
 .maic-frame header button { padding: 10px; white-space: nowrap; cursor: pointer; }
 .maic-frame iframe { flex: 1; width: 100%; min-height: 0; border: none; }
+.teaching header, .teaching-feedback { background: #eff8f7; color: #123c42; font-size: 15px; }
+.teaching-feedback { padding: 10px 20px; border-top: 1px solid #b5d8d2; max-height: 40dvh; overflow: auto; }
+.teaching-feedback p { font-size: 17px; line-height: 1.45; margin: 0 0 6px; max-width: 86ch; }
+.teaching button { background: white; color: #145449; border: 1px solid #a1c9c2; padding: 8px 14px; border-radius: 8px; margin: 2px 4px; cursor: pointer; }
+.teaching button:disabled { opacity: .6; cursor: default; }
+.teaching form { display: flex; margin: 6px 0; gap: 8px; max-width: 900px; }
+.teaching form button:first-of-type { background: #12635e; color: white; }
+.teaching input { flex: 1; min-width: 0; padding: 8px; font-size: 16px; border: 1px solid #86ada8; border-radius: 8px; }

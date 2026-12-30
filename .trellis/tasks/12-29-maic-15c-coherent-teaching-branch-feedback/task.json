@@ -3,7 +3,7 @@
   "name": "maic-15c-coherent-teaching-branch-feedback",
   "title": "MAIC-15C 连贯授课与分支反馈验收",
   "description": "验收连贯授课流程及分支反馈在课堂中的教学闭环。",
-  "status": "planning",
+  "status": "in_progress",
   "dev_type": null,
   "scope": null,
   "package": null,
@@ -12,7 +12,7 @@
   "assignee": "dd",
   "createdAt": "2026-12-29",
   "completedAt": null,
-  "branch": null,
+  "branch": "docs/openmaic-integration-plan",
   "base_branch": "docs/openmaic-integration-plan",
   "worktree_path": null,
   "commit": null,
@@ -22,5 +22,12 @@
   "parent": "12-28-openmaic-integration",
   "relatedFiles": [],
   "notes": "",
-  "meta": {"depends_on": ["maic-15a-teacher-script", "maic-15b-lesson-anchors-visual-interaction"], "execution_order": "15C", "next": "maic-15d-step-by-step-practice"}
+  "meta": {
+    "depends_on": [
+      "maic-15a-teacher-script",
+      "maic-15b-lesson-anchors-visual-interaction"
+    ],
+    "execution_order": "15C",
+    "next": "maic-15d-step-by-step-practice"
+  }
 }

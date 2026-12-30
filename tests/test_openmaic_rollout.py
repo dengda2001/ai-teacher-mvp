@@ -3,6 +3,7 @@ import json
 import sqlite3
 import uuid
 from contextlib import closing
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
@@ -74,6 +75,60 @@ class RolloutTest(ApiTestBase):
         path.write_text(json.dumps(inventory))
         with self.assertRaisesRegex(ValueError, "reimport"):
             build_app(directory)
+
+    def test_assigned_branch_round_trip_and_revocation(self):
+        # Build the simulation from tracked fixtures without the local revised chapter.
+        from scripts.openmaic_focus import experiment
+
+        def inputs(book):
+            kp = course_input(book)
+            if book == "physics_heat":
+                experiment(kp)
+            return kp
+
+        build = Rollout._build
+
+        def with_cue(job, revision, text):
+            plan = build(job, revision, text)
+            if plan["target"] == "heat" and plan["scene"]["type"] == "interactive":
+                plan["cue_user"] = dict(action_index=7, anchorId="#reference-line", promptVersion="heat-4ohm-v2",
+                                        options=["Compare", "Keep time fixed"], freeResponse=True, prompt="Predict")
+            return plan
+
+        with patch("scripts.openmaic_local.course_input", inputs), patch.object(Rollout, "_build", staticmethod(with_cue)):
+            directory, _ = self.rehearsal()
+        assignments(directory)
+        app = build_app(directory)
+        self._services.append(app.state.service)
+        self.client = TestClient(app)
+        self.login(self.client)
+        self.open(CHAPTER_CODE)
+        scene, = self.room["cues"]
+        cursor = dict(scene_id=scene, action_index=7)
+        self.event("playback.breakpoint_saved", **cursor)
+        self.event("interaction.branch", source="wait", **cursor)
+        wait = self.room["waitState"]
+        self.event("interaction.branch", False, source="skip", resumeToken="foreign", **cursor)
+        self.event("interaction.branch", source="draft", text="my draft", resumeToken=wait["resumeToken"], **cursor)
+        restored = self.client.get(self.url).json()
+        self.assertEqual(restored["waitState"], wait)
+        self.assertEqual(restored["branch"]["draft"], "my draft")
+        self.assertEqual(restored["restore"]["payload"]["action_index"], 7)
+        teacher = Courses.from_config(directory / "courses.json")
+        item = teacher.native[CHAPTER_CODE][0]
+        teacher.change(teacher.teacher, "revoke", "2", [item])
+        self.assertFalse(self.client.get(self.url).json()["available"])
+        body = dict(binding=self.room["binding"], type="interaction.branch",
+                    payload=dict(cursor, source="free", text="twice", resumeToken=wait["resumeToken"]),
+                    message_id=str(uuid.uuid4()), classroom_seq=self.room["last_classroom_seq"]+1,
+                    expected_version=self.room["expected_version"])
+        self.assertFalse(self.client.post(self.url, json=body).json()["available"])
+        self.assertNotIn("my draft", json.dumps(teacher.dashboard(teacher.teacher)))
+        teacher.change(teacher.teacher, "assign", "2", [item])
+        self.assertTrue(self.client.get(self.url).json()["available"])
+        with app.state.openmaic.rollout._transaction() as db:
+            db.execute("UPDATE revisions SET status='approved' WHERE revision=?", (self.room["binding"]["course_version"],))
+        self.assertFalse(self.client.get(self.url).json()["available"])
 
     def test_student_assignments(self):
         listing = "/api/my-courses"

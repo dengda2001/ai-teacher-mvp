@@ -199,7 +199,8 @@ class Gateway:
                     remediation.pop("review", None)
                 cues = {p["scene"]["id"]: dict(cue, **room.state.get("cues", {}).get(cue["interactionId"], {}))
                         for p in plans if (cue := cue_for(binding, p))}
-                return dict(available=True, cues=cues, widget_state=room.state["widget_state"], expected_version=snap["version"], binding=binding, plans=plans, gate=room.state["gate"],
+                return dict(available=True, cues=cues, waitState=room.state["waitState"],
+                            branch=room.state["branch"], widget_state=room.state["widget_state"], expected_version=snap["version"], binding=binding, plans=plans, gate=room.state["gate"],
                             remediation=remediation, current_scene_id=current_scene,
                             runtime_scenes=scene_map, runtime_course_id=runtime_id, last_classroom_seq=room.state["last_classroom_seq"],
                             conversation=room.state["conversation"], restore=restore, outcome=outcome,

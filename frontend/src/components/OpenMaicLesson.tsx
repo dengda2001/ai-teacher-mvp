@@ -1,3 +1,4 @@
+import { OpenMaicTeaching, type TeachingState } from './OpenMaicTeaching'
 import { OpenMaicFrame } from './OpenMaicFrame'
 import { useCallback, useEffect, useState } from 'react'
 import { requestJson } from '../api/http'
@@ -8,9 +9,9 @@ type Plan = {
   evidence: { action: { variables?: { name: string; min: number; max: number }[] } }
   scene: { id: string; title: string; actions: { type: string; text?: string }[] }
 }
-export type Classroom = {
+export type Classroom = TeachingState & {
   cues?: Record<string, {
-    action_index: number; interactionId: string; lessonSessionId: string; sceneId: string
+    options: string[]; action_index: number; interactionId: string; lessonSessionId: string; sceneId: string
     anchorId: string; promptVersion: string; closed?: boolean
   }>
   runtime_scenes: Record<string, string>
@@ -104,18 +105,22 @@ export function OpenMaicLesson({ snapshot }: { snapshot: Snapshot }) {
   }
   async function enterNative() {
     // Recheck cohort, version and gate before mounting the native player.
-    const next = await read(current)
+    const next = room?.available && room.waitState ? await requestJson<Response>(path, { baseUrl }).catch(() => null) : await read(current)
     if (next?.available && !next.gate.locked && !next.conversation &&
         next.expected_version === snapshot.version && next.binding.course_id === binding.course_id &&
         next.binding.course_version === binding.course_version && href && nativeUrl(next.runtime_course_id) === href) {
-      if (next.current_scene_id && next.runtime_scenes?.[next.current_scene_id]) setEmbedded(true)
+      if (next.current_scene_id && next.runtime_scenes?.[next.current_scene_id]) { setRoom(next); setEmbedded(true) }
       else setFailed(true)
-    }
+    } else setFailed(true)
   }
+  const teaching = href && new URL(href).port === '3101' && new URLSearchParams(location.search).get('teaching') === '1' &&
+    Object.values(room.cues ?? {}).some(cue => cue.promptVersion === 'heat-4ohm-v2')
+  if (embedded && teaching) return <OpenMaicTeaching room={room} href={href} path={path} baseUrl={baseUrl} close={close} />
   if (embedded && href) return <OpenMaicFrame room={room} href={href} path={path} baseUrl={baseUrl} close={close} />
   return (
     <details className="maic-lesson">
       <summary>互动课堂 · {plan.scene.title}</summary>
+      {room.waitState ? <button disabled={busy || !teaching} onClick={enterNative}>恢复互动课堂</button> :
       <fieldset disabled={busy}>
         <select aria-label="回看讲稿" value={sceneId} disabled={!!conversation}
           onChange={event => send('playback.breakpoint_saved', {
@@ -141,7 +146,7 @@ export function OpenMaicLesson({ snapshot }: { snapshot: Snapshot }) {
           {href && sentences.length > 0 && <button onClick={enterNative}>进入互动课堂</button>}
           <small>互动课堂按讲稿保存断点。练习请返回本页提交。</small>
         </>}
-      </fieldset>
+      </fieldset>}
     </details>
   )
 }

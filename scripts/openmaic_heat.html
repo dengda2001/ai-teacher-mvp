@@ -5,6 +5,7 @@ section{display:grid;grid-template-columns:1fr 1fr;gap:.8em;margin-bottom:.75em}
 article{border-radius:14px;padding:.7em 1em;background:white;color:#173655;border:1px solid #ccdae2}
 svg{width:100%;display:block}text{font:15px system-ui;fill:#173655}b{color:#006659}
 #meters{display:flex;justify-content:space-between;gap:.5em;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+#volts[data-focus]{outline:3px solid #ec951b;background:#fff4d4}
 #meters b{font-size:1.45em;display:block}small{color:#455c70}
 button{background:#125861;color:white;border:0;border-radius:8px;padding:.55em .9em;cursor:pointer}
 footer{display:flex;justify-content:space-between;align-items:center;margin-top:.4em}mark{background:#ffebba;color:#603900}
@@ -54,8 +55,23 @@ function render(){
  byId('reason').innerHTML=i===2?'P = <mark>I²</mark>R · Four times the heat, not temperature.':'Move to 2 A to compare.'
 }
 slider.oninput=render
-byId('reset').onclick=()=>{slider.value='1';render()}
+byId('reset').onclick=e=>{
+ if(slider.disabled)return
+ slider.value='1';render()
+ if(e.isTrusted)parent.postMessage({kind:'teacher-widget-input',name:'current_a',value:1},'*')
+}
+let guided=false
 window.addEventListener('message',e=>{
- if(e.source===parent && e.data?.type==='HIGHLIGHT_ELEMENT' && e.data.target==='#current-slider'){slider.disabled=false;render()}
+ if(e.source!==parent)return
+ if(e.data?.type==='HEAT_RESTORE' && [1,1.5,2].includes(e.data.current)){
+   guided=true
+   if(e.data.lattice)byId('lattice').hidden=false
+   byId('volts').toggleAttribute('data-focus',e.data.voltage)
+   slider.disabled=!e.data.enabled
+   slider.value=String(e.data.current)
+   render()
+   if(slider.disabled)byId('reason').textContent='Compare with the 40 J reference.'
+ }
+ if(!guided && e.data?.type==='HIGHLIGHT_ELEMENT' && e.data.target==='#current-slider'){slider.disabled=false;render()}
 })
 </script></body></html>

@@ -17,7 +17,7 @@ def experiment(kp):
     segment["feedbackRule"] = "Compare the two readings at fixed resistance and duration."
     segment["interactive"] = dict(
         widgetType="simulation", html=Path(__file__).with_name("openmaic_heat.html").read_text(),
-        targets=["#current-slider", "#circuit", "#lattice", "#meters", "#reference-line", "#reason"],
+        targets=["#current-slider", "#circuit", "#lattice", "#meters", "#volts", "#reference-line", "#reason"],
         hiddenTargets=["#lattice"],
         variables=[dict(name="current_a", min=1, max=2, step=.5, default=1, unit="A")],
         constraints=[dict(id="ideal", rule="R = 4 Ω, t = 10 s", description="Fixed resistance and duration")],

@@ -24,6 +24,7 @@ case "${1:-}" in
     if [[ ${MAIC_FOCUS:-} == 1 ]]; then
       node scripts/openmaic_inject_cue.mjs
       node scripts/openmaic_inject_quiz.mjs
+      node scripts/openmaic_inject_teaching.mjs
     fi
     ;;
   start)
