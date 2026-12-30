@@ -1,0 +1,35 @@
+{
+  "id": "maic-15c-2-dynamic-board-animation",
+  "name": "maic-15c-2-dynamic-board-animation",
+  "title": "MAIC-15C-2 动态板书与渐进式教学动画",
+  "description": "在真实 New Book 教案和原图约束下，验证并交付原生 OpenMAIC 动态板书、公式逐步推导、指向/高亮与两科课堂时序证据；不改变知识路径、题目或正式答题契约。",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "dd",
+  "assignee": "dd",
+  "createdAt": "2026-12-30",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "docs/openmaic-integration-plan",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": "12-28-openmaic-integration",
+  "relatedFiles": [],
+  "notes": "仅规划任务；15C 保持 in_progress。15D-0 可独立运行是明确技术例外，不改变主线排期。",
+  "meta": {
+    "depends_on": [
+      "maic-15a-teacher-script",
+      "maic-15b-lesson-anchors-visual-interaction",
+      "maic-15c-coherent-teaching-branch-feedback"
+    ],
+    "execution_order": "15C-2 (after 15C, before 15D)",
+    "next": "maic-15d-step-by-step-practice",
+    "feeds": ["maic-15d-step-by-step-practice", "maic-16-teacher-side-by-side-regeneration"]
+  }
+}
