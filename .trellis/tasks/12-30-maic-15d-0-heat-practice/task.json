@@ -3,7 +3,7 @@
   "name": "maic-15d-0-heat-practice",
   "title": "MAIC-15D-0 热身原生概念自测",
   "description": "在正式练习前提供基于必要锚点的原生 single/multiple 概念热身与误解解析；仅本地反馈和重试，不产生正式事件、成绩或解锁。",
-  "status": "planning",
+  "status": "completed",
   "dev_type": null,
   "scope": null,
   "package": null,
@@ -11,8 +11,8 @@
   "creator": "dd",
   "assignee": "dd",
   "createdAt": "2026-12-30",
-  "completedAt": null,
-  "branch": null,
+  "completedAt": "2026-12-30",
+  "branch": "docs/openmaic-integration-plan",
   "base_branch": "docs/openmaic-integration-plan",
   "worktree_path": null,
   "commit": null,
@@ -21,6 +21,6 @@
   "children": [],
   "parent": "12-30-maic-15d-step-by-step-practice",
   "relatedFiles": [],
-  "notes": "",
+  "notes": "完成 heat practice 前置 1 道原生 single 热身：每选项本地反馈/误解解析、Try again、刷新重置、无正式事件；5 项单测与 3101 浏览器验收通过。",
   "meta": {}
 }
