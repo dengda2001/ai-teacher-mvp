@@ -1,3 +1,4 @@
+import { baseUrl, boardPreview } from '../api/baseUrl'
 import { buildCheckStepDraft, buildStudentInput } from './studentInput'
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import type {
@@ -26,15 +27,14 @@ import type { Timing } from './timing'
 import { initialLessonState, lessonReducer } from './lessonReducer'
 import type { FormState, LessonState } from './lessonReducer'
 
-const LESSON_KEY_PREFIX = 'ait:lesson:'
-const START_ACTION_PREFIX = 'ait:start-action:'
+const LESSON_KEY_PREFIX = boardPreview ? 'ait:board:lesson:' : 'ait:lesson:'
+const START_ACTION_PREFIX = boardPreview ? 'ait:board:start-action:' : 'ait:start-action:'
 
 function createTransport(): LessonTransport {
   if (resolveTransportMode() === 'mock') {
     return createMockTransport()
   }
-  const base = String(import.meta.env.VITE_API_BASE ?? '')
-  return createLiveTransport(base)
+  return createLiveTransport(baseUrl)
 }
 
 const transport: LessonTransport = createTransport()

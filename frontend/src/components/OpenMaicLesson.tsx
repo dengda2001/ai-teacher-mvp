@@ -1,3 +1,4 @@
+import { baseUrl } from '../api/baseUrl'
 import { OpenMaicTeaching, type TeachingState } from './OpenMaicTeaching'
 import { OpenMaicFrame } from './OpenMaicFrame'
 import { useCallback, useEffect, useState } from 'react'
@@ -6,13 +7,14 @@ import type { Snapshot } from '../api/contract'
 import './openmaic.css'
 
 type Plan = {
-  evidence: { action: { variables?: { name: string; min: number; max: number }[] } }
-  scene: { id: string; title: string; actions: { type: string; text?: string }[] }
+  board?: { component: string }
+  evidence: { action: { targets?: string[]; variables?: { name: string; min: number; max: number }[] } }
+  scene: { id: string; title: string; actions: { type: string; text?: string; target?: string }[] }
 }
 export type Classroom = TeachingState & {
   cues?: Record<string, {
     options: string[]; action_index: number; interactionId: string; lessonSessionId: string; sceneId: string
-    anchorId: string; promptVersion: string; closed?: boolean
+    anchorId: string; prompt: string; promptVersion: string; closed?: boolean
   }>
   runtime_scenes: Record<string, string>
   outcome?: { decision: string }
@@ -28,7 +30,6 @@ export type Classroom = TeachingState & {
   last_classroom_seq: number
 }
 type Response = Classroom | { available: false }
-const baseUrl = String(import.meta.env.VITE_API_BASE ?? '').replace(/\/+$/, '')
 
 function nativeUrl(id?: string) {
   const rehearsal = import.meta.env.DEV && location.origin === 'http://127.0.0.1:5173' &&
@@ -114,7 +115,8 @@ export function OpenMaicLesson({ snapshot }: { snapshot: Snapshot }) {
     } else setFailed(true)
   }
   const teaching = href && new URL(href).port === '3101' && new URLSearchParams(location.search).get('teaching') === '1' &&
-    Object.values(room.cues ?? {}).some(cue => cue.promptVersion === 'heat-4ohm-v2')
+    (Object.values(room.cues ?? {}).some(cue => cue.promptVersion === 'heat-4ohm-v2') ||
+      room.plans.some(p => p.board?.component === 'guided-board'))
   if (embedded && teaching) return <OpenMaicTeaching room={room} href={href} path={path} baseUrl={baseUrl} close={close} />
   if (embedded && href) return <OpenMaicFrame room={room} href={href} path={path} baseUrl={baseUrl} close={close} />
   return (

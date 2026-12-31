@@ -91,6 +91,10 @@ class Gateway:
         self.runtime_courses = runtime_courses
         self.executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="maic-remediation")
 
+    @staticmethod
+    def source_segments(kp):
+        return [segment["segment_id"] for segment in kp["segments"]]
+
     def runtime_id(self, book, rev):
         runtime_id = self.runtime_courses.get(book, {}).get(str(rev))
         if (isinstance(runtime_id, str) and re.fullmatch(r"[a-zA-Z0-9_-]+", runtime_id)
@@ -148,7 +152,7 @@ class Gateway:
                 for kp in row["chapters"][chapter]:
                     target = kp["target"]
                     if (kp["source"]["sha256"] != info["source_sha256"] or target not in anchors
-                            or [s["segment_id"] for s in kp["segments"]] != targets.get(target)):
+                            or self.source_segments(kp) != targets.get(target)):
                         raise Blocker(book, rev, "source_mismatch")
                 plans = [dict(p, kp_id=anchors[p["target"]]) for p in row["plans"]]
                 binding = dict(tenant_id=tenant, student_id=student, lesson_id=lesson_id,

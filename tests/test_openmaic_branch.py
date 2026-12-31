@@ -125,3 +125,64 @@ class BranchTest(unittest.TestCase):
                                                                             prompt_id="required")))
         self.assertEqual(self.room.handle_event(self.event("skip"))["code"], "bridge_gate_required")
         self.assertTrue(self.room.state["gate"]["locked"])
+
+    def test_board_prediction_waits_for_real_choice_and_slider(self):
+        from app.openmaic_branch import BOARD_VERSION, CHOICES
+
+        replies = set()
+        for option in CHOICES:
+            with self.subTest(option=option):
+                self.setUp()
+                plan = self.room.plan_by_scene[self.cursor["scene_id"]]
+                plan["cue_user"].update(promptVersion=BOARD_VERSION, options=list(CHOICES))
+                self.assertNotIn("correctOption", self.send("wait"))
+                wait = self.room.state["waitState"]
+                self.assertEqual(wait["expectedInput"], "quick")
+                self.assertFalse(self.room.handle_event(self.event("free", text="twice"))["accepted"])
+                self.assertFalse(self.room.handle_event(self.event("quick", text="Compare"))["accepted"])
+                self.assertEqual(self.room.state["waitState"], wait)
+                branch = self.send("quick", text=option)
+                self.assertEqual(branch["prediction"], option)
+                self.assertEqual(branch["correctOption"], "C")
+                self.assertNotIn("160 J", branch["text"])
+                replies.add(branch["text"])
+                self.assertEqual(self.room.state["waitState"]["waitReason"], "slider")
+                self.assertFalse(self.room.handle_event(self.event("quick", text=option))["accepted"])
+                self.assertFalse(branch["completed"])
+                self.assertNotIn("160 J", self.send("slider", current_a=1.5)["text"])
+                self.assertIn("160 J", self.send("slider", current_a=2)["text"])
+                self.assertFalse(self.room.state["pending_formal"])
+        self.assertEqual(len(replies), 4)
+
+    def test_board_no_answer_before_prediction(self):
+        from scripts.openmaic_board_assignment import BOARD_ID, heat_board
+        from app.openmaic_scenes import validate_scene_plan
+
+        kp = course_input("physics_heat")
+        original = [s["segment_id"] for s in kp["segments"]]
+        heat_board(kp)
+        plans = generate_scene_plans(kp)["plans"]
+        self.assertEqual([p["segment_id"] for p in plans], [original[0], BOARD_ID, original[1]])
+        board = plans[1]
+        self.assertEqual(validate_scene_plan(board), [])
+        scene = board["scene"]
+        self.assertEqual([a["target"] for a in scene["actions"] if a["type"] == "widget_reveal"],
+                         ["#line-power", "#line-ohm", "#line-sub", "#line-note"])
+        script = " ".join(a.get("text", "") for a in scene["actions"])
+        self.assertNotRegex(script.lower(), r"four times|by four|160 j|4 times|quadruple")
+        self.assertNotIn("I²R", scene["title"])
+        self.assertNotIn('id="line-options"', scene["content"]["html"])
+        self.assertNotIn('id="line-question"', scene["content"]["html"])
+
+    def test_only_the_isolated_gateway_maps_board_to_original_anchor(self):
+        from api.openmaic import Gateway
+        from scripts.openmaic_board_assignment import heat_board
+        from scripts.openmaic_local import RehearsalGateway
+
+        kp = course_input("physics_heat")
+        original = Gateway.source_segments(kp)
+        heat_board(kp)
+        self.assertEqual(RehearsalGateway.source_segments(kp), original)
+        self.assertEqual(len(Gateway.source_segments(kp)), 3)
+        kp["segments"][1]["sourceRefs"] = []
+        self.assertEqual(len(RehearsalGateway.source_segments(kp)), 3)

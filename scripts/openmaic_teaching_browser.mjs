@@ -33,19 +33,40 @@ export async function teachingBrowser(page, room, dir, expect) {
     await shot('pause')
     await button('继续讲解').click()
     const input = shell.getByLabel('自由回答')
-    await expect(input).toBeVisible({ timeout: 180000 })
-    await button('Compare the power readings').click()
-    await expect(note).toContainText('first reading')
-    await input.fill('I am not sure')
-    await button('发送预测').click()
-    await expect.poll(() => accepted.some(row => row.source === 'free' && row.reason === 'prediction')).toBe(true)
-    await input.fill('Twice as much')
-    await expect.poll(() => accepted.some(row => row.source === 'draft')).toBe(true)
+    const board = room.plans.find(p => p.board?.component === 'guided-board')
+    const quiz = frame.getByTestId('board-question')
+    if (board) {
+      let panel
+      await expect.poll(async () => {
+        for (const f of page.frames()) if (await f.locator('#line-power').isVisible()) {
+          panel = f
+          return true
+        }
+        return false
+      }, { timeout: 90000 }).toBe(true)
+      for (const [line, count] of [['power', 4], ['ohm', 4], ['sub', 5], ['note', 1]]) {
+        await expect(panel.locator('#line-' + line + ' .part.revealed')).toHaveCount(count, { timeout: 45000 })
+        await shot('board-' + line)
+      }
+      await expect(quiz).toBeVisible({ timeout: 120000 })
+      await expect(quiz.getByRole('button', { name: '确认预测' })).toBeDisabled()
+      await expect(input).toHaveCount(0)
+    } else {
+      await expect(input).toBeVisible({ timeout: 180000 })
+      await button('Compare the power readings').click()
+      await expect(note).toContainText('first reading')
+      await input.fill('I am not sure')
+      await button('发送预测').click()
+      await expect.poll(() => accepted.some(row => row.source === 'free' && row.reason === 'prediction')).toBe(true)
+      await input.fill('Twice as much')
+      await expect.poll(() => accepted.some(row => row.source === 'draft')).toBe(true)
+    }
     await shot('prediction')
     await page.reload()
     await page.locator('.maic-lesson summary').click()
     await page.getByText('恢复互动课堂', { exact: true }).click()
-    await expect(input).toHaveValue('Twice as much', { timeout: 90000 })
+    if (board) await expect(quiz).toBeVisible({ timeout: 90000 })
+    else await expect(input).toHaveValue('Twice as much', { timeout: 90000 })
     const findWidget = async () => {
       for (const f of page.frames()) if (await f.locator('#current-slider').isVisible()) return f
     }
@@ -54,10 +75,21 @@ export async function teachingBrowser(page, room, dir, expect) {
     const slider = widget.locator('#current-slider')
     await expect(slider).toBeDisabled()
     const answer = process.env.MAIC_PREDICTION || 'Twice as much'
-    await input.fill(answer)
-    await button('发送预测').click()
+    if (board) {
+      await quiz.getByRole('button', { name: /same/ }).click()
+      await quiz.getByRole('button', { name: /2 times/ }).click()
+      assert.equal(accepted.filter(r => r.source === 'quick').length, 0)
+      await quiz.getByRole('button', { name: '确认预测' }).click()
+      await expect(quiz.getByRole('button', { name: /2 times/ })).toBeDisabled()
+      await shot('review')
+      await quiz.getByRole('button', { name: '继续实验' }).click()
+      assert.equal(accepted.filter(r => r.source === 'quick' && r.reason === 'slider').length, 1)
+    } else {
+      await input.fill(answer)
+      await button('发送预测').click()
+    }
     await expect(slider).toBeEnabled()
-    if (answer === 'Twice as much') {
+    if (board || answer === 'Twice as much') {
       await expect(note).toContainText('P = VI')
       await expect(widget.locator('#volts')).toHaveAttribute('data-focus', '')
     } else await expect(note).toContainText(/fixed/)

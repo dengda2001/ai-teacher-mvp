@@ -121,7 +121,9 @@ try {
   await shot('student-assigned')
   const ordered = focus ? [...catalog.assignments].sort((a,b) =>
     Number(b.course === 'physics_heat') - Number(a.course === 'physics_heat')) : catalog.assignments
+  const mathsOnly = process.env.MAIC_MATH_ONLY === '1'
   for (const row of ordered) {
+    if (mathsOnly && row.course !== 'maths_circles') continue
     const entry = rows.filter({ hasText: row.title })
     if (!row.chapter_id) {
       await entry.getByText('查看讲义').click()
@@ -138,21 +140,41 @@ try {
     const lesson = await response.json()
     assert.equal(lesson.snapshot.chapter.id, row.chapter_id)
     const summary = student.locator('.maic-lesson summary')
-    await summary.waitFor()
-    const room = await (await student.request.get(bff + '/api/lessons/' + lesson.lesson_id + '/openmaic')).json()
+    const roomUrl = bff + '/api/lessons/' + lesson.lesson_id + '/openmaic'
+    await summary.waitFor().catch(async error => {
+      const res = await student.request.get(roomUrl)
+      console.error('OpenMAIC summary missing', row.course, res.status(), (await res.json().catch(() => null))?.available)
+      throw error
+    })
+    const roomResponse = await student.request.get(roomUrl)
+    assert(roomResponse.ok(), 'GET openmaic failed: ' + roomResponse.status())
+    const room = await roomResponse.json()
+    assert(room.available, 'GET openmaic unavailable for ' + row.course + ': inspect source anchors and rollout status')
     const expected = runtime.find(c => c.course_id === row.course)
     assert(expected)
     assert.equal(room.runtime_course_id, expected.id)
     if (!await student.locator('.maic-lesson[open]').count()) await summary.click()
     await shot('student-' + expected.course_id)
     if (process.env.MAIC_NATIVE === '1') {
-      await student.getByText('进入互动课堂', { exact: true }).click()
+      const enter = student.getByRole('button', { name: '进入互动课堂', exact: true })
+      await expect(async () => {
+        if (await student.locator('.maic-lesson:not([open]) summary').count()) await summary.click({ timeout: 1500 })
+        await expect(enter).toBeVisible({ timeout: 1000 })
+        await enter.click({ timeout: 1500 })
+      }).toPass({ timeout: 20000 })
       const back = student.getByText('返回讲稿', { exact: true })
       await expect(back).toBeEnabled({ timeout: 100000 })
       await shot('student-native-' + expected.course_id)
       if (teaching && row.course === 'physics_heat') {
         const { teachingBrowser } = await import('./openmaic_teaching_browser.mjs')
-        await teachingBrowser(student, room, dir, expect)
+        // The initial /turn can have finished between opening the summary and mounting the player.
+        const mounted = await (await student.request.get(roomUrl)).json()
+        assert.equal(mounted.runtime_course_id, expected.id)
+        assert.equal(mounted.binding.lesson_id, lesson.lesson_id)
+        await teachingBrowser(student, mounted, dir, expect)
+      } else if (teaching && row.course === 'maths_circles' && room.plans.some(p => p.board)) {
+        const { sectorBrowser } = await import('./openmaic_sector_browser.mjs')
+        await sectorBrowser(student, room, dir, expect)
       } else if (focus && row.course === 'physics_heat') {
         const { focusBrowser } = await import('./openmaic_focus_browser.mjs')
         await focusBrowser(student, room, dir, expect)
@@ -172,7 +194,7 @@ try {
   await expect(rows).toHaveCount(0)
   await shot('student-revoked')
   assert.deepEqual(errors, [])
-  console.log('Teacher assignment, student classroom mapping and revocation OK')
+  console.log(mathsOnly ? 'Maths classroom and revocation OK' : 'Teacher assignment, student classroom mapping and revocation OK')
 } catch (error) {
   if (student) {
     await student.screenshot({ path: dir + '/student-failure.png' }).catch(() => {})

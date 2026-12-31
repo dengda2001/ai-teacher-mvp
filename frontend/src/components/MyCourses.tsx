@@ -1,3 +1,4 @@
+import { baseUrl } from '../api/baseUrl'
 import { useEffect, useState } from 'react'
 import type { LessonController } from '../state/useLessonController'
 import type { ChapterSummary, OpenLessonRequest } from '../api/contract'
@@ -17,7 +18,6 @@ type Reading = {
   questions: { id: string; stem: string }[]
 }
 type Open = LessonController['openLesson']
-const baseUrl = String(import.meta.env.VITE_API_BASE ?? '').replace(/\/+$/, '')
 
 export function ChapterAction({ chapter, busy, onOpen }: {
   chapter: ChapterSummary; busy: boolean; onOpen: Open

@@ -56,7 +56,7 @@ def stage_maths(db):
     return code
 
 
-def prepare(directory, *, focus=False):
+def prepare(directory, *, focus=False, board=False):
     directory.mkdir(mode=0o700, exist_ok=False)
     path = directory / "teaching.sqlite"
     seed_ch23(path)
@@ -65,13 +65,18 @@ def prepare(directory, *, focus=False):
         db.execute("INSERT INTO credit_txn(tenant_id,student_id,delta,reason,created_at) VALUES(1,2,10,1,?)",
                    (int(time.time()*1000),))
     queue, slot = queue_at(directory)
-    if focus:
+    if board:
+        from scripts.openmaic_board_assignment import BoardRollout, heat_board
+        queue = BoardRollout(directory / "authoring.sqlite", slot)
+    elif focus:
         from scripts.openmaic_focus import FocusRollout, experiment
         queue = FocusRollout(directory / "authoring.sqlite", slot)
     courses = []
     for book, chapter in CHAPTERS.items():
         kp = course_input(book)
-        if focus and book == "physics_heat":
+        if board and book == "physics_heat":
+            heat_board(kp)
+        elif focus and book == "physics_heat":
             experiment(kp)
         rev = queue.submit(book, {chapter: [kp]}, 1000000)
         while queue.work(rev, slot):
@@ -124,6 +129,21 @@ def assignments(directory):
     print(config_path)
 
 
+class RehearsalGateway(Gateway):
+    @staticmethod
+    def source_segments(kp):
+        # The signed presentation inserts one board within the original first anchor.
+        # Compare both original segments to the fixed plan without rewriting that plan.
+        ids = Gateway.source_segments(kp)
+        if kp["target"] == "heat" and len(ids) == 3:
+            from scripts.openmaic_board_assignment import BOARD_ID
+            first, board, _ = kp["segments"]
+            if (ids[1] == BOARD_ID and board.get("board", {}).get("component") == "guided-board"
+                    and board["sourceRefs"] == first["sourceRefs"]):
+                return [ids[0], ids[2]]
+        return ids
+
+
 def build_app(directory):
     if not all((directory / item).is_file() and not (directory / item).is_symlink()
                for item in ("teaching.sqlite", "authoring.sqlite", "preview.json", "runtime.json")):
@@ -150,7 +170,7 @@ def build_app(directory):
                      teacher=DevTeacher(), grader=DevGrader(), planner=DevPlanner(),
                      session_secret=secrets.token_hex(32), trace_path=str(directory / "trace.jsonl"),
                      allowed_origins=["http://127.0.0.1:5173", "http://localhost:5173"])
-    app.state.openmaic = Gateway(queue, courses, runtime_scenes=scenes)
+    app.state.openmaic = RehearsalGateway(queue, courses, runtime_scenes=scenes)
     if (directory / "courses.json").is_file():
         app.state.student_courses = StudentCourses(directory / "courses.json", app.state.openmaic)
     return app
@@ -158,15 +178,15 @@ def build_app(directory):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("operation", choices=["prepare", "focus", "assignments", "serve"])
+    parser.add_argument("operation", choices=["prepare", "focus", "board", "assignments", "serve"])
     parser.add_argument("--directory", type=Path, required=True)
     parser.add_argument("--port", type=int, default=18109)
     args = parser.parse_args()
     root = args.directory.resolve()
     if root.parent not in {Path(tempfile.gettempdir()).resolve(), Path("/tmp").resolve()}:
         parser.error("use a new directory immediately below the temporary root")
-    if args.operation in ("prepare", "focus"):
-        prepare(root, focus=args.operation == "focus")
+    if args.operation in ("prepare", "focus", "board"):
+        prepare(root, focus=args.operation == "focus", board=args.operation == "board")
     elif args.operation == "assignments":
         assignments(root)
     else:

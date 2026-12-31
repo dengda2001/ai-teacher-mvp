@@ -8,6 +8,7 @@ export type TeachingState = {
     waitReason: 'prediction' | 'slider' | 'pause' | 'interrupt'
   } | null
   branch?: {
+    prediction?: string; correctOption?: string
     source: string; text: string; draft: string; current_a: number; highlight: string
     showComparison: boolean; completed: boolean; disconnected: boolean
   } | null
@@ -40,7 +41,8 @@ export function OpenMaicTeaching({ room, href, path, baseUrl, close }: Props) {
     target.searchParams.set('scene', room.runtime_scenes[room.current_scene_id!])
     const index = room.waitState?.action_index ?? room.restore?.payload.action_index ?? 0
     // The prompt is already on screen when restoring a prediction.
-    target.searchParams.set('at', String(index === 7 && (room.waitState || room.branch?.completed) ? 8 : index))
+    const cue = room.cues?.[room.current_scene_id!]
+    target.searchParams.set('at', String(index === cue?.action_index && (room.waitState || room.branch?.completed) ? index + 1 : index))
     return target
   })
 
@@ -121,7 +123,16 @@ export function OpenMaicTeaching({ room, href, path, baseUrl, close }: Props) {
           }, 60000)
         }
       } else if (wait) post('release')
-      if (source === 'free' && latest.branch?.showComparison || source === 'skip') {
+      const cue = latest.cues?.[scene]
+      if (cue?.promptVersion === 'heat-4ohm-board-v1') {
+        const wait = latest.waitState
+        const review = wait?.waitReason === 'slider' && latest.branch?.prediction
+        if (wait && (wait.waitReason === 'prediction' || review && source === 'quick')) {
+          post('board_question', { prompt: cue.prompt, options: cue.options, token: wait.resumeToken,
+            review: review ? review[0] : undefined, correct: latest.branch?.correctOption })
+        } else post('board_question')
+      }
+      if ((source === 'free' || source === 'quick') && latest.branch?.showComparison || source === 'skip') {
         sessionStorage.removeItem(key)
         setDraft('')
       }
@@ -147,6 +158,15 @@ export function OpenMaicTeaching({ room, href, path, baseUrl, close }: Props) {
       const plan = room.plans[i]
       if (!plan || !d.scene || d.kind === 'navigation_error') return fail()
       const id = plan.scene.id
+      if (d.kind === 'board_submit') {
+        const cue = latest.cues?.[scene]
+        const wait = latest.waitState
+        if (id !== scene || cue?.promptVersion !== 'heat-4ohm-board-v1' ||
+            wait?.waitReason !== 'prediction' || d.token !== wait.resumeToken) return
+        const choice = cue.options.find(option => option[0] === d.value)
+        if (choice) command.current('quick', choice)
+        return
+      }
       if (d.kind === 'input') {
         if (id === scene && d.name === 'current_a' && [1, 1.5, 2].includes(d.value) && latest.branch?.showComparison)
           command.current('slider', undefined, d.value)
@@ -175,6 +195,20 @@ export function OpenMaicTeaching({ room, href, path, baseUrl, close }: Props) {
           setStatus(plan.scene.title)
           if (restoring) {
             restoring = false
+            if (plan.board?.component === 'guided-board' && index > 0) {
+              const targets = plan.evidence.action.targets ?? []
+              const revealed = new Set<string>()
+              for (const action of plan.scene.actions.slice(0, index)) {
+                if (action.type !== 'widget_reveal' || !action.target) continue
+                for (const part of targets) {
+                  if (part === action.target || (action.target.startsWith('#line-') &&
+                    part.startsWith('#part-' + action.target.slice(6) + '-'))) {
+                    if (part.startsWith('#part-')) revealed.add(part)
+                  }
+                }
+              }
+              post('board_restore', { progress: revealed.size })
+            }
             if (latest.waitState) {
               post('hold')
               await branch(latest.branch?.disconnected ? 'reconnect' : 'refresh')
@@ -244,7 +278,7 @@ export function OpenMaicTeaching({ room, href, path, baseUrl, close }: Props) {
           setAsking(false)
         }}>取消</button>
       </form> : <>
-        {reason === 'prediction' && cue && <>
+        {reason === 'prediction' && cue && cue.promptVersion !== 'heat-4ohm-board-v1' && <>
           <div>思路提示 {cue.options.map(option =>
             <button key={option} disabled={busy} onClick={() => command.current('quick', option)}>{option}</button>)}</div>
           <form onSubmit={e => { e.preventDefault(); clearTimeout(draftTimer.current); command.current('free', draft) }}>

@@ -1,9 +1,16 @@
-"""Private, non-assessed presentation state for the signed heat rehearsal."""
+"""Private, non-assessed presentation state for signed classroom rehearsals."""
 import re
 import secrets
 
 from app.openmaic_cue import cue_for
 
+BOARD_VERSION = "heat-4ohm-board-v1"
+CHOICES = {
+    "A) same": ("Resistance stays fixed, but does the voltage stay fixed too? Compare the voltmeter readings.", "#volts"),
+    "B) 2 times": ("You tracked the current. In P = VI, check how voltage changes with it.", "#volts"),
+    "C) 4 times": ("Test your prediction with resistance and time fixed. Which two factors in power change together?", "#meters"),
+    "D) 8 times": ("Count the changing factors. Resistance and time stay fixed. Look for a third changing factor in the readings.", "#meters"),
+}
 TTL_MS = 5 * 60 * 1000
 EXPECTED = {"prediction": "free", "slider": "slider", "interrupt": "resume", "pause": "resume"}
 INVALID = "bridge_invalid_response"
@@ -41,8 +48,10 @@ def handle_branch(room, message):
     state, payload = room.state, message["payload"]
     if state["gate"]["locked"] or state["in_progress_turn_id"]:
         return "bridge_gate_required"
+    maths = room.binding["course_id"] == "maths_circles" and any(
+        p.get("board", {}).get("component") == "guided-board" for p in room.plan_by_scene.values())
     if (message["actor"]["role"] != "student" or not room.binding.get("assignment_revision")
-            or room.binding["course_id"] != "physics_heat"):
+            or (not maths and room.binding["course_id"] != "physics_heat")):
         return "bridge_identity_mismatch"
     scene, index = payload.get("scene_id"), payload.get("action_index")
     plan = room.plan_by_scene.get(str(scene))
@@ -52,7 +61,8 @@ def handle_branch(room, message):
             or not 0 <= index < len(plan["scene"]["actions"])):
         return ORDER
     cue = cue_for(room.binding, plan)
-    focus = cue and cue["promptVersion"] == "heat-4ohm-v2"
+    board = cue and cue["promptVersion"] == BOARD_VERSION and cue["options"] == list(CHOICES)
+    focus = not maths and cue and (board or cue["promptVersion"] == "heat-4ohm-v2")
     source, text = payload.get("source"), payload.get("text", "")
     if not isinstance(text, str) or len(text) > 500 or not isinstance(source, str):
         return INVALID
@@ -77,14 +87,23 @@ def handle_branch(room, message):
         if wait or not focus or index != cue["action_index"] or index != cursor["action_index"] or branch["completed"]:
             return ORDER
         wait = _new_wait(room, scene, index, "prediction", cue["anchorId"], now)
+        if board:
+            wait["expectedInput"] = "quick"
         branch.update(text=cue["prompt"], highlight=cue["anchorId"])
     elif source in ("quick", "draft", "free"):
         if reason != "prediction" or not focus:
             return ORDER
+        if board and source != "quick":
+            return INVALID
         if source == "quick":
             if text not in cue["options"]:
                 return INVALID
-            branch.update(text=REFERENCE, highlight="#reference-line")
+            if board:
+                reply, highlight = CHOICES[text]
+                branch.update(text=reply, prediction=text, correctOption="C", highlight=highlight, showComparison=True, draft="")
+                wait = _new_wait(room, scene, index, "slider", "#current-slider", now)
+            else:
+                branch.update(text=REFERENCE, highlight="#reference-line")
         elif source == "draft":
             branch.update(draft=text)
         else:
@@ -113,6 +132,8 @@ def handle_branch(room, message):
         wait = _new_wait(room, scene, index, source, parent["anchorId"] if parent else f"{scene}:{index}", now)
         if source == "pause":
             branch.update(text="Paused. Resume when ready.")
+        elif maths:
+            branch.update(text="Keep your question for discussion. We will resume at this step.")
         elif re.search(r"resistan|resistor|电阻", text, re.I):
             branch.update(text="Our ideal resistor stays at 4 Ω. In a real metal, heating usually increases resistance. "
                                "We keep it fixed here to isolate the effect of current.")
@@ -122,7 +143,7 @@ def handle_branch(room, message):
         if reason not in ("interrupt", "pause"):
             return ORDER
         wait, parent = parent, None
-        branch.update(text="Back to the comparison. Keep the resistance and time fixed as you follow the current.")
+        branch.update(text="Back to the diagram." if maths else "Back to the comparison. Keep the resistance and time fixed as you follow the current.")
     elif source == "skip":
         if reason not in ("prediction", "slider"):
             return ORDER
@@ -136,7 +157,8 @@ def handle_branch(room, message):
         elif source == "reconnect":
             branch.update(disconnected=False)
             if now >= wait["expiresAt"]:
-                wait = _new_wait(room, scene, index, reason, wait["anchorId"], now)
+                wait = dict(_new_wait(room, scene, index, reason, wait["anchorId"], now),
+                            expectedInput=wait["expectedInput"])
         elif source == "timeout":
             branch.update(text=REFERENCE if reason == "prediction" else "Take your time. Your place is saved.")
     else:
