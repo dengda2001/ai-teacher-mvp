@@ -1,5 +1,6 @@
 import base64
 import copy
+from html import unescape
 import re
 import unittest
 
@@ -18,7 +19,15 @@ class SectorBoardTests(unittest.TestCase):
         before = copy.deepcopy(self.plans)
         decorated = decorate(self.plans)
         self.assertEqual(before, self.plans)
-        self.assertEqual(decorated[:2] + decorated[3:], before[:2] + before[3:])
+        self.assertEqual(len(decorated), 10)
+        for original, candidate in zip(before, decorated, strict=True):
+            for key in ("segment_id", "intent", "segment_index", "target", "revision"):
+                self.assertEqual(original[key], candidate[key])
+            for key in ("id", "order", "stageId"):
+                self.assertEqual(original["scene"][key], candidate["scene"][key])
+            if candidate["segment_id"] != "circles:seg:3":
+                self.assertEqual(original["evidence"], candidate["evidence"])
+            self.assertFalse(validate_scene_plan(candidate))
         board = decorated[2]
         self.assertFalse(validate_scene_plan(board))
         self.assertEqual(board["scene"]["id"], before[2]["scene"]["id"])
@@ -52,3 +61,39 @@ class SectorBoardTests(unittest.TestCase):
         ref["points"][0][0] = 281
         with self.assertRaisesRegex(ValueError, "invalid_board_points"):
             guided.render_html(spec, source_svg=source_svg(ref))
+
+    def test_all_pages_have_chinese_teaching_and_compact_slide_targets(self):
+        plans = decorate(self.plans)
+        slides = 0
+        for plan in plans:
+            scene = plan["scene"]
+            self.assertRegex(scene["title"], "[一-龥]")
+            for action in scene["actions"]:
+                for field in ("text", "content"):
+                    if field in action:
+                        self.assertRegex(action[field], "[一-龥]")
+                        self.assertNotRegex(action[field], r"教案|反馈：|先想一想：|rel_|prediction|seg:")
+                        self.assertLessEqual(len(action[field]), 90)
+            if scene["type"] != "slide":
+                continue
+            slides += 1
+            canvas = scene["content"]["canvas"]
+            elements = canvas["elements"]
+            self.assertEqual(len(elements), 4)
+            bottom = 0
+            for element, visual, speech in zip(elements, scene["actions"][::2], scene["actions"][1::2], strict=True):
+                self.assertEqual(visual["elementId"], element["id"])
+                self.assertEqual(speech["type"], "speech")
+                label = unescape(re.sub("<[^>]*>", "", element["content"]))
+                self.assertNotEqual(label, speech["text"].rstrip("。"))
+                self.assertNotRegex(label, r"反馈|教案|关系：|[a-zA-Z]{5,}")
+                size = int(re.search(r"font-size:(\d+)px", element["content"])[1])
+                self.assertGreaterEqual(size, 30)
+                self.assertLessEqual(len(label) * size, element["width"])
+                self.assertLessEqual(element["left"] + element["width"], canvas["viewportSize"])
+                self.assertGreater(element["top"], bottom)
+                bottom = element["top"] + element["height"]
+            self.assertLess(bottom, canvas["viewportSize"] * canvas["viewportRatio"])
+        self.assertEqual(slides, 8)
+        self.assertIn("弧长", plans[3]["display_prompt"])
+        self.assertEqual(plans[3]["scene"]["content"], self.plans[3]["scene"]["content"])

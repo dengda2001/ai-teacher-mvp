@@ -10,9 +10,42 @@ export async function sectorBrowser(page, room, dir, expect) {
   const log = row => appendFileSync(dir + '/sector.jsonl', JSON.stringify({
     ms: Date.now() - start, version: room.expected_version, ...row,
   }) + '\n')
+  const overflow = []
+  async function inspectSlide(index) {
+    const slide = room.plans[index].scene
+    const ids = slide.content.canvas.elements.filter(e => e.type === 'text').map(e => 'screen-element-' + e.id)
+    assert(ids.length, 'Missing slide text on page ' + (index + 1))
+    const boxes = frame.locator(ids.map(id => '[id="' + id + '"]:visible').join(','))
+    await expect(boxes).toHaveCount(ids.length, { timeout: 120000 })
+    const metrics = await boxes.evaluateAll(async elements => {
+      await document.fonts.ready
+      return elements.map(el => {
+        const box = el.getBoundingClientRect()
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+        const range = document.createRange()
+        let excess = 0, lines = 0
+        while (walker.nextNode()) {
+          if (!walker.currentNode.textContent.trim()) continue
+          range.selectNodeContents(walker.currentNode)
+          for (const rect of range.getClientRects()) {
+            if (!rect.width || !rect.height) continue
+            lines++
+            excess = Math.max(excess, box.left - rect.left, rect.right - box.right,
+              box.top - rect.top, rect.bottom - box.bottom)
+          }
+        }
+        return { id: el.id, lines, excess }
+      })
+    })
+    log({ page: index + 1, scene: slide.id, metrics })
+    await shot('slide-' + (index + 1))
+    overflow.push(...metrics.filter(m => !m.lines || m.excess > 2))
+  }
   try {
     await play.waitFor({ timeout: 60000 })
+    await inspectSlide(0)
     if (await play.getAttribute('aria-label') !== 'Pause') await play.click()
+    await inspectSlide(1)
     let widget
     await expect.poll(async () => {
       for (const candidate of page.frames()) {
@@ -50,6 +83,7 @@ export async function sectorBrowser(page, room, dir, expect) {
       await page.waitForTimeout(110)
     }
     assert.equal(last, parts.length)
+    assert.deepEqual(overflow, [], 'Missing or overflowing slide text: ' + JSON.stringify(overflow))
     console.log('Sector source and eight ordered reveals OK')
   } catch (error) {
     await shot('failure')

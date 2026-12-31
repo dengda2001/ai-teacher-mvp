@@ -67,7 +67,7 @@ export function widget(plan) {
   const { targets, variables } = plan.evidence.action
   const controls = variables.map(({ name }, i) => [name, targets[i]])
   const options = { controls, targets, duration: plan.playback_policy.effect_auto_clear_ms }
-  const prediction = plan.cue_user ? "" : (plan.evidence.prediction?.prompt ?? "").replaceAll('&', '&amp;').replaceAll('<', '&lt;')
+  const prediction = plan.cue_user ? "" : (plan.display_prompt ?? plan.evidence.prediction?.prompt ?? "").replaceAll('&', '&amp;').replaceAll('<', '&lt;')
   let html = plan.scene.content.html
   if (targets.includes('#angle-slider') && targets.includes('#sector-area-display') && !html.includes('<svg')) {
     html = html.replace('<h2>', `<svg viewBox="0 0 220 220" role="img" aria-label="扇形面积和弧长" style="float:right;width:32%">
