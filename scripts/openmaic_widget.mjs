@@ -63,6 +63,7 @@ function sector() {
 }
 
 export function widget(plan) {
+  if (plan.board?.component === 'guided-board') return plan.scene.content.html
   const { targets, variables } = plan.evidence.action
   const controls = variables.map(({ name }, i) => [name, targets[i]])
   const options = { controls, targets, duration: plan.playback_policy.effect_auto_clear_ms }

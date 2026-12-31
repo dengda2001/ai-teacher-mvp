@@ -1,0 +1,39 @@
+{
+  "schema": "openmaic-guided-board/1",
+  "kp_id": "kp_circles",
+  "title": "扇形占整圆的几分之几？",
+  "intro": "看原图中的 OP、OQ 和弧 PQ。圆心角 θ 用度数表示。",
+  "source_refs": [{
+    "path": "data/source/new-book/Maths/3. length_area_volume.html",
+    "sha256": "1c25e4d55f3acecfa628a0f724c9d41fe430d6afae9dab771bad5b956ffca241",
+    "anchor": "#circles",
+    "heading": "A sector is a fraction of a circle.",
+    "selector": ".circle-subtraction-stage:first-child svg",
+    "svg_sha256": "09da08d8cec8d003cf129008d9db36b0d939877e7bed9f781fea26d9316c669e",
+    "viewBox": [0, 0, 280, 278],
+    "points": [[91,132],[91,132],[200,132],[200,132],[104,85],[166,110],[166,110],[126,168]]
+  }],
+  "lines": [
+    {"id":"turn","type":"text","parts":["转过的比例"," = θ / 360°"]},
+    {"id":"arc","type":"latex","parts":["s =","\\frac{\\theta}{360^\\circ}","\\times 2\\pi r"]},
+    {"id":"area","type":"latex","parts":["A =","\\frac{\\theta}{360^\\circ}","\\times \\pi r^2"]}
+  ],
+  "steps": [
+    {"type":"reveal","target":"turn:0"},
+    {"type":"speech","text":"把 OP 想成绕 O 转动的指针。转到 OQ，扫过的角就是图中的 θ。"},
+    {"type":"reveal","target":"turn:1"},
+    {"type":"speech","text":"一整圈是 360 度。用转过的度数除以 360 度，就得到这一圈里所占的份额。"},
+    {"type":"reveal","target":"arc:0"},
+    {"type":"speech","text":"指针尖端从 P 走到 Q，走出的是这条弧。虚线是弦，不能把它当成弧长。"},
+    {"type":"reveal","target":"arc:1"},
+    {"type":"speech","text":"把圆分成相等的小角，每一份对应的弧都一样长。所以弧长占周长的比例也相同。"},
+    {"type":"reveal","target":"arc:2"},
+    {"type":"speech","text":"半径是 r，走完整圈的长度是二派乘 r。取出刚才的比例，就得到弧长。"},
+    {"type":"reveal","target":"area:0"},
+    {"type":"speech","text":"再看整条半径扫过的紫色区域。虚线两侧都算在这个扇形里。"},
+    {"type":"reveal","target":"area:1"},
+    {"type":"speech","text":"相等的小角切出的扇形可以旋转重合，面积相等。因此面积也按同一比例分配。"},
+    {"type":"reveal","target":"area:2"},
+    {"type":"speech","text":"这次取的是整圆的面积，乘上派乘 r 的平方。检查一下，长度用一次方，面积用平方。"}
+  ]
+}

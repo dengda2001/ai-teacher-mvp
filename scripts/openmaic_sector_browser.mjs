@@ -1,0 +1,58 @@
+// Observe native playback in the assigned classroom. Never inject widget events.
+import assert from 'node:assert/strict'
+import { appendFileSync } from 'node:fs'
+
+export async function sectorBrowser(page, room, dir, expect) {
+  const frame = page.frameLocator('iframe[title=OpenMAIC]')
+  const play = frame.locator('[data-toolbar-control="play"]:visible').first()
+  const shot = name => page.screenshot({ path: dir + '/sector-' + name + '.png' })
+  const start = Date.now()
+  const log = row => appendFileSync(dir + '/sector.jsonl', JSON.stringify({
+    ms: Date.now() - start, version: room.expected_version, ...row,
+  }) + '\n')
+  try {
+    await play.waitFor({ timeout: 60000 })
+    if (await play.getAttribute('aria-label') !== 'Pause') await play.click()
+    let widget
+    await expect.poll(async () => {
+      for (const candidate of page.frames()) {
+        if (await candidate.locator('#board-source img').isVisible()) {
+          widget = candidate
+          return true
+        }
+      }
+      return false
+    }, { timeout: 180000 }).toBe(true)
+    await expect.poll(() => widget.locator('#board-source img').evaluate(img =>
+      img.complete && img.naturalWidth > 0 && img.src.startsWith('data:image/svg+xml;base64,'))).toBe(true)
+    const parts = ['turn-0', 'turn-1', 'arc-0', 'arc-1', 'arc-2', 'area-0', 'area-1', 'area-2']
+    let last = 0
+    const deadline = Date.now() + 150000
+    while (last < parts.length && Date.now() < deadline) {
+      const state = await widget.evaluate(() => ({
+        visible: [...document.querySelectorAll('.part.revealed')].map(p => p.id.slice(5)),
+        markers: [...document.querySelectorAll('#board-source i')].flatMap((m, i) => m.hidden ? [] : [i]),
+        hidden: [...document.querySelectorAll('.part:not(.revealed)')].every(p =>
+          p.getAttribute('aria-hidden') === 'true' && getComputedStyle(p).opacity === '0'),
+        laser: !document.querySelector('#laser').hidden,
+      }))
+      const count = state.visible.length
+      if (count !== last) {
+        log(state)
+        assert.equal(count, last + 1)
+        assert.deepEqual(state.visible, parts.slice(0, count))
+        assert.deepEqual(state.markers, [count - 1])
+        assert(state.hidden && state.laser)
+        last = count
+        await page.waitForTimeout(580)
+        await shot(parts[count - 1])
+      }
+      await page.waitForTimeout(110)
+    }
+    assert.equal(last, parts.length)
+    console.log('Sector source and eight ordered reveals OK')
+  } catch (error) {
+    await shot('failure')
+    throw error
+  }
+}

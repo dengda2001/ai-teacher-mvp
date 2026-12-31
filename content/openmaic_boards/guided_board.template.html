@@ -40,6 +40,13 @@
   input[hidden],[hidden]{display:none!important}
   .board-card output{display:block;margin-top:8px;color:#174377;font-size:14px}
   @media(max-width:560px){.board-card{padding:14px}.board-lines{min-height:200px}.line-formula{font-size:clamp(22px,7vw,34px)}}
+  #board-source{float:left;position:relative;width:39%;margin:0 4% 0 0;background:white;border-radius:12px}
+  #board-source img{display:block;width:100%}
+  #board-source i{position:absolute;width:12%;aspect-ratio:1;transform:translate(-50%,-50%);border:3px solid #d6460d;border-radius:50%;box-shadow:0 0 0 3px #ffffffbf,0 0 0 100vmax #17255418}
+  #board-source{overflow:hidden}
+  #board-source + .board-lines{justify-content:space-evenly;min-height:235px}
+  #board-source + .board-lines .line-formula{font-size:clamp(22px,3.7vw,34px)}
+  @media(max-width:560px){#board-source{float:none;width:min(50%,175px);margin:auto}#board-source + .board-lines{min-height:170px}}
 </style>
 </head>
 <body>
@@ -48,6 +55,7 @@
     <h1>{{title_html}}</h1>
     <p class="lede">{{intro_html}}</p>
   </header>
+  {{figure_html}}
   <section class="board-lines" id="board-lines">
 {{lines_html}}
   </section>
@@ -105,11 +113,18 @@
       laser.style.left = ((left + right) / 2) + 'px';
     }
   }
+  var markers = document.querySelectorAll('#board-source i');
+  function pointAt(part) {
+    if (!markers.length) return;
+    var index = parts.indexOf(part);
+    markers.forEach(function (marker, i) { marker.hidden = i !== index; });
+  }
   function syncProgress() {
     if (progress) progress.value = String(parts.filter(function (p) { return p.classList.contains('revealed'); }).length);
   }
   function revealPart(el, animate) {
     if (!el || el.classList.contains('revealed')) return;
+    pointAt(el);
     el.classList.add('revealed');
     el.setAttribute('aria-hidden', 'false');
     syncProgress();
@@ -165,7 +180,9 @@
     });
     syncProgress();
     var last = parts[n - 1];
+    pointAt(last);
     if (last) setLaser(last, false);
+    else laser.hidden = true;
   }
   window.addEventListener('message', function (event) {
     if (event.source !== window.parent || !event.data) return;

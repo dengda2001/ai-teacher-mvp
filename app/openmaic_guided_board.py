@@ -8,6 +8,7 @@ actions. No per-course branches; content lives in editable JSON specs.
 """
 from __future__ import annotations
 
+import base64
 import copy
 import hashlib
 import html as html_lib
@@ -208,7 +209,28 @@ def validate_spec(spec: Any) -> None:
     _validate_style_tokens(spec)
 
 
-def render_html(spec: dict[str, Any]) -> str:
+def _source_figure(spec, svg, total):
+    if svg is None:
+        return ""
+    ref = spec["source_refs"][0]
+    if hashlib.sha256(svg).hexdigest() != ref["svg_sha256"]:
+        raise ValueError("board_source_changed")
+    x, y, width, height = ref["viewBox"]
+    points = ref["points"]
+    if width <= 0 or height <= 0 or len(points) != total:
+        raise ValueError("invalid_board_points")
+    markers = []
+    for px, py in points:
+        if not x <= px <= x + width or not y <= py <= y + height:
+            raise ValueError("invalid_board_points")
+        markers.append(f'<i hidden style="left:{100*(px-x)/width:.4f}%;top:{100*(py-y)/height:.4f}%"></i>')
+    data = base64.b64encode(svg).decode("ascii")
+    alt = html_lib.escape(spec["intro"], quote=True)
+    return (f'<figure id="board-source"><img alt="{alt}" src="data:image/svg+xml;base64,{data}">'
+            + "".join(markers) + "</figure>")
+
+
+def render_html(spec: dict[str, Any], *, source_svg: bytes | None = None) -> str:
     validate_spec(spec)
     template = TEMPLATE_PATH.read_text(encoding="utf-8")
     rendered_lines: list[str] = []
@@ -248,6 +270,7 @@ def render_html(spec: dict[str, Any]) -> str:
             .replace("{{theme_style}}", html_lib.escape(";".join(style_tokens), quote=True))
             .replace("{{reveal}}", animation["reveal"])
             .replace("{{config_json}}", config_json)
+            .replace("{{figure_html}}", _source_figure(spec, source_svg, total))
             .replace("{{lines_html}}", "\n".join(rendered_lines))
             .replace("{{max_parts}}", str(total)))
 
@@ -275,9 +298,9 @@ def all_targets(spec: dict[str, Any]) -> list[str]:
     return targets
 
 
-def build_plan(intro_plan: dict[str, Any], spec: dict[str, Any]) -> dict[str, Any]:
+def build_plan(intro_plan: dict[str, Any], spec: dict[str, Any], *, source_svg: bytes | None = None) -> dict[str, Any]:
     validate_spec(spec)
-    document = render_html(spec)
+    document = render_html(spec, source_svg=source_svg)
     actions = compile_actions(spec)
     total = sum(len(line["parts"]) for line in spec["lines"])
     plan = copy.deepcopy(intro_plan)
