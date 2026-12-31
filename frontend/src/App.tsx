@@ -20,6 +20,7 @@ function LessonView({ controller }: { controller: LessonController }) {
   const { state } = controller
   const snapshot = state.snapshot
   const [railOpenLesson, setRailOpenLesson] = useState<string | null>(null)
+  const [nativeOpen, setNativeOpen] = useState(false)
   const [readingHistory, setReadingHistory] = useState(false)
   const timelineRef = useRef<HTMLElement>(null)
   const dialogRef = useRef<HTMLDialogElement>(null)
@@ -75,7 +76,7 @@ function LessonView({ controller }: { controller: LessonController }) {
             onToggle={() => setRailOpen(!railOpen)}
           />
           {resolveTransportMode() === 'live' && (
-            <OpenMaicLesson key={snapshot.lesson_id + '-' + snapshot.version} snapshot={snapshot} />
+            <OpenMaicLesson key={snapshot.lesson_id + '-' + snapshot.version} snapshot={snapshot} onNativeOpen={setNativeOpen} />
           )}
           <Timeline
             snapshot={snapshot}
@@ -92,7 +93,7 @@ function LessonView({ controller }: { controller: LessonController }) {
             <Dock
               controller={controller}
               readingHistory={readingHistory}
-              overlayOpen={railOpen || !!zoom}
+              overlayOpen={railOpen || !!zoom || nativeOpen}
               returnToLatest={returnToLatest}
             />
           </div>

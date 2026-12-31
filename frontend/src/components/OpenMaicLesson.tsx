@@ -1,4 +1,4 @@
-import { baseUrl } from '../api/baseUrl'
+import { baseUrl, boardPreview } from '../api/baseUrl'
 import { OpenMaicTeaching, type TeachingState } from './OpenMaicTeaching'
 import { OpenMaicFrame } from './OpenMaicFrame'
 import { useCallback, useEffect, useState } from 'react'
@@ -44,7 +44,9 @@ function nativeUrl(id?: string) {
   } catch { return }
 }
 
-export function OpenMaicLesson({ snapshot }: { snapshot: Snapshot }) {
+export function OpenMaicLesson({ snapshot, onNativeOpen }: {
+  snapshot: Snapshot; onNativeOpen: (open: boolean) => void
+}) {
   const [room, setRoom] = useState<Response>()
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -54,6 +56,11 @@ export function OpenMaicLesson({ snapshot }: { snapshot: Snapshot }) {
     if (next) setRoom(next)
     else setFailed(true)
   }, [])
+  useEffect(() => {
+    if (!embedded) return
+    onNativeOpen(true)
+    return () => onNativeOpen(false)
+  }, [embedded, onNativeOpen])
   const [text, setText] = useState('')
   const path = '/api/lessons/' + encodeURIComponent(snapshot.lesson_id) + '/openmaic'
   useEffect(() => {
@@ -117,10 +124,13 @@ export function OpenMaicLesson({ snapshot }: { snapshot: Snapshot }) {
   const teaching = href && new URL(href).port === '3101' && new URLSearchParams(location.search).get('teaching') === '1' &&
     (Object.values(room.cues ?? {}).some(cue => cue.promptVersion === 'heat-4ohm-v2') ||
       room.plans.some(p => p.board?.component === 'guided-board'))
+  if (boardPreview && (!teaching || !room.plans.some(p => p.board?.component === 'guided-board'))) {
+    return <p className="maic-note">当前课堂没有匹配的板书预览，请核对分配版本。</p>
+  }
   if (embedded && teaching) return <OpenMaicTeaching room={room} href={href} path={path} baseUrl={baseUrl} close={close} />
   if (embedded && href) return <OpenMaicFrame room={room} href={href} path={path} baseUrl={baseUrl} close={close} />
   return (
-    <details className="maic-lesson">
+    <details className="maic-lesson" open={boardPreview || undefined}>
       <summary>互动课堂 · {plan.scene.title}</summary>
       {room.waitState ? <button disabled={busy || !teaching} onClick={enterNative}>恢复互动课堂</button> :
       <fieldset disabled={busy}>
