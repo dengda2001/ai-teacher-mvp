@@ -1,0 +1,31 @@
+{
+  "id": "maic-15c-4-svg-interactive",
+  "name": "maic-15c-4-svg-interactive",
+  "title": "MAIC-15C-4 安全通用 SVG 动态绘图引擎",
+  "description": "提供可组合、白名单约束的通用 SVG 动态绘图与 OpenMAIC interactive 呈现能力。",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "dd",
+  "assignee": "dd",
+  "createdAt": "2027-01-01",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "docs/openmaic-integration-plan",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": "12-28-openmaic-integration",
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "depends_on": ["maic-15c-3-visual-plan"],
+    "execution_order": "15C-4 (after 15C-3; before 15C-5)",
+    "next": "maic-15c-5-new-book-fingerprint",
+    "feeds": ["maic-15c-5-new-book-fingerprint", "maic-15c-6-script-visual-sync"]
+  }
+}

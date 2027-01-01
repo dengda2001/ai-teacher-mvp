@@ -1,0 +1,30 @@
+{
+  "id": "maic-15c-7-multisubject-blind-acceptance",
+  "name": "maic-15c-7-multisubject-blind-acceptance",
+  "title": "MAIC-15C-7 多学科盲测与人工验收",
+  "description": "以随机未见 New Book 知识点开展冷生成、教师审核与桌面明暗验收，形成诚实失败报告。",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "dd",
+  "assignee": "dd",
+  "createdAt": "2027-01-01",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "docs/openmaic-integration-plan",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": "12-28-openmaic-integration",
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "depends_on": ["maic-15c-3-visual-plan", "maic-15c-4-svg-interactive", "maic-15c-5-new-book-fingerprint", "maic-15c-6-script-visual-sync"],
+    "execution_order": "15C-7 (only after 15C-3→15C-6; random unseen-KP sampling starts after development)",
+    "feeds": ["maic-15d-step-by-step-practice", "maic-16-teacher-side-by-side-regeneration"]
+  }
+}

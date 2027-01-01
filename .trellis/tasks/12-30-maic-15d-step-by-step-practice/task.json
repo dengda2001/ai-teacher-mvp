@@ -32,9 +32,14 @@
       "maic-15a-teacher-script",
       "maic-15b-lesson-anchors-visual-interaction",
       "maic-15c-coherent-teaching-branch-feedback",
-      "maic-15c-2-dynamic-board-animation"
+      "maic-15c-2-dynamic-board-animation",
+      "maic-15c-3-visual-plan",
+      "maic-15c-4-svg-interactive",
+      "maic-15c-5-new-book-fingerprint",
+      "maic-15c-6-script-visual-sync",
+      "maic-15c-7-multisubject-blind-acceptance"
     ],
-    "execution_order": "15D (after 15C-2; 15D-0 remains independently runnable)",
+    "execution_order": "15D (after 15C-2 and 15C-3→15C-7; 15D-0 remains independently runnable)",
     "next": "maic-16-teacher-side-by-side-regeneration"
   }
 }
