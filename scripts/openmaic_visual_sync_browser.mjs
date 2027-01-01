@@ -165,6 +165,15 @@ export async function visualSyncBrowser(page, room, roomUrl, dir, expect, course
     await expect(body()).toHaveAttribute('data-progress', String(expected), { timeout: 30000 })
     await expect(body()).toHaveAttribute('data-paused', 'true')
     await expect(widget.locator('#caption')).toHaveText(captions[expected - 1])
+    // The widget paints before postMessage reaches the player, shell and async console reader.
+    // Require the actual receipt from the new bridge, never a buffered pre-reload report.
+    const bridge = new URL(await page.locator('iframe[title=OpenMAIC]').getAttribute('src'), page.url())
+      .searchParams.get('bridge')
+    assert(bridge && !reports.slice(0, beforeReload).some(report => report.sessionId === bridge))
+    const received = (event, progress) => reports.slice(beforeReload).some(report =>
+      report.sessionId === bridge && report.planVersion === data.planVersion &&
+      report.interactionId === data.interactionId && report.event === event && report.progress === progress)
+    await expect.poll(() => received('restore', expected), { timeout: 15000 }).toBe(true)
     const resumedReports = reports.slice(beforeReload)
     assert(resumedReports.some(report => report.event === 'restore' && report.progress === expected))
     assert(!resumedReports.some(report => report.event === 'confirmed' && report.progress <= expected))
@@ -174,10 +183,13 @@ export async function visualSyncBrowser(page, room, roomUrl, dir, expect, course
     await expect(widget.locator('#caption')).toHaveText(captions.at(-1))
     await expect(body()).toHaveAttribute('data-paused', 'false')
     await shot('step-' + captions.length)
+    if (expected < captions.length) {
+      await expect.poll(() => received('confirmed', captions.length), { timeout: 15000 }).toBe(true)
+    }
     const confirmed = reports.filter(report => report.event === 'confirmed').map(report => report.progress)
     assert.equal(new Set(confirmed).size, confirmed.length, 'confirmed steps repeated: ' + confirmed)
     assert(confirmed.every(value => value > 0 && value <= captions.length))
-    const afterRestore = resumedReports.filter(report => report.event === 'confirmed')
+    const afterRestore = reports.slice(beforeReload).filter(report => report.event === 'confirmed')
     assert(afterRestore.every(report => report.progress > expected))
     const actions = reports.filter(report => report.event === 'action')
     assert(actions.length > 0)
