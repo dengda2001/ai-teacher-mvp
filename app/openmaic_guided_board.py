@@ -303,13 +303,28 @@ def build_plan(intro_plan: dict[str, Any], spec: dict[str, Any], *, source_svg: 
     document = render_html(spec, source_svg=source_svg)
     actions = compile_actions(spec)
     total = sum(len(line["parts"]) for line in spec["lines"])
+    board = {
+        "schema": SCHEMA,
+        "component": "guided-board",
+        "source_refs": copy.deepcopy(spec.get("source_refs") or []),
+        "question": copy.deepcopy(spec.get("question")),
+        "parts": total,
+        "spec_sha256": spec_fingerprint(spec),
+        **template_fingerprint(),
+    }
+    return interactive_plan(intro_plan, spec["title"], document, actions, all_targets(spec), board)
+
+
+def interactive_plan(intro_plan, title, document, actions, targets, board):
+    """Shared OpenMAIC diagram adapter for compiled, trusted board documents."""
+    total = board["parts"]
     plan = copy.deepcopy(intro_plan)
     plan["role"] = "board"
-    plan["title"] = spec["title"]
+    plan["title"] = title
     plan["scene"] = {
         "id": "scene_board_placeholder",
         "stageId": intro_plan["scene"]["stageId"],
-        "title": spec["title"],
+        "title": title,
         "order": intro_plan["scene"].get("order", 1) + 1,
         "type": "interactive",
         "content": {
@@ -326,7 +341,7 @@ def build_plan(intro_plan: dict[str, Any], spec: dict[str, Any], *, source_svg: 
         "action": {
             "type": "interactive_experiment",
             "widgetType": "diagram",
-            "targets": all_targets(spec),
+            "targets": targets,
             "hiddenTargets": [],
             "variables": [{"name": "progress", "min": 0, "max": total, "step": 1, "default": 0}],
             "constraints": [
@@ -337,15 +352,7 @@ def build_plan(intro_plan: dict[str, Any], spec: dict[str, Any], *, source_svg: 
     }
     plan["anchors"] = copy.deepcopy(intro_plan.get("anchors") or [])
     plan["assets"] = []
-    plan["board"] = {
-        "schema": SCHEMA,
-        "component": "guided-board",
-        "source_refs": copy.deepcopy(spec.get("source_refs") or []),
-        "question": copy.deepcopy(spec.get("question")),
-        "parts": total,
-        "spec_sha256": spec_fingerprint(spec),
-        **template_fingerprint(),
-    }
+    plan["board"] = board
     checked = copy.deepcopy(plan)
     for index, action in enumerate(checked["scene"]["actions"]):
         action["id"] = f"act_{index:02d}"

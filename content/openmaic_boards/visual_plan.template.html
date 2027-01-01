@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="zh">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<style>
+:root { color-scheme:light dark; --paper:#fcfbf6; --ink:#163956; --grid:#dbe2df; --accent:#04766f; --hot:#c5491b }
+@media(prefers-color-scheme:dark){
+  :root { --paper:#102333; --ink:#e2ecff; --grid:#263c4e; --accent:#66e1c4; --hot:#ffaf6f }
+}
+body { margin:0; height:100dvh; display:grid; grid-template-rows:minmax(0,1fr) auto; background:var(--paper); color:var(--ink); font:600 14px system-ui,sans-serif }
+svg { width:100%; height:100%; background:radial-gradient(var(--grid) 1px,transparent 1.2px) center/22px 22px }
+#objects { color:var(--ink); fill:none; stroke:currentColor; stroke-linejoin:round; stroke-linecap:round; stroke-width:5 }
+.region { fill:var(--accent); fill-opacity:0 }
+.emphasis { color:var(--accent) }
+.focus { color:var(--hot); stroke-width:7 }
+g[role="button"] { cursor:pointer; pointer-events:bounding-box }
+g[role="button"]:focus-visible { outline:4px dashed var(--accent); outline-offset:6px }
+g[aria-pressed="true"] { color:var(--accent); filter:drop-shadow(0 0 6px currentColor) }
+text { fill:currentColor; stroke:var(--paper); stroke-width:7; paint-order:stroke; font-size:36px }
+.formula { font:italic 44px Georgia,serif; fill:currentColor }
+footer { padding:6px clamp(4px,2vw,22px); display:flex; align-items:center; gap:clamp(3px,2vw,18px); border-top:1px solid var(--grid); font-variant-numeric:tabular-nums }
+input { min-width:0; flex:1; accent-color:var(--accent) }
+button { border:1px solid var(--grid); border-radius:9px; background:transparent; color:inherit; min-height:38px; padding:0 10px; font:inherit }
+button:enabled:hover { background:var(--grid) }
+button:disabled { opacity:.5 }
+@media(max-width:330px){footer { font-size:12px } button { padding:0 5px }}
+</style>
+<body>
+<svg viewBox="-24 -24 1048 648" role="img">
+  <g id="objects"></g>
+  <g id="laser" visibility="hidden" fill="var(--hot)">
+    <circle r="24" opacity=".2"></circle><circle r="10" stroke="var(--paper)" stroke-width="3"></circle>
+  </g>
+</svg>
+<footer>
+  <output id="count"></output>
+  <input id="board-progress" type="range" min="0" value="0" disabled>
+  <button id="pause"></button><button id="replay"></button>
+</footer>
+__TARGET_HTML__
+<script type="application/json" id="plan">__PLAN_JSON__</script>
+<script>
+(() => {
+  'use strict';
+  const byId = id => document.getElementById(id);
+  const plan = JSON.parse(byId('plan').textContent);
+  const {objects, steps, targets} = plan;
+  const en = plan.language === 'en';
+  document.documentElement.lang = en ? 'en' : 'zh';
+  const layer = byId('objects'), laser = byId('laser'), status = document.body.dataset;
+  const pause = byId('pause'), replay = byId('replay'), progress = byId('board-progress');
+  progress.max = steps.length;
+  progress.setAttribute('aria-label', en ? 'Steps' : '讲解进度');
+  replay.textContent = en ? 'Replay' : '重播';
+  const items = new Map();
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function node(parent, tag, attrs = {}) {
+    const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [key,value] of Object.entries(attrs)) el.setAttribute(key, value);
+    parent.append(el);
+    return el;
+  }
+  function curve(o, a) {
+    const f = {linear:t=>t, quadratic:t=>t*t, sine:t=>Math.sin(Math.PI*t)}[o.kind];
+    return Array.from({length:129}, (_,i) => {
+      const t = i/64-1;
+      return (i ? 'L' : 'M') + (o.x+o.width*i/128) + ' ' + (o.y+o.height*(1-a*f(t))/2);
+    }).join(' ');
+  }
+  function make(o) {
+    const group = node(layer,'g',{'data-id':o.id, visibility:'hidden'});
+    const {x,y,width,height,cx,cy,r,x1,y1,x2,y2} = o;
+    let shape, head;
+    switch (o.type) {
+      case 'text': case 'formula': {
+        shape = node(group,'text',{class:o.type});
+        shape.textContent = o.text;
+        const box = shape.getBBox();
+        const scale = Math.min(1, 986/Math.max(1,box.width));
+        const left = Math.max(7,Math.min(x,993-box.width*scale));
+        const top = Math.max(7,Math.min(y+box.y*scale,593-box.height*scale));
+        shape.setAttribute('transform','translate('+(left-box.x*scale)+' '+(top-box.y*scale)+') scale('+scale+')');
+        break;
+      }
+      case 'point':
+        shape = node(group,'circle',{cx,cy,r:9,fill:'currentColor'});
+        break;
+      case 'circle': shape = node(group,'circle',{cx,cy,r,class:'region'}); break;
+      case 'rect': shape = node(group,'rect',{x,y,width,height,class:'region'}); break;
+      case 'arc': {
+        const at = deg => [cx+r*Math.cos(deg*Math.PI/180),cy+r*Math.sin(deg*Math.PI/180)].join(' ');
+        shape = node(group,'path',{d:'M'+at(o.start)+' A'+r+' '+r+' 0 '+Number(o.end-o.start>180)+' 1 '+at(o.end)});
+        break;
+      }
+      case 'polygon': case 'polyline':
+        shape = node(group,'path',{d:'M'+o.points.join(' L')+(o.type==='polygon'?' Z':''),
+          class:o.type==='polygon'?'region':''});
+        break;
+      case 'line': case 'arrow':
+        shape = node(group,'line',{x1,y1,x2,y2});
+        if (o.type==='arrow') {
+          const angle = Math.atan2(y2-y1,x2-x1)*180/Math.PI;
+          const scale = Math.min(1,Math.hypot(y2-y1,x2-x1)/35);
+          head = node(group,'path',{d:'M-20 -10 L0 0 L-20 10',
+            transform:'translate('+x2+' '+y2+') rotate('+angle+') scale('+scale+')'});
+        }
+        break;
+      case 'function': shape = node(group,'path',{d:curve(o,o.a)}); break;
+      default: throw Error('shape');
+    }
+    if (['formula','function','arrow','point'].includes(o.type)) group.classList.add('emphasis');
+    items.set(o.id,{group,shape,head,o,dx:0,dy:0,a:o.a});
+  }
+  function focus(group) {
+    for (const item of items.values()) item.group.classList.toggle('focus',item.group===group);
+  }
+  function toggle(event) {
+    if (event.type==='keydown') {
+      if (event.repeat || !['Enter',' '].includes(event.key)) return;
+      event.preventDefault();
+    }
+    const group=event.currentTarget;
+    group.setAttribute('aria-pressed',group.getAttribute('aria-pressed')!=='true');
+  }
+  function interaction(group, enabled) {
+    if (enabled) {
+      group.setAttribute('role','button');
+      group.setAttribute('tabindex','0');
+      group.setAttribute('aria-label',en?'Mark this item':'标记此图形');
+      group.setAttribute('aria-pressed','false');
+      group.addEventListener('click',toggle);
+      group.addEventListener('keydown',toggle);
+    } else {
+      for (const key of ['role','tabindex','aria-label','aria-pressed']) group.removeAttribute(key);
+      group.removeEventListener('click',toggle);
+      group.removeEventListener('keydown',toggle);
+    }
+  }
+  // Each transition captures its initial values once. Seeking uses the same final frame.
+  function transition(action) {
+    const item = items.get(action.target);
+    const {group,shape,head,o,dx,dy,a} = item;
+    const mix = (from,to,p) => from+(to-from)*p;
+    switch (action.type) {
+      case 'show': case 'draw': {
+        focus(null);
+        group.setAttribute('visibility','visible');
+        const trace = action.type==='draw' && shape instanceof SVGGeometryElement && o.type!=='point';
+        const length = trace ? shape.getTotalLength() : 0;
+        return p => {
+          if (!length) { group.style.opacity = p; return; }
+          group.style.opacity = 1;
+          shape.style.strokeDasharray = p===1 ? '' : length+' '+length;
+          shape.style.strokeDashoffset = (1-p)*length;
+          if (head) head.style.opacity = Math.max(0,p*5-4);
+          const point = shape.getPointAtLength(p*length);
+          laser.setAttribute('transform','translate('+(point.x+dx)+' '+(point.y+dy)+')');
+          laser.setAttribute('visibility',p===1?'hidden':'visible');
+        };
+      }
+      case 'highlight': case 'interact':
+        focus(group);
+        if (action.type==='interact') interaction(group,true);
+        return p => { group.style.opacity = 1-.4*Math.sin(Math.PI*p); };
+      case 'erase':
+        return p => {
+          group.style.opacity = 1-p;
+          if (p===1) {
+            group.setAttribute('visibility','hidden');
+            interaction(group,false);
+            shape.style.fillOpacity = '';
+            group.classList.remove('focus');
+          }
+        };
+      case 'fill':
+        return p => { shape.style.fillOpacity = .28*p; };
+      case 'move':
+        // Coordinates constrain the anchor. Keep the measured glyphs inside the board too.
+        const box = group.getBBox();
+        const toX = Math.max(-box.x,Math.min(action.dx,1000-box.x-box.width));
+        const toY = Math.max(-box.y,Math.min(action.dy,600-box.y-box.height));
+        return p => {
+          item.dx = mix(dx,shape instanceof SVGTextElement ? toX : action.dx,p);
+          item.dy = mix(dy,shape instanceof SVGTextElement ? toY : action.dy,p);
+          group.setAttribute('transform','translate('+item.dx+' '+item.dy+')');
+        };
+      case 'parameter':
+        return p => {
+          item.a = mix(a,action.a,p);
+          shape.setAttribute('d',curve(o,item.a));
+        };
+      default: throw Error('action');
+    }
+  }
+  let done=0, accepted=0, index=0, active=null, paused=false, frame=0, last=0;
+  function sync() {
+    status.progress = progress.value = done;
+    status.busy = done<accepted;
+    status.paused = paused;
+    byId('count').textContent = done+' / '+steps.length;
+    pause.disabled = done===accepted && !paused;
+    pause.textContent = paused ? (en?'Resume':'继续') : (en?'Pause':'暂停');
+    replay.disabled = !done || done!==accepted;
+  }
+  function rebuild(n) {
+    cancelAnimationFrame(frame);
+    frame=last=index=0;
+    active=null;
+    laser.setAttribute('visibility','hidden');
+    layer.replaceChildren();
+    items.clear();
+    objects.forEach(make);
+    for (const step of steps.slice(0,n)) for (const action of step.actions) transition(action)(1);
+    done=accepted=n;
+    sync();
+  }
+  function schedule() {
+    if (!frame && !paused && done<accepted) frame=requestAnimationFrame(tick);
+  }
+  function tick(now) {
+    frame=0;
+    if (last && now-last<32) return schedule();
+    try {
+      const actions=steps[done].actions;
+      if (index<actions.length) {
+        const action=actions[index];
+        if (!active) {
+          const duration = action.type==='draw'?900:action.type==='show'?180:550;
+          active={paint:transition(action), elapsed:0, duration:Math.min(duration,3600/actions.length)};
+        } else if (last) active.elapsed+=Math.min(100,now-last);
+        const p=reduced?1:Math.min(1,active.elapsed/active.duration);
+        active.paint(p);
+        if (p===1) { active=null; index++; }
+      }
+      last=now;
+      if (index===actions.length) { index=0; done++; sync(); }
+      schedule();
+    } catch {
+      status.error='render';
+      rebuild(done);
+    }
+  }
+  function control(command) {
+    if (command==='replay') {
+      if (!done || done!==accepted) return;
+      rebuild(done-1);
+      accepted++;
+      paused=false;
+    } else if (command==='pause' || command==='resume') {
+      paused=command==='pause';
+      if (paused) { cancelAnimationFrame(frame); frame=last=0; }
+    } else { status.error='command'; return; }
+    sync();
+    schedule();
+  }
+  pause.addEventListener('click',()=>control(paused?'resume':'pause'));
+  replay.addEventListener('click',()=>control('replay'));
+  rebuild(0);
+  window.addEventListener('message',event=>{
+    if (event.source!==window.parent || !event.data) return;
+    const {type,target,state}=event.data;
+    if (type==='REVEAL_ELEMENT') {
+      const i=typeof target==='string'?targets.indexOf(target.replace(/^#/,'')):-1;
+      if (i<0) { status.error='target'; return; }
+      if (i<accepted) return;
+      if (i!==accepted) { status.error='order'; return; }
+      accepted++;
+      sync();
+      schedule();
+    } else if (type==='SET_WIDGET_STATE') {
+      if (!state || state.planVersion!==plan.planVersion || state.interactionId!==plan.interactionId) {
+        status.error='version'; return;
+      }
+      if (Object.keys(state).length!==3) { status.error='state'; return; }
+      if ('command' in state) return control(state.command);
+      const n=state.progress;
+      if (!Number.isInteger(n) || n<accepted || n>steps.length) { status.error='order'; return; }
+      if (n>done) rebuild(n);
+    } else status.error='command';
+  });
+})();
+</script>
+</body>
+</html>

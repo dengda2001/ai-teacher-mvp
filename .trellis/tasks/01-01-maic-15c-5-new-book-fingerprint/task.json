@@ -3,7 +3,7 @@
   "name": "maic-15c-5-new-book-fingerprint",
   "title": "MAIC-15C-5 New Book 原图指纹与可验证重构",
   "description": "复用真实 New Book 原图并提供指纹、重构验证与无图回退证据。",
-  "status": "planning",
+  "status": "in_progress",
   "dev_type": null,
   "scope": null,
   "package": null,
@@ -12,7 +12,7 @@
   "assignee": "dd",
   "createdAt": "2027-01-01",
   "completedAt": null,
-  "branch": null,
+  "branch": "docs/openmaic-integration-plan",
   "base_branch": "docs/openmaic-integration-plan",
   "worktree_path": null,
   "commit": null,
@@ -23,9 +23,15 @@
   "relatedFiles": [],
   "notes": "",
   "meta": {
-    "depends_on": ["maic-15c-3-visual-plan", "maic-15c-4-svg-interactive"],
+    "depends_on": [
+      "maic-15c-3-visual-plan",
+      "maic-15c-4-svg-interactive"
+    ],
     "execution_order": "15C-5 (after 15C-4; before 15C-6)",
     "next": "maic-15c-6-script-visual-sync",
-    "feeds": ["maic-15c-6-script-visual-sync", "maic-15c-7-multisubject-blind-acceptance"]
+    "feeds": [
+      "maic-15c-6-script-visual-sync",
+      "maic-15c-7-multisubject-blind-acceptance"
+    ]
   }
 }
