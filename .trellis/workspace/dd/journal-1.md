@@ -812,3 +812,44 @@ Completed MAIC-01 OpenMAIC runtime baseline documentation, SDK/API and page evid
 ### Next Steps
 
 - 推进 MAIC-07 补救与回看；真实页面渲染与教师复核页面留待集成环境。
+
+
+## Session 24: MAIC-15C-6 讲稿逐步同步绘图与课堂控制完成
+<!-- trellis-session: v=2 fp=baa11ff5afc2975d -->
+
+**Date**: 2027-01-01
+**Task**: MAIC-15C-6 讲稿逐步同步绘图与课堂控制完成
+**Branch**: `docs/openmaic-integration-plan`
+
+### Summary
+
+完成讲稿-绘图-字幕时间线同步、暂停/变速/插话/断线恢复与失败降级；双科隔离课堂演练通过，任务归档。
+
+### Main Changes
+
+- app/openmaic_svg.py 生成 captions/timeline（speech_index、duration_ms）并纳入 planVersion 与 metadata。
+- visual_plan.template.html 增加字幕、时间线绘制、clock/interrupt/disconnect/restore 指令、序号幂等与同步暂停可读降级；宿主会话禁用组件自身控制。
+- openmaic_board_assignment.add_visual 为 heat/circles 原路径插入共源非计分绘图分段；修复数学圆弧越界；openmaic_local sync 演练模式与 RehearsalGateway 映射。
+- OpenMaicTeaching 处理 visual_report/visual_init；InteractiveIframeHost 注入补丁桥接 hold/release/速度/VISUAL_SYNC。
+- 新增 tests/test_openmaic_visual_sync.py、scripts/openmaic_visual_sync_browser.mjs，并扩展 SVG 浏览器协议演练（变速/fallback 报告）。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `58f31a3` | feat: add MAIC15C-6 script-visual sync |
+
+### Testing
+
+- [OK] unittest 全量 697 项通过；OpenMAIC 专项 152 项通过；test_openmaic_svg + test_openmaic_visual_sync 8 项通过。
+- [OK] node scripts/openmaic_svg_browser.mjs /private/tmp/maic15c6 六组 OK（含 clock/interrupt/restore/rate/fallback 断言）。
+- [OK] 双科隔离课堂 E2E（/private/tmp/maic15c6-sync，1440 深色）退出码 0：physics/maths visual sync OK、Teaching rehearsal passed、Sector reveals OK、分配撤销 OK；bridge_log 全部 ok。
+- [OK] frontend tsc -b 与 oxlint 通过。
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 推进 MAIC-15C-7 多学科盲测与人工验收：真实冷生成、缓存对照、教师逐项审核与桌面明暗验收。
