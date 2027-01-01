@@ -42,3 +42,15 @@ MAIC_THEME=dark MAIC_MATH_ONLY=1 MAIC_NATIVE=1 MAIC_FOCUS=1 MAIC_TEACHING=1 \
 - 31b 首次数学流程曾因后台 ReadingPace 等待超时；修复后 31c dark/math-only 通过，仍需保留该历史失败作为回归背景，不将其删除。
 - 8100 的 `/api/lessons/les_1/openmaic` 与 `/api/my-courses` 在独立检查中返回 404；31c 验收使用隔离 3101 runtime 的对应桥接接口，二者不能混称为生产 API。
 - 移动端、正式三课验收、正式成绩/掌握度契约与教师人工签字仍待后续任务；15D-0 是独立技术例外，不代表 15D 主线已通过。
+
+## 2027-01-01 数学新版隔离复验
+
+入口目录：`/private/tmp/maic-jan1-test`。`board`、`assignments`、3101 runtime 均成功；浏览器命令使用 `MAIC_THEME=dark MAIC_MATH_ONLY=1 MAIC_NATIVE=1 MAIC_FOCUS=1 MAIC_TEACHING=1`，日志为 `math.log`，退出码 0。OpenMAIC 专项测试：137 项通过。
+
+本轮包含修复提交 `231a803`：修复数学 8 页旧模板朗读问题。截图核查结论如下：
+
+- `sector-arc-0.png`、`sector-arc-1.png`（前两页）：原图与文字清楚，公式可读；未发现教学主体溢出或遮挡。第一页左下角出现短暂 `Compiling...` 开发提示，仅覆盖侧栏头像区域，不覆盖课堂卡片或公式。
+- `sector-arc-2.png`（第三页）：`s = θ/360° × 2πr` 与原图指示点均清晰，渐进揭示证据成立，字幕未压住板书。
+- 第 4–10 页：本轮只验证了代码约束/场景生成契约，未逐页进行浏览器截图验收；不能把代码通过写成逐页视觉通过。
+
+仍待验：其余静态要点、全教材通用化覆盖、移动端与人工教师体验；正式成绩/掌握度边界也仍由后续任务验收。任务继续保持 `in_progress`。
