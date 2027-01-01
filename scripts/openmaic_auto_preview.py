@@ -11,6 +11,7 @@ from app import openmaic_new_book as book
 from app import openmaic_svg as svg
 from app import openmaic_visual_source as images
 from app.openmaic_auto_review import AutoReview
+from app.openmaic_visual_geometry import correct_geometry
 from app.openmaic_scenes import UPSTREAM_SNAPSHOT
 from scripts.openmaic_pilot import finish, save
 
@@ -32,7 +33,10 @@ def compile_candidate(directory, page, target, *, rehearsal=False, approved_revi
         raise ValueError("source_drift")
     intro = dict(role="intro", kp_id=target, status="validated", upstream_snapshot=UPSTREAM_SNAPSHOT,
                  scene=dict(title=context["kp"]["title"], stageId="stage_" + report["version"][:16]))
-    plan = svg.build_plan(intro, spec, context)
+    corrected, geometry = correct_geometry(spec)
+    if corrected != spec and (approved_revision is not None or not rehearsal):
+        raise ValueError("geometry_requires_new_review")
+    plan = svg.build_plan(intro, corrected, context)
     content = plan["scene"]["content"]
     if data is not None:
         # Keep source and generated geometry in independent coordinate systems.
@@ -43,10 +47,12 @@ def compile_candidate(directory, page, target, *, rehearsal=False, approved_revi
             "default-src 'none';", "default-src 'none'; img-src data:;", 1)
     review = AutoReview(directory, context, spec, report["version"])
     status = review.status()
+    if status == "approved" and corrected != spec:
+        raise ValueError("geometry_requires_new_review")
     if status == "rejected" or (approved_revision is not None and
                                 (status != "approved" or approved_revision != review.revision)):
         raise ValueError("review_blocked")
-    plan["board"].update(sourceFingerprint=fp, candidateVersion=report["version"],
+    plan["board"].update(sourceFingerprint=fp, geometry=geometry, candidateVersion=report["version"],
                          review=status, reviewRevision=review.revision, preview_only=True, publishable=False,
                          document_sha256=book._sha(content["html"]))
     return plan
