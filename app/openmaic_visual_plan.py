@@ -187,13 +187,13 @@ def validate_candidate(spec, context):
     return []
 
 
-def generate_context(context: dict, out_dir: str | Path, *, post=None) -> dict:
+def generate_context(context: dict, out_dir: str | Path, *, post=None, validator=validate_candidate) -> dict:
     try:
         _context(context)
         speech = [dict(unit, speech_index=i) for i, unit in enumerate(context["teacher_script"])]
         request = dict(context, teacher_script=speech, required_step_count=len(speech))
         result = guided.generate_validated(request, out_dir, prompt_path=PROMPT_PATH,
-                                         source_sha=context.get("source_sha", ""), validator=validate_candidate,
+                                         source_sha=context.get("source_sha", ""), validator=validator,
                                          label="visual-plan", post=post)
     except (ValueError, OSError) as exc:
         result = {"status": "fallback", "errors": [str(exc) if type(exc) is ValueError else "generation_failed"]}

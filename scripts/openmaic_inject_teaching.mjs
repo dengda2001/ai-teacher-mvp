@@ -222,3 +222,22 @@ function PooledIframe({`],
   ["return () => window.removeEventListener('message', relay);",
     "return () => { unsubscribe(); window.removeEventListener('message', relay); };"],
 ], '// MAIC15C6')
+
+// Native player owns the speech bubble and theme, including standalone preview.
+patch('scene-renderers/InteractiveIframeHost.tsx', 'b68ca3ff6fd227a91c5b0f7c877e267d9363cec8c31ed10f6465cc47f8e2dc97', [
+  ['  const mediaId = mediaDocumentId(entry.srcDoc);', `  const mediaId = mediaDocumentId(entry.srcDoc);
+  // MAIC15C6B
+  useEffect(() => {
+    const frame = iframeRef.current;
+    if (!frame || !visible || !entry.srcDoc.includes('VISUAL_PRESENTATION')) return;
+    const root = document.documentElement;
+    const present = () => frame.contentWindow?.postMessage({
+      type:'VISUAL_PRESENTATION', theme:root.classList.contains('dark') ? 'dark' : 'light'
+    }, '*');
+    const observer = new MutationObserver(present);
+    observer.observe(root, {attributes:true, attributeFilter:['class']});
+    frame.addEventListener('load', present);
+    present();
+    return () => { observer.disconnect(); frame.removeEventListener('load', present); };
+  }, [visible, entry.srcDoc]);`],
+], '// MAIC15C6B')

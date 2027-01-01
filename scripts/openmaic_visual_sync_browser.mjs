@@ -12,8 +12,17 @@ export async function visualSyncBrowser(page, room, roomUrl, dir, expect, course
   const data = JSON.parse(plan.scene.content.html.match(
     /<script type="application\/json" id="plan">([\s\S]*?)<\/script>/)[1])
   const captions = data.captions
-  assert.equal(captions.length, 3)
-  assert.deepEqual(data.timeline.map(t => t.speech_index), [0, 1, 2])
+  const generated = Boolean(plan.board.candidateVersion)
+  if (generated) {
+    assert.match(plan.board.candidateVersion, /^[0-9a-f]{64}$/)
+    assert.equal(plan.board.review, 'pending')
+    assert.equal(plan.board.preview_only, true)
+    assert.equal(plan.board.publishable, false)
+    assert.equal(plan.board.sourceFingerprint.sha256, plan.board.source_sha)
+    assert.deepEqual(plan.scene.actions.filter(a => a.type === 'speech').map(a => a.text), captions)
+    assert(captions.length >= 2)
+  } else assert.equal(captions.length, 3)
+  assert.deepEqual(data.timeline.map(t => t.speech_index), captions.map((_, i) => i))
   assert(data.timeline.every(t => Number.isInteger(t.duration_ms) && t.duration_ms >= 2000))
   const expectedActions = data.steps.flatMap(step => step.actions.map(action => action.type))
   for (const caption of captions) assert.doesNotMatch(caption, /160\s*j|4\s*times|四倍|quadruple/i)
@@ -70,6 +79,17 @@ export async function visualSyncBrowser(page, room, roomUrl, dir, expect, course
     await expect(body()).toHaveAttribute('data-progress', '0')
     await expect(widget.locator('#caption')).toHaveText(captions[0])
     await expect(body()).toHaveAttribute('data-speech-index', '0')
+    if (generated) {
+      await expect(widget.locator('#caption')).toBeHidden()
+      const theme = await player.locator('html').evaluate(root => root.classList.contains('dark') ? 'dark' : 'light')
+      await expect(widget.locator('html')).toHaveAttribute('data-theme', theme)
+      log({ theme, candidateVersion: plan.board.candidateVersion, reviewRevision: plan.board.reviewRevision,
+        planVersion: plan.board.planVersion, captions: captions.length })
+      const original = widget.locator('#original img')
+      if (plan.board.sourceFingerprint.asset_sha256) {
+        await expect.poll(() => original.evaluate(img => img.complete && img.naturalWidth > 0)).toBe(true)
+      } else await expect(original).toHaveCount(0)
+    }
     await shot('step-1')
     await expect(body()).toHaveAttribute('data-progress', '1', { timeout: 30000 })
     await expect(widget.locator('#caption')).toHaveText(captions[1])
@@ -134,7 +154,7 @@ export async function visualSyncBrowser(page, room, roomUrl, dir, expect, course
     const index = saved.waitState.action_index
     const expected = plan.scene.actions.slice(0, index + (index ? 1 : 0))
       .filter(action => action.type === 'widget_reveal').length
-    assert(expected >= 1 && expected <= 3, 'unexpected anchor ' + expected)
+    assert(expected >= 1 && expected <= captions.length, 'unexpected anchor ' + expected)
     const beforeReload = reports.length
     await page.reload()
     await openLesson()
@@ -150,13 +170,13 @@ export async function visualSyncBrowser(page, room, roomUrl, dir, expect, course
     assert(!resumedReports.some(report => report.event === 'confirmed' && report.progress <= expected))
     await shot('restore')
     await button('继续讲解').click()
-    await expect(body()).toHaveAttribute('data-progress', '3', { timeout: 30000 })
-    await expect(widget.locator('#caption')).toHaveText(captions[2])
+    await expect(body()).toHaveAttribute('data-progress', String(captions.length), { timeout: 30000 * captions.length })
+    await expect(widget.locator('#caption')).toHaveText(captions.at(-1))
     await expect(body()).toHaveAttribute('data-paused', 'false')
-    await shot('step-3')
+    await shot('step-' + captions.length)
     const confirmed = reports.filter(report => report.event === 'confirmed').map(report => report.progress)
     assert.equal(new Set(confirmed).size, confirmed.length, 'confirmed steps repeated: ' + confirmed)
-    assert(confirmed.every(value => value > 0 && value <= 3))
+    assert(confirmed.every(value => value > 0 && value <= captions.length))
     const afterRestore = resumedReports.filter(report => report.event === 'confirmed')
     assert(afterRestore.every(report => report.progress > expected))
     const actions = reports.filter(report => report.event === 'action')
@@ -167,9 +187,15 @@ export async function visualSyncBrowser(page, room, roomUrl, dir, expect, course
       assert(at >= 0, 'unexpected action ' + report.reason + ' after ' + cursor)
       cursor = at + 1
     }
-    const labels = await widget.locator('#objects g[data-id^="label"] text').allTextContents()
-    assert.equal(labels.length, 3)
-    assert((await widget.locator('#objects g[visibility="visible"]').count()) >= 6)
+    if (generated) {
+      assert(!reports.some(report => report.event === 'fallback'))
+      assert.deepEqual((await widget.locator('#objects g[data-id]').evaluateAll(groups =>
+        groups.map(group => group.dataset.id))).sort(), data.objects.map(o => o.id).sort())
+    } else {
+      const labels = await widget.locator('#objects g[data-id^="label"] text').allTextContents()
+      assert.equal(labels.length, 3)
+      assert((await widget.locator('#objects g[visibility="visible"]').count()) >= 6)
+    }
     assert(api.every(row => !['formal.answer_submitted', 'gate.submitted', 'interaction.cue_user'].includes(row.type)))
     console.log(course, 'visual sync OK', { expected, confirmed, actions: actions.length })
   } finally {

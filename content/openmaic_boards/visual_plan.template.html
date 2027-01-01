@@ -6,8 +6,13 @@
 <style>
 :root { color-scheme:light dark; --paper:#fcfbf6; --ink:#163956; --grid:#dbe2df; --accent:#04766f; --hot:#c5491b }
 @media(prefers-color-scheme:dark){
-  :root { --paper:#102333; --ink:#e2ecff; --grid:#263c4e; --accent:#66e1c4; --hot:#ffaf6f }
+  :root:not([data-theme]) { --paper:#102333; --ink:#e2ecff; --grid:#263c4e; --accent:#66e1c4; --hot:#ffaf6f }
 }
+html[data-theme="dark"] { color-scheme:dark; --paper:#102333; --ink:#e2ecff; --grid:#263c4e; --accent:#66e1c4; --hot:#ffaf6f }
+html[data-theme="light"] { color-scheme:light }
+#original { position:absolute; top:6px; right:6px; z-index:2; padding:6px; color:var(--ink); background:var(--paper); border:1px solid var(--grid); border-radius:8px }
+#original summary { cursor:pointer }
+#original img { display:block; max-width:88vw; max-height:60dvh; background:white }
 body { margin:0; height:100dvh; display:grid; grid-template-rows:minmax(0,1fr) auto auto; background:var(--paper); color:var(--ink); font:600 14px system-ui,sans-serif }
 svg { width:100%; height:100%; background:radial-gradient(var(--grid) 1px,transparent 1.2px) center/22px 22px }
 #objects { color:var(--ink); fill:none; stroke:currentColor; stroke-linejoin:round; stroke-linecap:round; stroke-width:5 }
@@ -245,6 +250,8 @@ __TARGET_HTML__
     paused=failed=true;
     status.error=reason;
     if (!caption.textContent) show(done);
+    caption.hidden=false;
+    if (byId('original')) byId('original').open=true;
     caption.prepend(en?'Sync paused · ':'同步暂停 · ');
     sync();
     report('fallback',reason);
@@ -355,6 +362,11 @@ __TARGET_HTML__
     if (event.source!==window.parent || !event.data || failed) return;
     const {type,target,state}=event.data;
     try {
+      if (type==='VISUAL_PRESENTATION' && ['dark','light'].includes(event.data.theme)) {
+        document.documentElement.dataset.theme=event.data.theme;
+        caption.hidden=true;
+        return;
+      }
       if (type==='REVEAL_ELEMENT' && !external) {
         const i=typeof target==='string'?targets.indexOf(target.replace(/^#/,'')):-1;
         if (i<0) { status.error='target'; return; }

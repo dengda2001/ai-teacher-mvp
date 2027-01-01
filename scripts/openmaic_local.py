@@ -35,8 +35,36 @@ class OfflineProvider:
                            self.model, LLMUsage(12, 5))
 
 
+class PendingRehearsal(Rollout):
+    """Read two pinned review drafts for the single local test account, without approval or publication."""
+
+    def __init__(self, directory, slot):
+        super().__init__(directory / "authoring.sqlite", slot)
+        self.pins = json.loads((directory / "pending.json").read_text())
+
+    def select(self, db, tenant, chapter, student):
+        if (str(tenant), str(student)) != ("1", "2") or chapter not in self.pins:
+            return None
+        revision, digest = self.pins[chapter]
+        row = self._preview(db, revision)
+        if (row["status"] != "review" or row["blockers"] or row["slot"] != self.identity
+                or row["export_hash"] != digest or list(row["chapters"]) != [chapter]
+                or CHAPTERS.get(row["book"]) != chapter):
+            raise ValueError("invalid rehearsal draft")
+        return row
+
+
+def local_row(queue, book):
+    if isinstance(queue, PendingRehearsal):
+        with queue._transaction() as db:
+            return queue.select(db, "1", CHAPTERS[book], "2")
+    return queue.published(book)
+
+
 def queue_at(directory):
     slot = Slot("rehearsal-only", OfflineProvider(), 1, 2)
+    if (directory / "pending.json").is_file():
+        return PendingRehearsal(directory, slot), slot
     return Rollout(directory / "authoring.sqlite", slot), slot
 
 
@@ -56,7 +84,14 @@ def stage_maths(db):
     return code
 
 
-def prepare(directory, *, focus=False, board=False, sync=False):
+def prepare(directory, *, focus=False, board=False, sync=False, candidates=None, rehearsal=False):
+    if candidates is not None:
+        if (rehearsal is not True or set(candidates) != set(CHAPTERS)
+                or directory.resolve().parent not in {Path(tempfile.gettempdir()).resolve(), Path("/tmp").resolve()}):
+            raise ValueError("explicit isolated rehearsal required")
+        from scripts.openmaic_auto_preview import insert_candidate
+        board = True
+        pins = {}
     directory.mkdir(mode=0o700, exist_ok=False)
     path = directory / "teaching.sqlite"
     seed_ch23(path)
@@ -78,19 +113,32 @@ def prepare(directory, *, focus=False, board=False, sync=False):
             heat_board(kp)
         elif focus and book == "physics_heat":
             experiment(kp)
-        if sync:
+        if candidates is not None:
+            page, = [path for (path, anchor), name in PILOTS.items() if name == book and anchor == kp["target"]]
+            insert_candidate(kp, candidates[book], page)
+        elif sync:
             from scripts.openmaic_board_assignment import add_visual
             add_visual(kp)
         rev = queue.submit(book, {chapter: [kp]}, 1000000)
         while queue.work(rev, slot):
             pass
-        queue.review(rev, "local-simulation", "Offline rehearsal only. No human approval.")
-        queue.publish(rev)
-        queue.internal(book, "1", chapter, ["2"], evidence="isolated simulation, not acceptance")
-        row = queue.published(book)
+        if candidates is not None:
+            row = queue.preview(rev)
+            if row["status"] != "review" or row["blockers"]:
+                raise ValueError(("draft blocked", row["blockers"]))
+            pins[chapter] = [rev, row["export_hash"]]
+        else:
+            queue.review(rev, "local-simulation", "Offline rehearsal only. No human approval.")
+            queue.publish(rev)
+            queue.internal(book, "1", chapter, ["2"], evidence="isolated simulation, not acceptance")
+            row = local_row(queue, book)
         courses.append(dict(course_id=book, course_version=rev, status="preview",
                             source=kp["source"], target=kp["target"], plans=row["plans"],
                             rehearsal_sha256=row["export_hash"]))
+        if candidates is not None:
+            courses[-1].update(rehearsal_only=True, review_status="pending")
+    if candidates is not None:
+        (directory / "pending.json").write_text(json.dumps(pins))
     preview = directory / "preview.json"
     preview.write_text(json.dumps(dict(contractVersion="0.35.0", courses=courses), ensure_ascii=False))
     print(preview)
@@ -116,7 +164,7 @@ def assignments(directory):
     courses = []
     for (path, target), book in PILOTS.items():
         repo.lessons.approve(repo.lessons.draft(path, target), teacher)
-        row = queue.published(book)
+        row = local_row(queue, book)
         native = dict(chapter=path, kp=target, chapter_id=CHAPTERS[book], revision=row["revision"])
         title, subject = ("电流的热效应", "物理") if book == "physics_heat" else ("圆与扇形", "数学")
         courses.append(dict(id=book, title=title, subject=subject, chapters=[path], native=[native]))
@@ -164,7 +212,7 @@ def build_app(directory):
     courses, scenes = {}, {}
     for course in runtime:
         book = course["course_id"]
-        row = queue.published(book)
+        row = local_row(queue, book)
         segments = course["segments"]
         if (row["export_hash"] != course.get("rehearsal_sha256")
                 or course["source"] != row["chapters"][CHAPTERS[book]][0]["source"]
@@ -187,14 +235,21 @@ def build_app(directory):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("operation", choices=["prepare", "focus", "sync", "board", "assignments", "serve"])
+    parser.add_argument("operation", choices=["auto", "prepare", "focus", "sync", "board", "assignments", "serve"])
     parser.add_argument("--directory", type=Path, required=True)
     parser.add_argument("--port", type=int, default=18109)
+    parser.add_argument("--rehearsal", action="store_true")
+    parser.add_argument("--physics", type=Path)
+    parser.add_argument("--maths", type=Path)
     args = parser.parse_args()
     root = args.directory.resolve()
     if root.parent not in {Path(tempfile.gettempdir()).resolve(), Path("/tmp").resolve()}:
         parser.error("use a new directory immediately below the temporary root")
-    if args.operation in ("prepare", "focus", "sync", "board"):
+    if args.operation == "auto":
+        if not (args.rehearsal and args.physics and args.maths):
+            parser.error("auto requires --rehearsal --physics DIR --maths DIR")
+        prepare(root, candidates=dict(physics_heat=args.physics, maths_circles=args.maths), rehearsal=True)
+    elif args.operation in ("prepare", "focus", "sync", "board"):
         prepare(root, focus=args.operation == "focus", board=args.operation in ("sync", "board"), sync=args.operation == "sync")
     elif args.operation == "assignments":
         assignments(root)

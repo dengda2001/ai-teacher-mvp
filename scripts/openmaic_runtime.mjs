@@ -97,7 +97,13 @@ if (chapters) {
 }
 for (const course of input.courses) {
   const { course_id, plans } = course
-  if (!chapters) assert(['physics_heat', 'maths_circles'].includes(course_id))
+  if (course.rehearsal_only) {
+    assert.equal(process.env.MAIC_FOCUS, '1')
+    assert(['pending', 'approved'].includes(course.review_status))
+    assert(plans.some(p => p.board?.preview_only && p.board?.review === course.review_status && /^[0-9a-f]{64}$/.test(p.board.reviewRevision) &&
+      /^[0-9a-f]{64}$/.test(p.board.candidateVersion)))
+    assert(['physics_heat', 'maths_circles'].includes(course_id) || /^auto_[0-9a-f]{16}$/.test(course_id))
+  } else if (!chapters) assert(['physics_heat', 'maths_circles'].includes(course_id))
   const chapterName = chapters || course.teacher_script ? '[预演] ' + course.title : undefined
   assert.equal(course.status, 'preview')
   const scenes = plans.map(plan => {
