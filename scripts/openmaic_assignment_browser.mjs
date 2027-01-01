@@ -155,6 +155,10 @@ try {
     assert.equal(room.runtime_course_id, expected.id)
     if (!await student.locator('.maic-lesson[open]').count()) await summary.click()
     await shot('student-' + expected.course_id)
+    if (teaching && room.plans.some(p => p.board?.component === 'visual-plan')) {
+      const { visualSyncBrowser } = await import('./openmaic_visual_sync_browser.mjs')
+      await visualSyncBrowser(student, room, roomUrl, dir, expect, expected.course_id)
+    }
     if (process.env.MAIC_NATIVE === '1') {
       const enter = student.getByRole('button', { name: '进入互动课堂', exact: true })
       await expect(async () => {

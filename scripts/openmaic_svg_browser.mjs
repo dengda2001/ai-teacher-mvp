@@ -37,6 +37,10 @@ try {
       const mount = async () => {
         await page.goto(host)
         await page.evaluate(doc => {
+          window.__sync = []
+          window.addEventListener('message', event => {
+            if (event.data?.type === 'VISUAL_SYNC') window.__sync.push(event.data)
+          })
           const child = document.createElement('iframe')
           child.setAttribute('sandbox', 'allow-scripts')
           child.srcdoc = doc
@@ -81,6 +85,38 @@ try {
       await state({ progress: 2 })
       await done(2)
       assert.equal(await snapshot(), final)
+      await mount()
+      const signal = (seq, command, patch = {}) => state({ sessionId: 'demo', seq, command, ...patch })
+      const clock = (seq, speech_index, position) => signal(seq, 'clock', { speech_index, position })
+      await clock(1, 0, .4)
+      await expect(frame.locator('#caption')).toHaveText(plan.scene.actions[1].text)
+      await signal(2, 'interrupt')
+      await clock(3, 0, 1)
+      await expect(body).toHaveAttribute('data-position', '0.4')
+      await signal(4, 'resume')
+      await clock(5, 0, 1)
+      await done(1)
+      await signal(6, 'disconnect')
+      await mount()
+      await signal(1, 'restore', { progress: 1 })
+      await clock(2, 1, 1)
+      await clock(2, 1, 1)
+      await done(2)
+      assert.equal(await snapshot(), final)
+      await state({ sessionId: 'demo', seq: 3, rate: 1.5 })
+      await expect(body).toHaveAttribute('data-rate', '1.5')
+      await expect(frame.locator('#rate')).toHaveText('1.5×')
+      await signal(5, 'resume')
+      await expect(body).toHaveAttribute('data-error', 'sequence')
+      await expect(body).toHaveAttribute('data-paused', 'true')
+      await expect(frame.locator('#caption')).toContainText('同步暂停 · ')
+      const reports = await page.evaluate(() => window.__sync)
+      const fallback = reports.find(report => report.event === 'fallback')
+      assert.deepEqual({ reason: fallback.reason, planVersion: fallback.planVersion,
+        interactionId: fallback.interactionId, sessionId: fallback.sessionId },
+        { reason: 'sequence', planVersion, interactionId, sessionId: 'demo' })
+      assert(reports.some(report => report.event === 'confirmed' && report.progress === 2))
+      assert(reports.filter(report => report.event === 'fallback').length === 1)
       assert.deepEqual(errors, [])
       console.log(plan.kp_id, width, colorScheme, 'OK')
     }

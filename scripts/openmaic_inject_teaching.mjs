@@ -177,3 +177,48 @@ patch('scene-renderers/quiz-view.tsx', '775fb84830897bb842f57219ebfc3113e0b0796d
               {question.id === 'heat-4ohm-board-v1' && pts === 0
                 ? '课堂预测 · 不计分' : <>{pts} {t('quiz.pointsSuffix')}</>}`],
 ], 'MAIC15C2 ungraded')
+
+// Keep the disposable player's own speed control as the single rate source.
+patch('scene-renderers/InteractiveIframeHost.tsx', 'bbf19b57930ded60dadc33b68833186236075d3184d6f7fcc3e3fe464070d440', [
+  ['function PooledIframe({', `// MAIC15C6
+import { useSettingsStore as teachingSettings } from '@/lib/store/settings';
+function PooledIframe({`],
+  ['const relay = (event: MessageEvent) => {', `let visual: {planVersion:string;interactionId:string} | undefined;
+    let seq = 0;
+    const update = (payload: object) => {
+      if (!visual) return;
+      iframeRef.current?.contentWindow?.postMessage({type:'SET_WIDGET_STATE',
+        state:{...visual, sessionId:channel, seq:++seq, ...payload}}, '*');
+    };
+    const unsubscribe = teachingSettings.subscribe((next, prev) => {
+      if (next.playbackSpeed !== prev.playbackSpeed) update({rate:next.playbackSpeed});
+    });
+    const relay = (event: MessageEvent) => {`],
+  ['// MAIC15C2\n      const d = event.data;', `// MAIC15C2
+      const d = event.data;
+      if (event.source === window.parent && event.origin === 'http://127.0.0.1:5173' &&
+          d?.channel === channel && d.scene === sceneId && location.pathname === '/classroom/' + d.course) {
+        if (d.kind === 'visual_init' && !visual && /^[a-f0-9]{64}$/.test(d.planVersion) &&
+            /^svg-[a-f0-9]{16}$/.test(d.interactionId)) {
+          visual = {planVersion:d.planVersion, interactionId:d.interactionId};
+          const initialize = () => {
+            seq = 0;
+            update({rate:teachingSettings.getState().playbackSpeed});
+            if (Number.isInteger(d.progress) && d.progress > 0) update({progress:d.progress});
+            update({command:d.paused ? 'pause' : 'resume'});
+          };
+          initialize();
+          iframeRef.current?.addEventListener('load', initialize, {once:true});
+        }
+        if (d.kind === 'hold' || d.kind === 'release') update({command:d.kind === 'hold' ? 'pause' : 'resume'});
+      }
+      if (visual && event.source === iframeRef.current?.contentWindow && event.origin === 'null' &&
+          d?.type === 'VISUAL_SYNC' && d.sessionId === channel && d.planVersion === visual.planVersion &&
+          d.interactionId === visual.interactionId) {
+        window.parent.postMessage({kind:'visual_report', channel, course:location.pathname.split('/').pop(),
+          scene:sceneId, report:d}, 'http://127.0.0.1:5173');
+        return;
+      }`],
+  ["return () => window.removeEventListener('message', relay);",
+    "return () => { unsubscribe(); window.removeEventListener('message', relay); };"],
+], '// MAIC15C6')

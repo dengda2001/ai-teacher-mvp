@@ -158,6 +158,15 @@ export function OpenMaicTeaching({ room, href, path, baseUrl, close }: Props) {
       const plan = room.plans[i]
       if (!plan || !d.scene || d.kind === 'navigation_error') return fail()
       const id = plan.scene.id
+      if (d.kind === 'visual_report') {
+        const report = d.report
+        if (id !== scene || plan.board?.component !== 'visual-plan' ||
+            report?.planVersion !== plan.board.planVersion || report.interactionId !== plan.board.interactionId ||
+            report.sessionId !== d.channel) return
+        console.info('MAIC visual', report)
+        if (report.event === 'fallback') fail()
+        return
+      }
       if (d.kind === 'board_submit') {
         const cue = latest.cues?.[scene]
         const wait = latest.waitState
@@ -193,6 +202,12 @@ export function OpenMaicTeaching({ room, href, path, baseUrl, close }: Props) {
         if (d.kind === 'ready') {
           clearTimeout(navigating)
           setStatus(plan.scene.title)
+          if (plan.board?.component === 'visual-plan') {
+            const progress = restoring ? plan.scene.actions.slice(0, index + (index ? 1 : 0))
+              .filter(a => a.type === 'widget_reveal').length : 0
+            post('visual_init', { planVersion: plan.board.planVersion, interactionId: plan.board.interactionId,
+              progress, paused: Boolean(latest.waitState) })
+          }
           if (restoring) {
             restoring = false
             if (plan.board?.component === 'guided-board' && index > 0) {

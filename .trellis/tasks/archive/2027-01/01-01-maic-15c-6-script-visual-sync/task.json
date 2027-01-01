@@ -3,7 +3,7 @@
   "name": "maic-15c-6-script-visual-sync",
   "title": "MAIC-15C-6 讲稿逐步同步绘图与课堂控制",
   "description": "实现讲稿、绘图、字幕与课堂控制的可恢复同步，并保留原生互动与 LangGraph 判题边界。",
-  "status": "planning",
+  "status": "completed",
   "dev_type": null,
   "scope": null,
   "package": null,
@@ -11,8 +11,8 @@
   "creator": "dd",
   "assignee": "dd",
   "createdAt": "2027-01-01",
-  "completedAt": null,
-  "branch": null,
+  "completedAt": "2027-01-01",
+  "branch": "docs/openmaic-integration-plan",
   "base_branch": "docs/openmaic-integration-plan",
   "worktree_path": null,
   "commit": null,
@@ -23,9 +23,16 @@
   "relatedFiles": [],
   "notes": "",
   "meta": {
-    "depends_on": ["maic-15c-3-visual-plan", "maic-15c-4-svg-interactive", "maic-15c-5-new-book-fingerprint", "maic-15c-coherent-teaching-branch-feedback"],
+    "depends_on": [
+      "maic-15c-3-visual-plan",
+      "maic-15c-4-svg-interactive",
+      "maic-15c-5-new-book-fingerprint",
+      "maic-15c-coherent-teaching-branch-feedback"
+    ],
     "execution_order": "15C-6 (after 15C-5; before 15C-7)",
     "next": "maic-15c-7-multisubject-blind-acceptance",
-    "feeds": ["maic-15c-7-multisubject-blind-acceptance"]
+    "feeds": [
+      "maic-15c-7-multisubject-blind-acceptance"
+    ]
   }
 }

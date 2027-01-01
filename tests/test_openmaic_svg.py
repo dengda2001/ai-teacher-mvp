@@ -1,5 +1,7 @@
 """Two isolated visual-plan fixtures, also consumed by the browser rehearsal."""
 from copy import deepcopy
+import json
+import re
 import unittest
 from unittest.mock import patch
 
@@ -96,3 +98,24 @@ class SVGTest(unittest.TestCase):
         with patch.object(svg, "TEMPLATE") as template:
             template.read_text.return_value = "truncated"
             self.assertEqual(svg.preview(course, spec, updated)["errors"], ["template_contract"])
+
+    def test_caption_timeline_and_plan_payload_match_teacher_script(self):
+        self.assertEqual(svg._reading_ms(""), 2000)
+        self.assertEqual(svg._reading_ms("一" * 20), 3000)
+        self.assertEqual(svg._reading_ms("word " * 14 + "word"), 3600)
+        self.assertEqual(svg._reading_ms("电流 current"), 2000)
+        for factory in (maths, physics):
+            course, spec, context = factory()
+            plan = svg.preview(course, spec, context)["plan"]
+            captions = [unit["text"] for unit in context["teacher_script"]]
+            timeline = plan["board"]["timeline"]
+            self.assertEqual(timeline, [dict(speech_index=i, duration_ms=svg._reading_ms(text))
+                                        for i, text in enumerate(captions)])
+            self.assertRegex(plan["board"]["planVersion"], "^[0-9a-f]{64}$")
+            html = plan["scene"]["content"]["html"]
+            payload = json.loads(re.search(r'<script type="application/json" id="plan">(.*?)</script>',
+                                           html, re.S)[1])
+            self.assertEqual(payload["captions"], captions)
+            self.assertEqual(payload["timeline"], timeline)
+            self.assertEqual(payload["planVersion"], plan["board"]["planVersion"])
+            self.assertEqual(payload["interactionId"], plan["board"]["interactionId"])

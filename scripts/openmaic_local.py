@@ -56,7 +56,7 @@ def stage_maths(db):
     return code
 
 
-def prepare(directory, *, focus=False, board=False):
+def prepare(directory, *, focus=False, board=False, sync=False):
     directory.mkdir(mode=0o700, exist_ok=False)
     path = directory / "teaching.sqlite"
     seed_ch23(path)
@@ -78,6 +78,9 @@ def prepare(directory, *, focus=False, board=False):
             heat_board(kp)
         elif focus and book == "physics_heat":
             experiment(kp)
+        if sync:
+            from scripts.openmaic_board_assignment import add_visual
+            add_visual(kp)
         rev = queue.submit(book, {chapter: [kp]}, 1000000)
         while queue.work(rev, slot):
             pass
@@ -135,6 +138,12 @@ class RehearsalGateway(Gateway):
         # The signed presentation inserts one board within the original first anchor.
         # Compare both original segments to the fixed plan without rewriting that plan.
         ids = Gateway.source_segments(kp)
+        if len(ids) >= 3 and ids[1] == kp["target"] + ":visual:sync":
+            first, drawing, *rest = kp["segments"]
+            if (drawing.get("board", {}).get("component") == "visual-plan"
+                    and drawing["sourceRefs"] == first["sourceRefs"]):
+                kp = dict(kp, segments=[first, *rest])
+                ids = [ids[0], *ids[2:]]
         if kp["target"] == "heat" and len(ids) == 3:
             from scripts.openmaic_board_assignment import BOARD_ID
             first, board, _ = kp["segments"]
@@ -178,15 +187,15 @@ def build_app(directory):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("operation", choices=["prepare", "focus", "board", "assignments", "serve"])
+    parser.add_argument("operation", choices=["prepare", "focus", "sync", "board", "assignments", "serve"])
     parser.add_argument("--directory", type=Path, required=True)
     parser.add_argument("--port", type=int, default=18109)
     args = parser.parse_args()
     root = args.directory.resolve()
     if root.parent not in {Path(tempfile.gettempdir()).resolve(), Path("/tmp").resolve()}:
         parser.error("use a new directory immediately below the temporary root")
-    if args.operation in ("prepare", "focus", "board"):
-        prepare(root, focus=args.operation == "focus", board=args.operation == "board")
+    if args.operation in ("prepare", "focus", "sync", "board"):
+        prepare(root, focus=args.operation == "focus", board=args.operation in ("sync", "board"), sync=args.operation == "sync")
     elif args.operation == "assignments":
         assignments(root)
     else:

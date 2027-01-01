@@ -12,6 +12,13 @@ from app.openmaic_new_book import _json, _sha
 TEMPLATE = board.TEMPLATE_PATH.with_name("visual_plan.template.html")
 
 
+def _reading_ms(text):
+    """Match OpenMAIC de331b9 lib/choreography/timing.ts at 1× (JS UTF-16 length)."""
+    length = len(text.encode("utf-16-le")) // 2
+    cjk = len(re.findall("[一-鿿㐀-䶿぀-ゟ゠-ヿ가-힯]", text))
+    return max(2000, length * 150 if cjk > length * .3 else len(text.split()) * 240)
+
+
 def build_plan(intro_plan, spec, context):
     """Compile a preview only. The caller retains the original intro and review status."""
     visual.validate_spec(spec, context)
@@ -24,11 +31,14 @@ def build_plan(intro_plan, spec, context):
     if any(template.count(key) != 1 for key in ("__PLAN_JSON__", "__TARGET_HTML__")):
         raise ValueError("template_contract")
     context_hash, spec_hash = _sha(_json(context)), _sha(_json(spec))
-    version = _sha(_json([context_hash, spec_hash, _sha(template)]))
+    captions = [unit["text"] for unit in context["teacher_script"]]
+    timeline = [dict(speech_index=i, duration_ms=_reading_ms(text)) for i, text in enumerate(captions)]
+    version = _sha(_json([context_hash, spec_hash, _sha(template), timeline]))
     interaction = "svg-" + _sha(_json([intro_plan["scene"]["stageId"], version]))[:16]
     targets = [f"{interaction}-{version}-{i}" for i in range(len(spec["steps"]))]
     payload = dict(planVersion=version, interactionId=interaction, language=context["language"],
-                   targets=targets, objects=spec["objects"], steps=spec["steps"])
+                   targets=targets, objects=spec["objects"], steps=spec["steps"],
+                   captions=captions, timeline=timeline)
     data = json.dumps(payload, allow_nan=False, separators=(",", ":")).replace("<", r"\u003c")
     spans = "".join(f'<span id="{name}" hidden></span>' for name in targets)
     document = template.replace("__TARGET_HTML__", spans).replace("__PLAN_JSON__", data)
@@ -39,7 +49,7 @@ def build_plan(intro_plan, spec, context):
     metadata = dict(schema=visual.SCHEMA, component="visual-plan", source_sha=source,
                     source_refs=deepcopy(spec["source_refs"]), context_sha256=context_hash,
                     spec_sha256=spec_hash, template_sha256=_sha(template), parts=len(targets),
-                    planVersion=version, interactionId=interaction)
+                    planVersion=version, interactionId=interaction, timeline=timeline)
     selectors = ["#board-progress", *("#" + name for name in targets)]
     plan = board.interactive_plan(intro_plan, intro_plan["scene"]["title"], document, actions,
                                   selectors, metadata)

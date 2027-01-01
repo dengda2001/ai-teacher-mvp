@@ -8,7 +8,7 @@
 @media(prefers-color-scheme:dark){
   :root { --paper:#102333; --ink:#e2ecff; --grid:#263c4e; --accent:#66e1c4; --hot:#ffaf6f }
 }
-body { margin:0; height:100dvh; display:grid; grid-template-rows:minmax(0,1fr) auto; background:var(--paper); color:var(--ink); font:600 14px system-ui,sans-serif }
+body { margin:0; height:100dvh; display:grid; grid-template-rows:minmax(0,1fr) auto auto; background:var(--paper); color:var(--ink); font:600 14px system-ui,sans-serif }
 svg { width:100%; height:100%; background:radial-gradient(var(--grid) 1px,transparent 1.2px) center/22px 22px }
 #objects { color:var(--ink); fill:none; stroke:currentColor; stroke-linejoin:round; stroke-linecap:round; stroke-width:5 }
 .region { fill:var(--accent); fill-opacity:0 }
@@ -20,6 +20,7 @@ g[aria-pressed="true"] { color:var(--accent); filter:drop-shadow(0 0 6px current
 text { fill:currentColor; stroke:var(--paper); stroke-width:7; paint-order:stroke; font-size:36px }
 .formula { font:italic 44px Georgia,serif; fill:currentColor }
 footer { padding:6px clamp(4px,2vw,22px); display:flex; align-items:center; gap:clamp(3px,2vw,18px); border-top:1px solid var(--grid); font-variant-numeric:tabular-nums }
+#caption { max-height:24dvh; overflow:auto; overflow-wrap:anywhere; padding:0 12px; text-align:center; line-height:1.5 }
 input { min-width:0; flex:1; accent-color:var(--accent) }
 button { border:1px solid var(--grid); border-radius:9px; background:transparent; color:inherit; min-height:38px; padding:0 10px; font:inherit }
 button:enabled:hover { background:var(--grid) }
@@ -33,10 +34,11 @@ button:disabled { opacity:.5 }
     <circle r="24" opacity=".2"></circle><circle r="10" stroke="var(--paper)" stroke-width="3"></circle>
   </g>
 </svg>
+<div id="caption" aria-live="polite"></div>
 <footer>
   <output id="count"></output>
   <input id="board-progress" type="range" min="0" value="0" disabled>
-  <button id="pause"></button><button id="replay"></button>
+  <button id="rate">1×</button><button id="pause"></button><button id="replay"></button>
 </footer>
 __TARGET_HTML__
 <script type="application/json" id="plan">__PLAN_JSON__</script>
@@ -193,19 +195,41 @@ __TARGET_HTML__
       default: throw Error('action');
     }
   }
+  const caption=byId('caption'), rateButton=byId('rate');
   let done=0, accepted=0, index=0, active=null, paused=false, frame=0, last=0;
+  let rate=1, position=0, external=false, failed=false, sessionId='', seq=0;
+  function report(event,reason='') {
+    parent.postMessage({type:'VISUAL_SYNC',planVersion:plan.planVersion,interactionId:plan.interactionId,
+      sessionId,seq,progress:done,speech_index:Number(status.speechIndex ?? -1),position,
+      event,reason,rate,action_index:index},'*');
+  }
   function sync() {
     status.progress = progress.value = done;
     status.busy = done<accepted;
     status.paused = paused;
+    status.rate = rate;
+    rateButton.textContent=rate+'×';
+    // A hosted session leaves rate and pause to the player's own controls.
+    const hosted = Boolean(sessionId);
+    rateButton.disabled=external || failed || hosted;
     byId('count').textContent = done+' / '+steps.length;
-    pause.disabled = done===accepted && !paused;
+    pause.disabled = external || failed || hosted || (done===accepted && !paused);
     pause.textContent = paused ? (en?'Resume':'继续') : (en?'Pause':'暂停');
-    replay.disabled = !done || done!==accepted;
+    replay.disabled = external || failed || hosted || !done || done!==accepted;
+  }
+  function show(i) {
+    if (i<0 || status.speechIndex===String(i)) return;
+    status.speechIndex=steps[i].speech_index;
+    caption.textContent=plan.captions[i];
+    caption.scrollTop=0;
+  }
+  function stop() {
+    cancelAnimationFrame(frame);
+    frame=last=0;
   }
   function rebuild(n) {
-    cancelAnimationFrame(frame);
-    frame=last=index=0;
+    stop();
+    position=index=0;
     active=null;
     laser.setAttribute('visibility','hidden');
     layer.replaceChildren();
@@ -213,71 +237,139 @@ __TARGET_HTML__
     objects.forEach(make);
     for (const step of steps.slice(0,n)) for (const action of step.actions) transition(action)(1);
     done=accepted=n;
+    show(n-1);
     sync();
   }
+  function fail(reason) {
+    stop();
+    paused=failed=true;
+    status.error=reason;
+    if (!caption.textContent) show(done);
+    caption.prepend(en?'Sync paused · ':'同步暂停 · ');
+    sync();
+    report('fallback',reason);
+  }
   function schedule() {
-    if (!frame && !paused && done<accepted) frame=requestAnimationFrame(tick);
+    if (!external && !frame && !paused && done<accepted) frame=requestAnimationFrame(tick);
+  }
+  // Native caption time and optional audio samples use the same monotone step fraction.
+  function paint(fraction) {
+    show(done);
+    position=fraction;
+    const actions=steps[done].actions;
+    const cursor=(reduced ? 1 : fraction)*actions.length;
+    while (index<actions.length && index<=cursor) {
+      if (!active) {
+        active=transition(actions[index]);
+        report('action',actions[index].type);
+      }
+      const p=Math.min(1,cursor-index);
+      active(p);
+      if (p<1) break;
+      active=null;
+      index++;
+    }
+    status.position=position;
+    if (position===1) {
+      done++;
+      report('confirmed');
+      position=index=last=0;
+      sync();
+    }
   }
   function tick(now) {
     frame=0;
     if (last && now-last<32) return schedule();
     try {
-      const actions=steps[done].actions;
-      if (index<actions.length) {
-        const action=actions[index];
-        if (!active) {
-          const duration = action.type==='draw'?900:action.type==='show'?180:550;
-          active={paint:transition(action), elapsed:0, duration:Math.min(duration,3600/actions.length)};
-        } else if (last) active.elapsed+=Math.min(100,now-last);
-        const p=reduced?1:Math.min(1,active.elapsed/active.duration);
-        active.paint(p);
-        if (p===1) { active=null; index++; }
-      }
+      const elapsed=last ? now-last : 0;
       last=now;
-      if (index===actions.length) { index=0; done++; sync(); }
+      paint(Math.min(1,position+elapsed*rate/plan.timeline[done].duration_ms));
       schedule();
-    } catch {
-      status.error='render';
-      rebuild(done);
-    }
+    } catch { fail('render'); }
   }
   function control(command) {
     if (command==='replay') {
-      if (!done || done!==accepted) return;
+      if (!done || done!==accepted || external) return;
       rebuild(done-1);
       accepted++;
       paused=false;
-    } else if (command==='pause' || command==='resume') {
-      paused=command==='pause';
-      if (paused) { cancelAnimationFrame(frame); frame=last=0; }
-    } else { status.error='command'; return; }
+    } else if (['pause','resume','interrupt','disconnect'].includes(command)) {
+      paused=command!=='resume';
+      if (paused) stop();
+    } else if (command==='fallback') return fail('host');
+    else return fail('command');
+    report(paused?'wait':command,command);
     sync();
     schedule();
   }
+  function speed(value) {
+    if (!Number.isFinite(value) || value<.5 || value>2) return fail('rate');
+    rate=value;
+    sync();
+    report('rate');
+  }
+  function receive(state) {
+    if (!state || state.planVersion!==plan.planVersion || state.interactionId!==plan.interactionId) {
+      status.error='version';
+      if (sessionId) fail('version');
+      return;
+    }
+    if (sessionId || 'sessionId' in state || 'seq' in state) {
+      if (typeof state.sessionId!=='string' || !state.sessionId || state.sessionId.length>128 ||
+          (sessionId && sessionId!==state.sessionId)) return fail('session');
+      if (!Number.isSafeInteger(state.seq) || state.seq<1) return fail('sequence');
+      if (state.seq<=seq) return;
+      if (state.seq!==seq+1) return fail('sequence');
+      sessionId=state.sessionId;
+      seq=state.seq;
+    }
+    const {command,progress:n,speech_index:i,position:p}=state;
+    if (command==='clock') {
+      if (!sessionId || !Number.isInteger(i) || i<0 || i>=steps.length ||
+          !Number.isFinite(p) || p<0 || p>1) return fail('clock');
+      if (i<done) return;
+      if (i!==done || p<position || accepted>done+1) return fail('order');
+      if (paused) return report('wait','paused');
+      stop();
+      external=true;
+      accepted=done+1;
+      sync();
+      paint(p);
+    } else if (command==='restore' || (!command && 'progress' in state)) {
+      if (!Number.isInteger(n) || n<accepted || n>steps.length) return fail('order');
+      if (command==='restore') {
+        if (seq!==1) return fail('restore');
+        external=true;
+      } else paused=true;
+      rebuild(n);
+      report('restore');
+    } else if (command) control(command);
+    else if ('rate' in state) speed(state.rate);
+    else fail('state');
+  }
   pause.addEventListener('click',()=>control(paused?'resume':'pause'));
   replay.addEventListener('click',()=>control('replay'));
+  rateButton.addEventListener('click',()=>speed(rate>=2 ? .5 : rate+.5));
   rebuild(0);
   window.addEventListener('message',event=>{
-    if (event.source!==window.parent || !event.data) return;
+    if (event.source!==window.parent || !event.data || failed) return;
     const {type,target,state}=event.data;
-    if (type==='REVEAL_ELEMENT') {
-      const i=typeof target==='string'?targets.indexOf(target.replace(/^#/,'')):-1;
-      if (i<0) { status.error='target'; return; }
-      if (i<accepted) return;
-      if (i!==accepted) { status.error='order'; return; }
-      accepted++;
-      sync();
-      schedule();
-    } else if (type==='SET_WIDGET_STATE') {
-      if (!state || state.planVersion!==plan.planVersion || state.interactionId!==plan.interactionId) {
-        status.error='version'; return;
-      }
-      if (Object.keys(state).length!==3) { status.error='state'; return; }
-      if ('command' in state) return control(state.command);
-      const n=state.progress;
-      if (!Number.isInteger(n) || n<accepted || n>steps.length) { status.error='order'; return; }
-      if (n>done) rebuild(n);
-    } else status.error='command';
+    try {
+      if (type==='REVEAL_ELEMENT' && !external) {
+        const i=typeof target==='string'?targets.indexOf(target.replace(/^#/,'')):-1;
+        if (i<0) { status.error='target'; return; }
+        if (i<accepted) return;
+        if (i!==accepted) {
+          status.error='order';
+          if (sessionId) fail('order');
+          return;
+        }
+        accepted++;
+        if (!paused && done===i) show(i);
+        sync();
+        schedule();
+      } else if (type==='SET_WIDGET_STATE') receive(state);
+    } catch { fail('render'); }
   });
 })();
 </script>

@@ -11,8 +11,10 @@ export async function sectorBrowser(page, room, dir, expect) {
     ms: Date.now() - start, version: room.expected_version, ...row,
   }) + '\n')
   const overflow = []
+  // MAIC-15C-6 inserts a source-bound drawing between the first two slides; it is checked separately.
+  const plans = room.plans.filter(plan => plan.board?.component !== 'visual-plan')
   async function inspectSlide(index) {
-    const slide = room.plans[index].scene
+    const slide = plans[index].scene
     const ids = slide.content.canvas.elements.filter(e => e.type === 'text').map(e => 'screen-element-' + e.id)
     assert(ids.length, 'Missing slide text on page ' + (index + 1))
     const boxes = frame.locator(ids.map(id => '[id="' + id + '"]:visible').join(','))

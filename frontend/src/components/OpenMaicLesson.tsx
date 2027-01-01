@@ -7,7 +7,7 @@ import type { Snapshot } from '../api/contract'
 import './openmaic.css'
 
 type Plan = {
-  board?: { component: string }
+  board?: { component: string; planVersion?: string; interactionId?: string }
   evidence: { action: { targets?: string[]; variables?: { name: string; min: number; max: number }[] } }
   scene: { id: string; title: string; actions: { type: string; text?: string; target?: string }[] }
 }
