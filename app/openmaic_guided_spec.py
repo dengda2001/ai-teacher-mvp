@@ -153,7 +153,7 @@ def request_payload(system_prompt: str, context: dict) -> dict:
     }
 
 
-def _read_cache(path: Path, fingerprint: str, context: dict) -> dict | None:
+def _read_cache(path: Path, fingerprint: str, context: dict, validator) -> dict | None:
     if not path.exists():
         return None
     try:
@@ -168,29 +168,39 @@ def _read_cache(path: Path, fingerprint: str, context: dict) -> dict | None:
     usage = record.get("usage")
     if not isinstance(usage, list) or len(usage) != 2:
         return None
-    if validate_candidate(record.get("spec"), context):
+    if validator(record.get("spec"), context):
         return None
     return record
 
 
 def generate(course: dict, target: str, out_dir: str | Path, *, post=None) -> dict:
     """Generate and validate one guided-board spec candidate for a KP."""
+    return generate_validated(build_context(course, target), out_dir, prompt_path=PROMPT_PATH,
+                              source_sha=(course.get("source") or {}).get("sha256", ""),
+                              validator=validate_candidate, post=post)
+
+
+def generate_validated(context: dict, out_dir: str | Path, *, prompt_path: str, source_sha: str,
+                       validator, label="guided-board", post=None) -> dict:
+    """Share provider configuration, accounting and cache checks across authoring DSLs."""
+    target = context["kp"]["target"]
     base = os.getenv("LLM_BASE_URL", "").rstrip("/")
     key = os.getenv("LLM_API_KEY", "").strip()
     if not key or not base.startswith("https://") or os.getenv("LLM_MODEL") != MODEL:
         raise ValueError("LLM_configuration_required")
-    context = build_context(course, target)
-    system_prompt = read_prompt(PROMPT_PATH)
+    system_prompt = read_prompt(prompt_path)
     payload = request_payload(system_prompt, context)
+    if label != "guided-board":
+        payload["messages"][1]["content"] = label + " input:\n" + _json(context)
     out = Path(out_dir)
     cache = out / "cache"
     ledger = out / "attempts"
     cache.mkdir(parents=True, exist_ok=True, mode=0o700)
     ledger.mkdir(parents=True, exist_ok=True, mode=0o700)
     spent = sum(json.loads(path.read_text(encoding="utf-8"))["peak_cny"] for path in ledger.glob("*.json"))
-    fingerprint = _sha(_json([base, (course.get("source") or {}).get("sha256", ""), payload]))
+    fingerprint = _sha(_json([base, source_sha, payload]))
     path = cache / (fingerprint + ".json")
-    cached = _read_cache(path, fingerprint, context)
+    cached = _read_cache(path, fingerprint, context, validator)
     if cached is not None:
         return {"status": "generated", **cached, "cached": True}
     send = post or httpx.post
@@ -223,6 +233,8 @@ def generate(course: dict, target: str, out_dir: str | Path, *, post=None) -> di
             ):
                 raise Blocked("invalid_usage")
             audit.update(usage=usage, peak_cny=estimate(*usage))
+            if spent + audit["peak_cny"] > LIMIT:
+                raise Blocked("budget_exceeded")
             choice = body["choices"][0]
             if choice.get("finish_reason") != "stop":
                 raise Blocked("incomplete")
@@ -233,7 +245,7 @@ def generate(course: dict, target: str, out_dir: str | Path, *, post=None) -> di
                 spec = None
                 issues = ["response is not valid JSON"]
             if issues is None:
-                issues = validate_candidate(spec, context)
+                issues = validator(spec, context)
             if issues:
                 audit["status"] = "invalid"
                 audit["errors"] = issues[:12]
@@ -246,6 +258,7 @@ def generate(course: dict, target: str, out_dir: str | Path, *, post=None) -> di
             audit["status"] = code
             last_errors = [code]
         except Exception as exc:  # noqa: BLE001
+            spec = None
             audit["status"] = type(exc).__name__
             last_errors = [type(exc).__name__]
         finally:
@@ -258,7 +271,7 @@ def generate(course: dict, target: str, out_dir: str | Path, *, post=None) -> di
         if raw is not None and issues:
             messages = payload["messages"] + [
                 {"role": "assistant", "content": raw},
-                {"role": "user", "content": "That JSON was rejected by the guided-board validator:\n- "
+                {"role": "user", "content": f"That JSON was rejected by the {label} validator:\n- "
                  + "\n- ".join(issues[:8]) + "\nReturn the complete corrected JSON object only."},
             ]
         elif issues:
@@ -296,10 +309,12 @@ class GuidedBoardStore:
     def _checksum(kp_key: str, revision: str, spec_json: str) -> str:
         return _sha(_json([kp_key, revision, spec_json]))
 
+    _validate = staticmethod(guided.validate_spec)
+
     def submit(self, kp_key: str, spec: dict) -> str:
         if not isinstance(kp_key, str) or not kp_key.strip():
             raise ValueError("invalid_kp_key")
-        guided.validate_spec(spec)
+        self._validate(spec)
         spec_json = self._spec_json(spec)
         revision = self._revision(kp_key, spec_json)
         checksum = self._checksum(kp_key, revision, spec_json)
