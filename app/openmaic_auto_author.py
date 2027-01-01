@@ -1,4 +1,5 @@
 """Generate isolated, source-bound narration and visual candidates for teacher review."""
+from copy import deepcopy
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -100,7 +101,7 @@ def _script_errors(spec, context):
     return []
 
 
-def _layout_errors(spec, context):
+def _layout_errors(spec, context, conflicts=None):
     errors = visual.validate_candidate(spec, context)
     if errors:
         hints = {
@@ -141,13 +142,92 @@ def _layout_errors(spec, context):
                 width = sum(0.66 if c.isascii() else 1 for c in obj["text"]) * font
                 right = x + width
                 if x < 8 or right > 992 or y < font+8 or y > 580:
+                    if conflicts is not None:
+                        conflicts.append(key)
                     return [f"label {key} out of bounds, shorten it and leave margins"]
                 boxes[key] = (x, y-font, right, y+14)
         for key, (x, y, r, b) in boxes.items():
             for other, (left, top, right, bottom) in boxes.items():
                 if key < other and x < right and r > left and y < bottom and b > top:
+                    if conflicts is not None:
+                        conflicts.extend([other, key])
                     return [f"labels {key}, {other} overlap, separate baselines by 80"]
     return []
+
+
+def _bounds(obj):
+    kind = obj["type"]
+    if kind in ("formula", "text"):
+        font = 44 if kind == "formula" else 36
+        width = sum(0.66 if c.isascii() else 1 for c in obj["text"]) * font
+        return obj["x"], obj["y"]-font, obj["x"]+width, obj["y"]+14
+    if "cx" in obj:
+        r = obj.get("r", 9)
+        return obj["cx"]-r, obj["cy"]-r, obj["cx"]+r, obj["cy"]+r
+    if "width" in obj:
+        return obj["x"], obj["y"], obj["x"]+obj["width"], obj["y"]+obj["height"]
+    points = obj.get("points") or [(obj["x1"], obj["y1"]), (obj["x2"], obj["y2"])]
+    xs, ys = zip(*points)
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def _nearest(obj, objects, offsets):
+    # Reserve all geometry, including every absolute move destination. Moving a
+    # label keeps every relative offset and must be safe at all destinations.
+    obstacles = []
+    for key, other in objects.items():
+        if other is obj:
+            continue
+        l, t, r, b = _bounds(other)
+        for dx, dy in offsets[key]:
+            obstacles.append((l+dx-12, t+dy-12, r+dx+12, b+dy+12))
+    left, top, right, bottom = _bounds(obj)
+    moves = offsets[obj["id"]]
+    positions = sorted(((x, y) for x in range(8, 993, 8) for y in range(56, 581, 8)),
+                       key=lambda p: (p[0]-obj["x"])**2 + (p[1]-obj["y"])**2)
+    for x, y in positions:
+        for dx, dy in moves:
+            a, b = x+dx, y+dy
+            l, t, r, d = a, b+top-obj["y"], a+right-left, b+bottom-obj["y"]
+            if l < 8 or r > 992 or t < 8 or b > 580 or any(
+                    l < x2 and r > x1 and t < y2 and d > y1 for x1, y1, x2, y2 in obstacles):
+                break
+        else:
+            return x, y
+    return None
+
+
+def _repair(spec, context):
+    errors = _layout_errors(spec, context)
+    if not errors or visual.validate_candidate(spec, context):
+        return spec, [], errors
+    result = deepcopy(spec)
+    objects = {o["id"]: o for o in result["objects"]}
+    offsets = {key: {(0, 0)} for key in objects}
+    for step in result["steps"]:
+        for action in step["actions"]:
+            if action["type"] == "move":
+                offsets[action["target"]].add((action["dx"], action["dy"]))
+    changes = []
+    while errors and len(changes) < len(objects):
+        conflicts = []
+        _layout_errors(result, context, conflicts)
+        for key in conflicts:
+            obj = objects[key]
+            position = _nearest(obj, objects, offsets)
+            if position:
+                changes.append(dict(id=key, before=[obj["x"], obj["y"]], after=list(position)))
+                obj["x"], obj["y"] = position
+                break
+        else:
+            break
+        errors = _layout_errors(result, context)
+    return (spec, [], errors) if errors else (result, changes, [])
+
+
+def _repair_errors(spec, context):
+    # Keep the provider cache untouched so warm runs reproduce the same audit.
+    return _repair(spec, context)[2]
 
 
 def _context(base, script):
@@ -182,11 +262,12 @@ def generate(source_path, target, directory, *, image_index=0, post=None, root=b
             report.update(stage="script", errors=narration["errors"])
         else:
             context = _context(base, [dict(unit, scene="intro") for unit in narration["spec"]["teacher_script"]])
-            plan = visual.generate_context(context, out, post=post, validator=_layout_errors)
+            plan = visual.generate_context(context, out, post=post, validator=_repair_errors)
             if plan["status"] != "generated":
                 report.update(stage="visual", errors=plan["errors"])
             else:
-                candidate = plan["spec"]
+                candidate, changes, errors = _repair(plan["spec"], context)
+                require(not errors, "layout_invalid")
                 guided._save(out / "context.json", context)
                 guided._save(out / "candidate.json", candidate)
                 report = dict(status="generated", provenance=_provenance(), version=_version(context, candidate),
@@ -195,6 +276,9 @@ def generate(source_path, target, directory, *, image_index=0, post=None, root=b
                               budget_limit_cny=guided.LIMIT, mode=candidate["mode"],
                               usage=[narration["usage"], plan["usage"]],
                               cached=bool(narration.get("cached") and plan.get("cached")))
+                if changes:
+                    report["layout_adjustments"] = changes
+                    report["original_version"] = _version(context, plan["spec"])
         report["peak_cny"] = sum(json.loads(p.read_text())["peak_cny"] for p in (out/"attempts").glob("*.json"))
     except (ValueError, OSError, TypeError, KeyError, ParseError, zlib.error, RecursionError, OverflowError) as exc:
         code = str(exc) if type(exc) is ValueError and re.fullmatch(r"\w+", str(exc)) else type(exc).__name__
@@ -219,4 +303,13 @@ def load_verified(directory, source_path, *, root=book.ROOT):
     require(not _layout_errors(candidate, context), "visual_invalid")
     require(report.get("provenance") == _provenance() and _version(context, candidate) == report["version"],
             "version_changed")
+    if "layout_adjustments" in report or "original_version" in report:
+        original = deepcopy(candidate)
+        objects = {o["id"]: o for o in original["objects"]}
+        for change in reversed(report["layout_adjustments"]):
+            obj = objects[change["id"]]
+            obj["x"], obj["y"] = change["before"]
+        require(report["original_version"] == _version(context, original)
+                and _repair(original, context) == (candidate, report["layout_adjustments"], []),
+                "layout_audit_mismatch")
     return context, candidate, report

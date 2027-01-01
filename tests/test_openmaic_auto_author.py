@@ -81,3 +81,41 @@ class AutoAuthorTest(unittest.TestCase):
         with patch.object(author.guided, "LIMIT", 0):
             self.assertEqual(self.generate()["errors"], ["budget_exceeded"])
         self.post.assert_not_called()
+
+    def test_repair_keeps_raw_cache_and_audits_positions(self):
+        self.plan["objects"].append(dict(self.plan["objects"][0], id="b", type="formula"))
+        self.plan["steps"][0]["actions"].append(dict(type="show", target="b"))
+        self.post = Mock(side_effect=[response(self.script), response(self.plan)])
+        first = self.generate()
+        context, spec, report = self.read()
+        self.assertEqual(report["layout_adjustments"][0]["before"], [60, 100])
+        self.assertFalse(author._layout_errors(spec, context))
+        self.assertEqual(spec["steps"], self.plan["steps"])
+        self.assertEqual(spec["objects"][1]["text"], self.plan["objects"][1]["text"])
+        self.assertEqual(self.generate(), dict(first, cached=True))
+        self.assertEqual(self.read()[1], spec)
+        self.assertEqual(self.post.call_count, 2)
+        report["layout_adjustments"][0]["after"][0] += 1
+        (self.out / "report.json").write_text(json.dumps(report))
+        with self.assertRaisesRegex(ValueError, "layout_audit_mismatch"):
+            self.read()
+
+    def test_repair_respects_geometry_moves_and_reveal(self):
+        self.generate()
+        context, spec, _ = self.read()
+        spec["mode"] = "highlight"
+        spec["steps"][1]["actions"] = [dict(type="highlight", target="a"),
+                                     dict(type="move", target="a", dx=10, dy=0)]
+        spec["objects"][0]["x"] = 950
+        fixed, changes, errors = author._repair(spec, context)
+        self.assertTrue(changes)
+        self.assertFalse(errors)
+        self.assertEqual(fixed["steps"], spec["steps"])
+        self.assertEqual(spec["objects"][0]["x"], 950)
+        spec["objects"].append(dict(id="full", type="rect", role="given", x=0, y=0,
+                                    width=1000, height=600))
+        spec["steps"][0]["actions"].append(dict(type="show", target="full"))
+        self.assertTrue(author._repair_errors(spec, context))
+        spec["objects"][0]["role"] = "answer"
+        self.assertEqual(author._repair(spec, context), (spec, [], author._layout_errors(spec, context)))
+        self.assertTrue(author._repair_errors(spec, context))
