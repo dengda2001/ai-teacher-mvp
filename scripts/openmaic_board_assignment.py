@@ -63,6 +63,10 @@ class BoardRollout(FocusRollout):
             plan = next(p for p in plans if p["segment_id"] == segment["segment_id"])
             if visual or segment["segment_id"] == BOARD_ID:
                 plan.update(role="board", board=segment["board"])
+                if visual and "cue_user" in segment:
+                    plan["cue_user"] = segment["cue_user"]
+                    if "prediction_key" in segment:
+                        plan["prediction_key"] = segment["prediction_key"]
                 plan["board"].update(review="pending", preview_only=True, anchorId=segment["segment_id"])
         else:
             plan = FocusRollout._build(job, revision, text)

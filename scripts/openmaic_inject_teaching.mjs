@@ -241,3 +241,88 @@ patch('scene-renderers/InteractiveIframeHost.tsx', 'b68ca3ff6fd227a91c5b0f7c877e
     return () => { observer.disconnect(); frame.removeEventListener('load', present); };
   }, [visible, entry.srcDoc]);`],
 ], '// MAIC15C6B')
+
+// A source-backed prediction stays paused until the learner acknowledges feedback.
+patch('edit/PlaybackChromeRoot.tsx', '5d72b3be62dfbf520d2e27511eb01b702bfd817f24b4f951089e0ea5818058dc', [
+  ['options: string[]; value?: string; review?: string;', '// MAIC-source-choice\n      feedback?: string; questionId?: string; options: string[]; value?: string; review?: string;'],
+  ["id:'heat-4ohm-board-v1', points:0", "id:check.questionId || 'heat-4ohm-board-v1', points:0"],
+  ["questionId:'heat-4ohm-board-v1', earned:0", "questionId:check.questionId || 'heat-4ohm-board-v1', earned:0"],
+  ['<button className="rounded-xl bg-violet-600 px-5 py-3 text-white disabled:opacity-40"',
+    `{check.review && check.feedback && <p role="status">{check.feedback}</p>}
+              <button className="rounded-xl bg-violet-600 px-5 py-3 text-white disabled:opacity-40"`],
+  ['if (check.review) { setCheck(undefined); return; }', `if (check.review) {
+                    if (!check.feedback) { setCheck(undefined); return; }
+                    setCheck({...check,pending:true});
+                    window.parent.postMessage({kind:'board_continue', channel:check.channel, scene:check.scene,
+                      course:check.course, token:check.token}, 'http://127.0.0.1:5173');
+                    return;
+                  }`],
+  ["check.review ? '继续实验' : '确认预测'", "check.review ? (check.feedback ? '继续讲解' : '继续实验') : '确认预测'"],
+], '// MAIC-source-choice')
+patch('scene-renderers/quiz-view.tsx', '585502a433fdb74433b16b7acb8b57a5e5374908f6320105d159857cbcf405f3', [
+  ["question.id === 'heat-4ohm-board-v1' && pts === 0",
+    "/* MAIC-source-choice */ (question.id === 'heat-4ohm-board-v1' || question.id.startsWith('source-choice-')) && pts === 0"],
+], '/* MAIC-source-choice */')
+
+// Keep native canvas geometry intact for spotlight / laser measurements.
+// A cursor belongs to one scene only. Never use the outgoing page's action
+// index while the incoming engine is mounting, even for a single paint.
+patch('edit/PlaybackChromeRoot.tsx', '47fb35874d6704494691c273a06f20120153b865312970f768c4a9eae20c642b', [
+  ['const restoredTeaching = useRef(false);', `const restoredTeaching = useRef(false);
+    // MAIC-slide-reveal
+    const [slideCursor, setSlideCursor] = useState<{scene:string; index:number}>();`],
+  ['updateCurrentPlaybackActionIndex(snapshot.actionIndex);', `if (port?.guided && currentScene.content.type === 'slide') {
+              setSlideCursor({scene:currentScene.id, index:snapshot.actionIndex});
+            }
+            updateCurrentPlaybackActionIndex(snapshot.actionIndex);`],
+  ["port.emit('ready', savedResumeActionIndex);", `if (currentScene.content.type === 'slide') {
+            setSlideCursor({scene:currentScene.id, index:savedResumeActionIndex});
+          }
+          port.emit('ready', savedResumeActionIndex);`],
+  ["port.emit('ready', 0);", `if (port.guided) setSlideCursor(undefined);
+          port.emit('ready', 0);`],
+  ['    const exitMobileClassroom = () => {', `    const hiddenSlideElements: string[] = [];
+    if (currentScene?.content.type === 'slide' && typeof window !== 'undefined' &&
+        rehearsalPort(location.pathname.split('/').pop(), currentScene.id)?.guided) {
+      const index = slideCursor?.scene === currentScene.id ? slideCursor.index : 0;
+      const targeted = new Set<string>();
+      currentScene.actions?.forEach((action, step) => {
+        if (action.type !== 'spotlight' && action.type !== 'laser') return;
+        if (targeted.has(action.elementId)) return;
+        targeted.add(action.elementId);
+        if (step > index) hiddenSlideElements.push('#' + CSS.escape('screen-element-' + action.elementId));
+      });
+    }
+    const exitMobileClassroom = () => {`],
+  ['            <CanvasArea', `            {hiddenSlideElements.length > 0 && <style>
+              {hiddenSlideElements.join(',') + '{visibility:hidden!important;pointer-events:none!important}'}
+            </style>}
+            <CanvasArea`],
+], '// MAIC-slide-reveal')
+
+// The question was read in the native dialog. Continue at its reveal, without
+// replaying the paused narration timer. Ordinary pauses and labs use resume().
+patch('edit/PlaybackChromeRoot.tsx', 'bbbd2aca7ebada3f18f7a07b5a3c5d1e830030149280b7595f18c28e433d57be', [
+  ["} else if (d.kind === 'release') {\n          held.current = false;", `} else if (d.kind === 'release') {
+          // MAIC-source-choice-release
+          if (held.current && Number.isInteger(d.nextReveal) && d.nextReveal > 0 &&
+              currentScene.actions?.[d.nextReveal - 1]?.type === 'speech' &&
+              currentScene.actions?.[d.nextReveal]?.type === 'widget_reveal' &&
+              engine.getSnapshot().actionIndex === d.nextReveal) {
+            const position = engine.getSnapshot();
+            engine.stop();
+            engine.restoreFromSnapshot(position);
+            held.current = false;
+            engine.continuePlayback();
+            if (lectureSessionIdRef.current) chatAreaRef.current?.resumeBuffer(lectureSessionIdRef.current);
+            return;
+          }
+          held.current = false;`],
+], '// MAIC-source-choice-release')
+patch('scene-renderers/InteractiveIframeHost.tsx', 'd397eda152eaa839baabd599c6b00d99b3bb1602afaf6e12a3ca84c8c9d191d3', [
+  ["if (d.kind === 'hold' || d.kind === 'release') update(", `// MAIC-source-choice-release
+        if (d.kind === 'prediction_ack' && Number.isInteger(d.progress) && d.progress > 0) {
+          update({progress:d.progress});
+        }
+        if (d.kind === 'hold' || d.kind === 'release') update(`],
+], '// MAIC-source-choice-release')

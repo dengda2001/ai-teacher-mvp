@@ -112,8 +112,12 @@ export function OpenMaicLesson({ snapshot, onNativeOpen }: {
     })
   }
   async function enterNative() {
+    if (busy || embedded) return
     // Recheck cohort, version and gate before mounting the native player.
-    const next = room?.available && room.waitState ? await requestJson<Response>(path, { baseUrl }).catch(() => null) : await read(current)
+    const restoring = room?.available && room.waitState
+    if (restoring) setBusy(true)
+    const next = restoring ? await requestJson<Response>(path, { baseUrl, cache: 'no-store' }).catch(() => null) : await read(current)
+    if (restoring) setBusy(false)
     if (next?.available && !next.gate.locked && !next.conversation &&
         next.expected_version === snapshot.version && next.binding.course_id === binding.course_id &&
         next.binding.course_version === binding.course_version && href && nativeUrl(next.runtime_course_id) === href) {
@@ -127,7 +131,7 @@ export function OpenMaicLesson({ snapshot, onNativeOpen }: {
   if (boardPreview && (!teaching || !room.plans.some(p => p.board?.component === 'guided-board'))) {
     return <p className="maic-note">当前课堂没有匹配的板书预览，请核对分配版本。</p>
   }
-  if (embedded && teaching) return <OpenMaicTeaching room={room} href={href} path={path} baseUrl={baseUrl} close={close} />
+  if (embedded && teaching) return <OpenMaicTeaching room={room} href={href} path={path} baseUrl={baseUrl} close={close} checkpoint={setRoom} />
   if (embedded && href) return <OpenMaicFrame room={room} href={href} path={path} baseUrl={baseUrl} close={close} />
   return (
     <details className="maic-lesson" open={boardPreview || undefined}>

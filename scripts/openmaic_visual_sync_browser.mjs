@@ -72,7 +72,25 @@ export async function visualSyncBrowser(page, room, roomUrl, dir, expect, course
     const speed = player.locator('[data-toolbar-control="speed"]:visible').first()
     await play.waitFor({ timeout: 60000 })
     await expect.poll(async () => await play.getAttribute('aria-label'), { timeout: 15000 }).toBe('Play')
+    const opening = room.plans[0].scene
+    const pendingBlocks = []
+    if (generated && opening.type === 'slide') {
+      const firstSpeech = opening.actions.findIndex(a => a.type === 'speech')
+      for (const element of opening.content.canvas.elements.filter(e => e.type === 'text')) {
+        const cue = opening.actions.findIndex(a => ['spotlight', 'laser'].includes(a.type) && a.elementId === element.id)
+        const block = player.locator('[id="screen-element-' + element.id + '"]')
+        await expect(block).toBeAttached()
+        if (cue > firstSpeech) {
+          await expect(block).toBeHidden()
+          pendingBlocks.push({ cue, block })
+        } else await expect(block).toBeVisible()
+      }
+      await shot('opening')
+    }
     await play.click()
+    for (const { block } of pendingBlocks.sort((a, b) => a.cue - b.cue)) {
+      await expect(block).toBeVisible({ timeout: 60000 })
+    }
     let widget
     await expect.poll(async () => !!(widget = await findWidget()), { timeout: 180000 }).toBe(true)
     const body = () => widget.locator('body')
@@ -97,7 +115,7 @@ export async function visualSyncBrowser(page, room, roomUrl, dir, expect, course
 
     // Pause holds the drawing and caption at the current fraction of the step.
     await button('暂停').click()
-    await expect(shell.getByRole('status')).toHaveText('已暂停')
+    await expect(shell.getByRole('status')).toHaveText('已暂停', { timeout: 15000 })
     await expect(body()).toHaveAttribute('data-paused', 'true')
     const held = await body().evaluate(node => ({
       progress: node.dataset.progress, position: node.dataset.position,
@@ -108,7 +126,8 @@ export async function visualSyncBrowser(page, room, roomUrl, dir, expect, course
       progress: node.dataset.progress, position: node.dataset.position,
       caption: document.getElementById('caption').textContent })), held)
     assert.equal(await widget.locator('#objects').innerHTML(), heldHtml)
-    assert(api.some(row => row.type === 'interaction.branch' && row.source === 'pause' && row.outcome === 'accept'))
+    await expect.poll(() => api.some(row => row.type === 'interaction.branch' &&
+      row.source === 'pause' && row.reason === 'pause' && row.outcome === 'accept')).toBe(true)
     await shot('pause')
     await button('继续讲解').click()
     await expect(shell.getByRole('status')).not.toHaveText('已暂停')
@@ -146,9 +165,22 @@ export async function visualSyncBrowser(page, room, roomUrl, dir, expect, course
 
     // Reload and resume from the saved anchor without replaying confirmed steps.
     await expect(button('暂停')).toBeEnabled({ timeout: 10000 })
-    await button('暂停').click()
+    const pendingPause = page.waitForResponse(response => {
+      const req = response.request()
+      if (req.method() !== 'POST' || new URL(response.url()).pathname !== new URL(roomUrl).pathname) return false
+      const event = req.postDataJSON()
+      return event.type === 'interaction.branch' && event.payload.source === 'pause'
+    }, { timeout: 15000 })
+    const [pauseResponse] = await Promise.all([pendingPause, button('暂停').click()])
+    const paused = await pauseResponse.json()
+    assert.equal(paused.outcome?.decision, 'accept')
+    assert.equal(paused.last_classroom_seq, pauseResponse.request().postDataJSON().classroom_seq)
     await expect(body()).toHaveAttribute('data-paused', 'true')
+    // The local hold precedes the serialized breakpoint and branch writes.
+    await expect(shell.getByRole('status')).toHaveText('已暂停', { timeout: 15000 })
     const saved = await (await page.request.get(roomUrl)).json()
+    assert.equal(saved.last_classroom_seq, paused.last_classroom_seq)
+    assert.equal(saved.waitState?.resumeToken, paused.waitState?.resumeToken)
     assert.equal(saved.waitState?.waitReason, 'pause')
     assert.equal(saved.current_scene_id, plan.scene.id)
     const index = saved.waitState.action_index
@@ -174,11 +206,20 @@ export async function visualSyncBrowser(page, room, roomUrl, dir, expect, course
       report.sessionId === bridge && report.planVersion === data.planVersion &&
       report.interactionId === data.interactionId && report.event === event && report.progress === progress)
     await expect.poll(() => received('restore', expected), { timeout: 15000 }).toBe(true)
+    await expect.poll(() => api.some(row => row.seq === saved.last_classroom_seq + 1 &&
+      row.source === 'refresh' && row.outcome === 'accept' && row.reason === 'pause')).toBe(true)
     const resumedReports = reports.slice(beforeReload)
     assert(resumedReports.some(report => report.event === 'restore' && report.progress === expected))
     assert(!resumedReports.some(report => report.event === 'confirmed' && report.progress <= expected))
     await shot('restore')
     await button('继续讲解').click()
+    if (process.env.MAIC_SOURCE_CHOICE && course === 'maths_circles') {
+      assert.equal(plan.cue_user?.promptVersion, 'source-choice-v1')
+    }
+    if (plan.cue_user?.promptVersion === 'source-choice-v1' && !room.branch?.completed) {
+      const { sourceChoiceBrowser } = await import('./openmaic_source_choice_browser.mjs')
+      await sourceChoiceBrowser(page, room, dir, expect)
+    }
     await expect(body()).toHaveAttribute('data-progress', String(captions.length), { timeout: 30000 * captions.length })
     await expect(widget.locator('#caption')).toHaveText(captions.at(-1))
     await expect(body()).toHaveAttribute('data-paused', 'false')
@@ -187,6 +228,7 @@ export async function visualSyncBrowser(page, room, roomUrl, dir, expect, course
       await expect.poll(() => received('confirmed', captions.length), { timeout: 15000 }).toBe(true)
     }
     const confirmed = reports.filter(report => report.event === 'confirmed').map(report => report.progress)
+    assert(!api.some(row => row.outcome === 'reject'), 'classroom rejected an event')
     assert.equal(new Set(confirmed).size, confirmed.length, 'confirmed steps repeated: ' + confirmed)
     assert(confirmed.every(value => value > 0 && value <= captions.length))
     const afterRestore = reports.slice(beforeReload).filter(report => report.event === 'confirmed')

@@ -15,10 +15,24 @@ export async function sectorBrowser(page, room, dir, expect) {
   const plans = room.plans.filter(plan => plan.board?.component !== 'visual-plan')
   async function inspectSlide(index) {
     const slide = plans[index].scene
-    const ids = slide.content.canvas.elements.filter(e => e.type === 'text').map(e => 'screen-element-' + e.id)
+    const textIds = slide.content.canvas.elements.filter(e => e.type === 'text').map(e => e.id)
+    const ordered = [...new Set(slide.actions.filter(a => ['spotlight', 'laser'].includes(a.type))
+      .map(a => a.elementId).filter(id => textIds.includes(id)))]
+    assert.deepEqual([...ordered].sort(), [...textIds].sort(), 'each text block needs a native cue')
+    const ids = ordered.map(id => 'screen-element-' + id)
     assert(ids.length, 'Missing slide text on page ' + (index + 1))
     const boxes = frame.locator(ids.map(id => '[id="' + id + '"]:visible').join(','))
-    await expect(boxes).toHaveCount(ids.length, { timeout: 120000 })
+    for (let step = 0; step < ids.length; step++) {
+      await expect(frame.locator('[id="' + ids[step] + '"]')).toBeVisible({ timeout: step ? 45000 : 240000 })
+      const visible = await boxes.evaluateAll(nodes => nodes.map(node => node.id))
+      assert.deepEqual(visible.sort(), ids.slice(0, step + 1).sort(), 'unexpected slide reveal on ' + slide.id)
+      log({ scene: slide.id, step, visible })
+      if (!step) {
+        await shot('slide-' + (index + 1) + '-first')
+        if (!index && await play.getAttribute('aria-label') !== 'Pause') await play.click()
+      }
+    }
+    await expect(boxes).toHaveCount(ids.length)
     const metrics = await boxes.evaluateAll(async elements => {
       await document.fonts.ready
       return elements.map(el => {
@@ -46,7 +60,10 @@ export async function sectorBrowser(page, room, dir, expect) {
   try {
     await play.waitFor({ timeout: 60000 })
     await inspectSlide(0)
-    if (await play.getAttribute('aria-label') !== 'Pause') await play.click()
+    if (!room.branch?.completed && Object.values(room.cues ?? {}).some(cue => cue.promptVersion === 'source-choice-v1')) {
+      const { sourceChoiceBrowser } = await import('./openmaic_source_choice_browser.mjs')
+      await sourceChoiceBrowser(page, room, dir, expect)
+    }
     await inspectSlide(1)
     let widget
     await expect.poll(async () => {
@@ -85,6 +102,9 @@ export async function sectorBrowser(page, room, dir, expect) {
       await page.waitForTimeout(110)
     }
     assert.equal(last, parts.length)
+    for (let i = 2; i < plans.length; i++) {
+      if (plans[i].scene.type === 'slide') await inspectSlide(i)
+    }
     assert.deepEqual(overflow, [], 'Missing or overflowing slide text: ' + JSON.stringify(overflow))
     console.log('Sector source and eight ordered reveals OK')
   } catch (error) {

@@ -178,7 +178,10 @@ try {
         await teachingBrowser(student, mounted, dir, expect)
       } else if (teaching && row.course === 'maths_circles' && room.plans.some(p => p.board)) {
         const { sectorBrowser } = await import('./openmaic_sector_browser.mjs')
-        await sectorBrowser(student, room, dir, expect)
+        const mounted = await (await student.request.get(roomUrl)).json()
+        assert.equal(mounted.runtime_course_id, expected.id)
+        assert.equal(mounted.binding.lesson_id, lesson.lesson_id)
+        await sectorBrowser(student, mounted, dir, expect)
       } else if (focus && row.course === 'physics_heat') {
         const { focusBrowser } = await import('./openmaic_focus_browser.mjs')
         await focusBrowser(student, room, dir, expect)

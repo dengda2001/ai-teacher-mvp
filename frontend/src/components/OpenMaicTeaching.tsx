@@ -8,7 +8,7 @@ export type TeachingState = {
     waitReason: 'prediction' | 'slider' | 'pause' | 'interrupt'
   } | null
   branch?: {
-    prediction?: string; correctOption?: string
+    prediction?: string; correctOption?: string; feedback?: string; answeredChoices?: string[]
     source: string; text: string; draft: string; current_a: number; highlight: string
     showComparison: boolean; completed: boolean; disconnected: boolean
   } | null
@@ -16,16 +16,28 @@ export type TeachingState = {
 
 type Props = {
   room: Classroom; href: string; path: string; baseUrl: string; close: (room?: Classroom) => void
+  checkpoint: (room: Classroom) => void
 }
 type Command = (source: string, text?: string, current?: number) => void
+const sourceChoice = 'source-choice-v1'
+const nativeChoice = (version: string) => version === 'heat-4ohm-board-v1' || version === sourceChoice
+function answered(room: Classroom, cue?: { promptVersion: string; interactionId: string }) {
+  return cue?.promptVersion === sourceChoice
+    ? room.branch?.answeredChoices?.includes(cue.interactionId)
+    : room.branch?.completed
+}
 const labels = { prediction: '等待预测', slider: '请拖动电流滑块', pause: '已暂停', interrupt: '插话答疑中' }
 
-export function OpenMaicTeaching({ room, href, path, baseUrl, close }: Props) {
+export function OpenMaicTeaching({ room: initialRoom, href, path, baseUrl, close, checkpoint }: Props) {
+  // Keep the iframe and its event queue bound to one mount. The parent retains
+  // each accepted snapshot so a fresh mount cannot reuse the initial pause token.
+  const [room] = useState(initialRoom)
   const frame = useRef<HTMLIFrameElement>(null)
   const dialog = useRef<HTMLDialogElement>(null)
   const command = useRef<Command>(() => {})
   const [state, setState] = useState(room)
   const [busy, setBusy] = useState(true)
+  const [controlsLocked, setControlsLocked] = useState(true)
   const [error, setError] = useState(false)
   const pausedForQuestion = useRef(false)
   const [asking, setAsking] = useState(false)
@@ -42,7 +54,7 @@ export function OpenMaicTeaching({ room, href, path, baseUrl, close }: Props) {
     const index = room.waitState?.action_index ?? room.restore?.payload.action_index ?? 0
     // The prompt is already on screen when restoring a prediction.
     const cue = room.cues?.[room.current_scene_id!]
-    target.searchParams.set('at', String(index === cue?.action_index && (room.waitState || room.branch?.completed) ? index + 1 : index))
+    target.searchParams.set('at', String(index === cue?.action_index && (room.waitState || answered(room, cue)) ? index + 1 : index))
     return target
   })
 
@@ -70,15 +82,19 @@ export function OpenMaicTeaching({ room, href, path, baseUrl, close }: Props) {
       active = false
       setError(true)
     }
-    function enqueue(task: () => Promise<void>) {
+    function enqueue(task: () => Promise<void>, backgroundPlayback = false) {
       if (!active || ++pending > 40) return fail()
       setBusy(true)
+      // A speech boundary can arrive between pointerdown and click. Keep pause
+      // available during visual playback writes, but serialize the saved anchor.
+      if (!backgroundPlayback) setControlsLocked(true)
       queue = queue.then(async () => {
         if (!active) return
         await task()
         if (active && --pending === 0) {
           setState(latest)
           setBusy(false)
+          setControlsLocked(false)
         }
       }).catch(fail)
     }
@@ -95,9 +111,10 @@ export function OpenMaicTeaching({ room, href, path, baseUrl, close }: Props) {
           next.binding.course_id !== room.binding.course_id || next.binding.course_version !== room.binding.course_version ||
           next.runtime_scenes[scene] !== room.runtime_scenes[scene]) throw Error('课堂绑定已变更')
       latest = next
+      checkpoint(next)
     }
     function experiment() {
-      if (!latest.cues?.[scene]) return
+      if (!latest.cues?.[scene] || latest.cues[scene].promptVersion === sourceChoice) return
       const branch = latest.branch
       const reason = latest.waitState?.waitReason
       post('experiment', { current: branch?.current_a ?? 1, lattice: index >= 2,
@@ -122,14 +139,27 @@ export function OpenMaicTeaching({ room, href, path, baseUrl, close }: Props) {
             if (latest.waitState?.resumeToken === token) command.current('timeout')
           }, 60000)
         }
-      } else if (wait) post('release')
+      } else if (wait) {
+        const question = latest.cues?.[scene]
+        const acknowledged = source === 'resume' && wait.waitReason === 'pause' &&
+          question?.promptVersion === sourceChoice && question.action_index === wait.action_index &&
+          answered(latest, question)
+        if (acknowledged) {
+          // Finish the empty prediction step before the player dispatches its answer reveal.
+          post('prediction_ack', { progress: (wait.action_index + 1) / 2 })
+          post('release', { nextReveal: wait.action_index + 1 })
+        } else post('release')
+      }
       const cue = latest.cues?.[scene]
-      if (cue?.promptVersion === 'heat-4ohm-board-v1') {
+      if (cue && nativeChoice(cue.promptVersion)) {
         const wait = latest.waitState
-        const review = wait?.waitReason === 'slider' && latest.branch?.prediction
-        if (wait && (wait.waitReason === 'prediction' || review && source === 'quick')) {
+        const isSource = cue.promptVersion === sourceChoice
+        const feedback = isSource && wait?.waitReason === 'pause' ? latest.branch?.feedback : undefined
+        const review = (feedback || wait?.waitReason === 'slider' && source === 'quick') && latest.branch?.prediction
+        if (wait && (wait.waitReason === 'prediction' || review)) {
           post('board_question', { prompt: cue.prompt, options: cue.options, token: wait.resumeToken,
-            review: review ? review[0] : undefined, correct: latest.branch?.correctOption })
+            questionId: isSource ? "source-choice-" + cue.interactionId : undefined, feedback,
+            review: review ? review[0] : undefined, correct: review ? latest.branch?.correctOption : undefined })
         } else post('board_question')
       }
       if ((source === 'free' || source === 'quick') && latest.branch?.showComparison || source === 'skip') {
@@ -167,10 +197,17 @@ export function OpenMaicTeaching({ room, href, path, baseUrl, close }: Props) {
         if (report.event === 'fallback') fail()
         return
       }
+      if (d.kind === 'board_continue') {
+        const wait = latest.waitState
+        if (id === scene && latest.cues?.[scene]?.promptVersion === sourceChoice &&
+            wait?.waitReason === 'pause' && d.token === wait.resumeToken && latest.branch?.feedback)
+          command.current('resume')
+        return
+      }
       if (d.kind === 'board_submit') {
         const cue = latest.cues?.[scene]
         const wait = latest.waitState
-        if (id !== scene || cue?.promptVersion !== 'heat-4ohm-board-v1' ||
+        if (id !== scene || !cue || !nativeChoice(cue.promptVersion) ||
             wait?.waitReason !== 'prediction' || d.token !== wait.resumeToken) return
         const choice = cue.options.find(option => option[0] === d.value)
         if (choice) command.current('quick', choice)
@@ -184,7 +221,7 @@ export function OpenMaicTeaching({ room, href, path, baseUrl, close }: Props) {
       const action = plan.scene.actions[d.action]
       if (!Number.isInteger(d.action) || !action || !['ready','action','complete','pause'].includes(d.kind)) return fail()
       const cue = room.cues?.[id]
-      if (d.kind === 'action' && d.action === cue?.action_index && !latest.branch?.completed) post('hold')
+      if (d.kind === 'action' && d.action === cue?.action_index && !answered(latest, cue)) post('hold')
       enqueue(async () => {
         if (id !== scene || (d.kind === 'action' && d.type !== action.type)) throw Error('场景不匹配')
         if (d.kind === 'complete') {
@@ -242,9 +279,9 @@ export function OpenMaicTeaching({ room, href, path, baseUrl, close }: Props) {
         }
         if (action.type === 'speech' || d.kind === 'ready') {
           await send('playback.breakpoint_saved', { ...cursor, paused_reason: 'native' })
-          if (d.kind === 'action' && index === cue?.action_index && !latest.branch?.completed) await branch('wait')
+          if (d.kind === 'action' && index === cue?.action_index && !answered(latest, cue)) await branch('wait')
         }
-      })
+      }, d.kind === 'action' && plan.board?.component === 'visual-plan' && d.action !== cue?.action_index)
     }
     window.addEventListener('message', receive)
     window.addEventListener('offline', fail)
@@ -257,7 +294,7 @@ export function OpenMaicTeaching({ room, href, path, baseUrl, close }: Props) {
       window.removeEventListener('offline', fail)
       modal.close()
     }
-  }, [baseUrl, key, path, room, url])
+  }, [baseUrl, checkpoint, key, path, room, url])
 
   const wait = state.waitState
   const reason = wait?.waitReason
@@ -266,13 +303,13 @@ export function OpenMaicTeaching({ room, href, path, baseUrl, close }: Props) {
     <header>
       <span role="status">{error ? '课堂已暂停，草稿已保留。请重新连接并核对上次断点。' : reason ? labels[reason] : status}</span>
       {error ? <button onClick={() => location.reload()}>重新连接</button> : <>
-        {!reason && <button disabled={busy} onClick={() => command.current('pause')}>暂停</button>}
-        {reason !== 'interrupt' && <button disabled={busy || asking} onClick={() => {
+        {!reason && <button disabled={controlsLocked} onClick={() => command.current('pause')}>暂停</button>}
+        {reason !== 'interrupt' && <button disabled={controlsLocked || asking} onClick={() => {
           pausedForQuestion.current = !wait
           if (!wait) command.current('pause')
           setAsking(true)
         }}>插话</button>}
-        {(reason === 'pause' || reason === 'interrupt') && !asking &&
+        {(reason === 'pause' || reason === 'interrupt') && !asking && !(reason === 'pause' && state.branch?.feedback) &&
           <button disabled={busy} onClick={() => command.current('resume')}>继续讲解</button>}
         <button disabled={busy} onClick={() => close(state)}>返回讲稿</button>
       </>}
@@ -293,7 +330,7 @@ export function OpenMaicTeaching({ room, href, path, baseUrl, close }: Props) {
           setAsking(false)
         }}>取消</button>
       </form> : <>
-        {reason === 'prediction' && cue && cue.promptVersion !== 'heat-4ohm-board-v1' && <>
+        {reason === 'prediction' && cue && !nativeChoice(cue.promptVersion) && <>
           <div>思路提示 {cue.options.map(option =>
             <button key={option} disabled={busy} onClick={() => command.current('quick', option)}>{option}</button>)}</div>
           <form onSubmit={e => { e.preventDefault(); clearTimeout(draftTimer.current); command.current('free', draft) }}>
@@ -308,7 +345,7 @@ export function OpenMaicTeaching({ room, href, path, baseUrl, close }: Props) {
             <button disabled={busy || !draft.trim()}>发送预测</button>
           </form>
         </>}
-        {(reason === 'prediction' || reason === 'slider') &&
+        {cue?.promptVersion !== sourceChoice && (reason === 'prediction' || reason === 'slider') &&
           <button disabled={busy} onClick={() => command.current('skip')}>跳过可选实验</button>}
       </>}
     </section>}

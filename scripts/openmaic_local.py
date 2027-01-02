@@ -14,6 +14,7 @@ from api.openmaic import Gateway
 from api.student_courses import StudentCourses
 from app.ch23_source import CHAPTER_CODE
 from app.course_import import stage_course
+from app.openmaic_source_choice import public_plans
 from app.openmaic_authoring import Slot
 from app.openmaic_conversion import PILOTS
 from app.openmaic_courses import Courses
@@ -133,7 +134,7 @@ def prepare(directory, *, focus=False, board=False, sync=False, candidates=None,
             queue.internal(book, "1", chapter, ["2"], evidence="isolated simulation, not acceptance")
             row = local_row(queue, book)
         courses.append(dict(course_id=book, course_version=rev, status="preview",
-                            source=kp["source"], target=kp["target"], plans=row["plans"],
+                            source=kp["source"], target=kp["target"], plans=public_plans(row["plans"]),
                             rehearsal_sha256=row["export_hash"]))
         if candidates is not None:
             courses[-1].update(rehearsal_only=True, review_status="pending")

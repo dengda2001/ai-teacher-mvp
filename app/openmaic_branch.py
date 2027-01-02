@@ -3,6 +3,7 @@ import re
 import secrets
 
 from app.openmaic_cue import cue_for
+from app import openmaic_source_choice as choice
 
 BOARD_VERSION = "heat-4ohm-board-v1"
 CHOICES = {
@@ -50,8 +51,10 @@ def handle_branch(room, message):
         return "bridge_gate_required"
     maths = room.binding["course_id"] == "maths_circles" and any(
         p.get("board", {}).get("component") == "guided-board" for p in room.plan_by_scene.values())
+    has_choice = any(p.get("cue_user", {}).get("promptVersion") == choice.VERSION
+                     for p in room.plan_by_scene.values())
     if (message["actor"]["role"] != "student" or not room.binding.get("assignment_revision")
-            or (not maths and room.binding["course_id"] != "physics_heat")):
+            or (not has_choice and not maths and room.binding["course_id"] != "physics_heat")):
         return "bridge_identity_mismatch"
     scene, index = payload.get("scene_id"), payload.get("action_index")
     plan = room.plan_by_scene.get(str(scene))
@@ -62,7 +65,8 @@ def handle_branch(room, message):
         return ORDER
     cue = cue_for(room.binding, plan)
     board = cue and cue["promptVersion"] == BOARD_VERSION and cue["options"] == list(CHOICES)
-    focus = not maths and cue and (board or cue["promptVersion"] == "heat-4ohm-v2")
+    prediction = cue and cue["promptVersion"] == choice.VERSION
+    focus = prediction or (not maths and cue and (board or cue["promptVersion"] == "heat-4ohm-v2"))
     source, text = payload.get("source"), payload.get("text", "")
     if not isinstance(text, str) or len(text) > 500 or not isinstance(source, str):
         return INVALID
@@ -84,21 +88,34 @@ def handle_branch(room, message):
     if previous["disconnected"] and source not in ("refresh", "reconnect"):
         return ORDER
     if source == "wait":
-        if wait or not focus or index != cue["action_index"] or index != cursor["action_index"] or branch["completed"]:
+        answered = cue["interactionId"] in branch.get("answeredChoices", []) if prediction else branch["completed"]
+        if wait or not focus or index != cue["action_index"] or index != cursor["action_index"] or answered:
             return ORDER
         wait = _new_wait(room, scene, index, "prediction", cue["anchorId"], now)
-        if board:
+        if board or prediction:
             wait["expectedInput"] = "quick"
         branch.update(text=cue["prompt"], highlight=cue["anchorId"])
     elif source in ("quick", "draft", "free"):
         if reason != "prediction" or not focus:
             return ORDER
-        if board and source != "quick":
+        if (board or prediction) and source != "quick":
             return INVALID
         if source == "quick":
             if text not in cue["options"]:
                 return INVALID
-            if board:
+            if prediction:
+                key = plan.get("prediction_key")
+                if "sourceRef" in cue and key is None:
+                    return INVALID
+                reply = key["feedback"][text[0]] if key else choice.feedback(cue, text[0])
+                has_experiment = any(p.get("cue_user", {}).get("promptVersion") in (BOARD_VERSION, "heat-4ohm-v2")
+                                     for p in room.plan_by_scene.values())
+                branch.update(text=reply, feedback=reply, prediction=text,
+                              correctOption=key["correct"] if key else "C",
+                              answeredChoices=[*branch.get("answeredChoices", []), cue["interactionId"]],
+                              completed=branch["completed"] or not has_experiment)
+                wait = _new_wait(room, scene, index, "pause", cue["anchorId"], now)
+            elif board:
                 reply, highlight = CHOICES[text]
                 branch.update(text=reply, prediction=text, correctOption="C", highlight=highlight, showComparison=True, draft="")
                 wait = _new_wait(room, scene, index, "slider", "#current-slider", now)
@@ -132,7 +149,7 @@ def handle_branch(room, message):
         wait = _new_wait(room, scene, index, source, parent["anchorId"] if parent else f"{scene}:{index}", now)
         if source == "pause":
             branch.update(text="Paused. Resume when ready.")
-        elif maths:
+        elif maths or prediction or (has_choice and not cue):
             branch.update(text="Keep your question for discussion. We will resume at this step.")
         elif re.search(r"resistan|resistor|电阻", text, re.I):
             branch.update(text="Our ideal resistor stays at 4 Ω. In a real metal, heating usually increases resistance. "
@@ -143,9 +160,17 @@ def handle_branch(room, message):
         if reason not in ("interrupt", "pause"):
             return ORDER
         wait, parent = parent, None
-        branch.update(text="Back to the diagram." if maths else "Back to the comparison. Keep the resistance and time fixed as you follow the current.")
+        if prediction or (has_choice and not cue):
+            if wait and wait["waitReason"] == "prediction":
+                branch.update(text=cue["prompt"])
+            elif wait and branch.get("feedback"):
+                branch.update(text=branch["feedback"])
+            else:
+                branch.update(text="接着看图。", feedback="")
+        else:
+            branch.update(text="Back to the diagram." if maths else "Back to the comparison. Keep the resistance and time fixed as you follow the current.")
     elif source == "skip":
-        if reason not in ("prediction", "slider"):
+        if prediction or reason not in ("prediction", "slider"):
             return ORDER
         wait = None
         branch.update(completed=True, text="We'll leave this optional comparison here and continue.")
@@ -160,7 +185,8 @@ def handle_branch(room, message):
                 wait = dict(_new_wait(room, scene, index, reason, wait["anchorId"], now),
                             expectedInput=wait["expectedInput"])
         elif source == "timeout":
-            branch.update(text=REFERENCE if reason == "prediction" else "Take your time. Your place is saved.")
+            if not prediction:
+                branch.update(text=REFERENCE if reason == "prediction" else "Take your time. Your place is saved.")
     else:
         return INVALID
 
