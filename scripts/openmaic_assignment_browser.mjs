@@ -146,6 +146,9 @@ try {
       console.error('OpenMAIC summary missing', row.course, res.status(), (await res.json().catch(() => null))?.available)
       throw error
     })
+    if (row.course === 'maths_circles') {
+      await expect(student.locator('.formula-card')).toHaveCount(0)
+    }
     const roomResponse = await student.request.get(roomUrl)
     assert(roomResponse.ok(), 'GET openmaic failed: ' + roomResponse.status())
     const room = await roomResponse.json()
@@ -203,6 +206,7 @@ try {
   assert.deepEqual(errors, [])
   console.log(mathsOnly ? 'Maths classroom and revocation OK' : 'Teacher assignment, student classroom mapping and revocation OK')
 } catch (error) {
+  console.error(error)
   if (student) {
     await student.screenshot({ path: dir + '/student-failure.png' }).catch(() => {})
     console.error((await student.locator('body').innerText().catch(() => '')).slice(0, 350))

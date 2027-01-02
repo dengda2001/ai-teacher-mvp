@@ -65,16 +65,18 @@ export function Rail({ snapshot, prompt, onCloseRail, onLogout }: RailProps) {
           ))}
         </>
       ) : null}
-      <div className="formula-card">
-        <h2 className="rail-label">本节公式卡</h2>
-        <div className="formula">
-          P = VI = I²R = V²/R
-          <br />
-          W = Pt <span>t 用秒 (s)</span>
-          <br />
-          E = mcΔT <span>水的比热容 c = 4180</span>
+      {snapshot.chapter.id === 'ch23-heating-effect-of-an-electric-current' && (
+        <div className="formula-card">
+          <h2 className="rail-label">本节公式卡</h2>
+          <div className="formula">
+            P = VI = I²R = V²/R
+            <br />
+            W = Pt <span>t 用秒 (s)</span>
+            <br />
+            E = mcΔT <span>水的比热容 c = 4180</span>
+          </div>
         </div>
-      </div>
+      )}
       <button type="button" className="btn ghost rail-logout" onClick={onLogout}>
         退出登录
       </button>
