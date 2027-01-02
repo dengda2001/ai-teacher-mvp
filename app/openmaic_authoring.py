@@ -12,6 +12,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 
 from app import openmaic_scenes as scenes
+from app import openmaic_slide as slide
 from llm.openai_compat import OpenAICompatibleProvider
 from llm.types import LLMError, LLMProvider, LLMRequest
 
@@ -130,7 +131,7 @@ class Authoring:
         selected = set(segments) if segments is not None else set(scopes)
         if not selected or not selected <= scopes.keys() or (not parent and selected != scopes.keys()):
             raise ValueError("invalid regeneration selection")
-        fingerprint = _digest([CONTRACT, book, chapters, parent, sorted(selected)])
+        fingerprint = _digest([CONTRACT, slide.LAYOUT_VERSION, book, chapters, parent, sorted(selected)])
         with self._transaction() as db:
             old = db.execute("SELECT revision FROM revisions WHERE fingerprint=?", (fingerprint,)).fetchone()
             if old:

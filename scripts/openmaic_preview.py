@@ -18,7 +18,8 @@ def course_input(course_id):
     source, target = COURSES[course_id]
     structure = read_source_structure(ROOT / source, root=ROOT)
     annotations = load_annotations(ROOT / "tests/fixtures/openmaic_scenes" / f"{course_id}.annotations.json")
-    return build_kp_input_from_t43_plan(build_default_plan(structure), structure, target, annotations)
+    return build_kp_input_from_t43_plan(build_default_plan(structure), structure, target, annotations,
+                                        source_bytes=(ROOT / source).read_bytes())
 
 
 def preview():

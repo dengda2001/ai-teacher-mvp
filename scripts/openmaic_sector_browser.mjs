@@ -2,6 +2,54 @@
 import assert from 'node:assert/strict'
 import { appendFileSync } from 'node:fs'
 
+export async function inspectSlideOpening(frame, slide, expect) {
+  const texts = slide.content.canvas.elements.filter(e => e.type === 'text')
+  assert(texts.length, 'Missing text on ' + slide.id)
+  const initial = [], pending = []
+  const ids = texts.map(e => 'screen-element-' + e.id)
+  const boxes = frame.locator(ids.map(id => '[id="' + id + '"]:visible').join(','))
+  await expect(frame.locator('[id="' + ids[0] + '"]')).toBeAttached({ timeout: 240000 })
+  for (const [index, text] of texts.entries()) {
+    const id = ids[index]
+    const block = frame.locator('[id="' + id + '"]')
+    const cue = slide.actions.findIndex(a => ['spotlight', 'laser'].includes(a.type) && a.elementId === text.id)
+    const delayed = /<p\s[^>]*data-maic-reveal="cue"/.test(text.content)
+    if (delayed) assert(cue >= 0, 'Missing reveal cue for ' + id)
+    if (delayed && cue > 0) {
+      await expect(block).toBeAttached()
+      await expect(block).toBeHidden()
+      pending.push({ id, block, cue })
+    } else {
+      await expect(block).toBeVisible()
+      initial.push(id)
+    }
+  }
+  return { boxes, pending: pending.sort((a, b) => a.cue - b.cue), initial }
+}
+
+export async function slideTextMetrics(boxes) {
+  return boxes.evaluateAll(async elements => {
+    await document.fonts.ready
+    return elements.map(el => {
+      const box = el.getBoundingClientRect()
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+      const range = document.createRange()
+      let excess = 0, lines = 0
+      while (walker.nextNode()) {
+        if (!walker.currentNode.textContent.trim()) continue
+        range.selectNodeContents(walker.currentNode)
+        for (const rect of range.getClientRects()) {
+          if (!rect.width || !rect.height) continue
+          lines++
+          excess = Math.max(excess, box.left - rect.left, rect.right - box.right,
+            box.top - rect.top, rect.bottom - box.bottom)
+        }
+      }
+      return { id: el.id, lines, excess }
+    })
+  })
+}
+
 export async function sectorBrowser(page, room, dir, expect) {
   const frame = page.frameLocator('iframe[title=OpenMAIC]')
   const play = frame.locator('[data-toolbar-control="play"]:visible').first()
@@ -15,44 +63,19 @@ export async function sectorBrowser(page, room, dir, expect) {
   const plans = room.plans.filter(plan => plan.board?.component !== 'visual-plan')
   async function inspectSlide(index) {
     const slide = plans[index].scene
-    const textIds = slide.content.canvas.elements.filter(e => e.type === 'text').map(e => e.id)
-    const ordered = [...new Set(slide.actions.filter(a => ['spotlight', 'laser'].includes(a.type))
-      .map(a => a.elementId).filter(id => textIds.includes(id)))]
-    assert.deepEqual([...ordered].sort(), [...textIds].sort(), 'each text block needs a native cue')
-    const ids = ordered.map(id => 'screen-element-' + id)
-    assert(ids.length, 'Missing slide text on page ' + (index + 1))
-    const boxes = frame.locator(ids.map(id => '[id="' + id + '"]:visible').join(','))
-    for (let step = 0; step < ids.length; step++) {
-      await expect(frame.locator('[id="' + ids[step] + '"]')).toBeVisible({ timeout: step ? 45000 : 240000 })
-      const visible = await boxes.evaluateAll(nodes => nodes.map(node => node.id))
-      assert.deepEqual(visible.sort(), ids.slice(0, step + 1).sort(), 'unexpected slide reveal on ' + slide.id)
-      log({ scene: slide.id, step, visible })
-      if (!step) {
-        await shot('slide-' + (index + 1) + '-first')
-        if (!index && await play.getAttribute('aria-label') !== 'Pause') await play.click()
-      }
+    const { boxes, pending, initial } = await inspectSlideOpening(frame, slide, expect)
+    log({ scene: slide.id, visible: initial })
+    await shot('slide-' + (index + 1) + '-first')
+    if (!index && await play.getAttribute('aria-label') !== 'Pause') await play.click()
+    const visible = [...initial]
+    for (const { id, block, cue } of pending) {
+      await expect(block).toBeVisible({ timeout: 180000 })
+      visible.push(id)
+      const actual = await boxes.evaluateAll(nodes => nodes.map(node => node.id))
+      assert.deepEqual(actual.sort(), [...visible].sort(), 'unexpected slide reveal on ' + slide.id)
+      log({ scene: slide.id, cue, visible })
     }
-    await expect(boxes).toHaveCount(ids.length)
-    const metrics = await boxes.evaluateAll(async elements => {
-      await document.fonts.ready
-      return elements.map(el => {
-        const box = el.getBoundingClientRect()
-        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
-        const range = document.createRange()
-        let excess = 0, lines = 0
-        while (walker.nextNode()) {
-          if (!walker.currentNode.textContent.trim()) continue
-          range.selectNodeContents(walker.currentNode)
-          for (const rect of range.getClientRects()) {
-            if (!rect.width || !rect.height) continue
-            lines++
-            excess = Math.max(excess, box.left - rect.left, rect.right - box.right,
-              box.top - rect.top, rect.bottom - box.bottom)
-          }
-        }
-        return { id: el.id, lines, excess }
-      })
-    })
+    const metrics = await slideTextMetrics(boxes)
     log({ page: index + 1, scene: slide.id, metrics })
     await shot('slide-' + (index + 1))
     overflow.push(...metrics.filter(m => !m.lines || m.excess > 2))

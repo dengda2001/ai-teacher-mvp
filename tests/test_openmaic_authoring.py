@@ -42,6 +42,15 @@ class AuthoringTest(unittest.TestCase):
             pass
         return self.queue.preview(revision)
 
+    def test_layout_change_creates_new_draft_without_mutating_previous(self):
+        with patch("app.openmaic_slide.LAYOUT_VERSION", "previous"):
+            old = self.queue.submit("book", self.chapters, 1000000)
+            original = self.drain(old)
+        current = self.queue.submit("book", self.chapters, 1000000)
+        self.assertNotEqual(current, old)
+        self.assertEqual(current, self.queue.submit("book", self.chapters, 1000000))
+        self.assertEqual(original, self.queue.preview(old))
+
     def test_two_courses_idempotent_review_regenerate_and_rollback(self):
         self.chapters["maths"] = [_kp_input(MATHS_SRC, "circles", "maths_circles.annotations.json")[0]]
         with ThreadPoolExecutor(3) as pool:

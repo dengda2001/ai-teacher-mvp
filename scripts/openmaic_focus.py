@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 
 from app.openmaic_rollout import Rollout
+from app.openmaic_slide import reflow_intro
 from app.openmaic_scenes import generate_scene_plans, validate_scene_plan
 
 PROMPT = "Double the current from 1 A to 2 A. How much heat will the same resistor transfer in 10 seconds?"
@@ -51,6 +52,7 @@ class FocusRollout(Rollout):
         plan["parent_version"] = course["course_version"]
         if plan["scene"]["type"] == "slide":
             plan["scene"].update(content=intro["scene"]["content"], actions=intro["scene"]["actions"])
+            reflow_intro(plan["scene"])
             plan["evidence"]["action"].update(targets=intro["evidence"]["action"]["targets"], visual_actions=1)
         else:
             plan["cue_user"] = dict(anchorId="#reference-line", promptVersion="heat-4ohm-v2", action_index=7,
@@ -76,6 +78,7 @@ def chapter(local):
     kp = course_input("physics_heat")
     experiment(kp)
     focused = FocusRollout._build({"kp": kp, "segment": kp["segments"][1]}, 1, "")
+    reflow_intro(plans[0]["scene"])
     simulation = plans[1]
     simulation["scene"].update(content=focused["scene"]["content"], actions=focused["scene"]["actions"])
     simulation.update(cue_user=focused["cue_user"], evidence=focused["evidence"])

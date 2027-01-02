@@ -2,6 +2,7 @@
 // No synthetic widget events or server state setup; host controls come from the visible buttons.
 import assert from 'node:assert/strict'
 import { appendFileSync } from 'node:fs'
+import { inspectSlideOpening, slideTextMetrics } from './openmaic_sector_browser.mjs'
 
 export async function visualSyncBrowser(page, room, roomUrl, dir, expect, course) {
   const shell = page.locator('dialog.teaching')
@@ -73,23 +74,16 @@ export async function visualSyncBrowser(page, room, roomUrl, dir, expect, course
     await play.waitFor({ timeout: 60000 })
     await expect.poll(async () => await play.getAttribute('aria-label'), { timeout: 15000 }).toBe('Play')
     const opening = room.plans[0].scene
-    const pendingBlocks = []
-    if (generated && opening.type === 'slide') {
-      const firstSpeech = opening.actions.findIndex(a => a.type === 'speech')
-      for (const element of opening.content.canvas.elements.filter(e => e.type === 'text')) {
-        const cue = opening.actions.findIndex(a => ['spotlight', 'laser'].includes(a.type) && a.elementId === element.id)
-        const block = player.locator('[id="screen-element-' + element.id + '"]')
-        await expect(block).toBeAttached()
-        if (cue > firstSpeech) {
-          await expect(block).toBeHidden()
-          pendingBlocks.push({ cue, block })
-        } else await expect(block).toBeVisible()
-      }
-      await shot('opening')
-    }
+    const slide = generated && opening.type === 'slide'
+      ? await inspectSlideOpening(player, opening, expect) : null
+    if (slide) await shot('opening')
     await play.click()
-    for (const { block } of pendingBlocks.sort((a, b) => a.cue - b.cue)) {
-      await expect(block).toBeVisible({ timeout: 60000 })
+    if (slide) {
+      for (const { block } of slide.pending) await expect(block).toBeVisible({ timeout: 60000 })
+      await expect(slide.boxes).toHaveCount(slide.initial.length + slide.pending.length)
+      const metrics = await slideTextMetrics(slide.boxes)
+      log({ opening: opening.id, initial: slide.initial, metrics })
+      assert.deepEqual(metrics.filter(m => !m.lines || m.excess > 2), [], 'opening text overflow')
     }
     let widget
     await expect.poll(async () => !!(widget = await findWidget()), { timeout: 180000 }).toBe(true)

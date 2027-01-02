@@ -8,10 +8,11 @@ from __future__ import annotations
 
 import copy
 import hashlib
-import html as html_lib
 import re
 from pathlib import Path
 from typing import Any
+
+from app import openmaic_slide as slide
 
 SCHEMA = "openmaic-scenes/1"
 RULES_VERSION = "openmaic-scenes-rules/1"
@@ -191,6 +192,7 @@ def build_kp_input_from_t43_plan(
     structure: dict[str, Any],
     target: str,
     annotations: dict[str, Any] | None = None,
+    *, source_bytes: bytes | None = None,
 ) -> dict[str, Any]:
     """把 T43 固定版本计划中的一个 target 转为 KPInput 契约结构。"""
     if not isinstance(plan, dict) or plan.get("status") != "ok":
@@ -250,7 +252,7 @@ def build_kp_input_from_t43_plan(
             if key in annotation:
                 out[key] = copy.deepcopy(annotation[key])
         segments.append(out)
-    return {
+    kp = {
         "schema": SCHEMA,
         "source": {
             "path": source_path,
@@ -265,6 +267,9 @@ def build_kp_input_from_t43_plan(
         "title": entry.get("title") or target,
         "segments": segments,
     }
+    if source_bytes is not None:
+        slide.bind_figures(kp, structure, source_bytes)
+    return kp
 
 
 # ---------------------------------------------------------------------------
@@ -705,35 +710,6 @@ def validate_kp_input(kp_input: dict[str, Any]) -> list[dict[str, Any]]:
 # ---------------------------------------------------------------------------
 
 
-def _html_paragraphs(text: str) -> str:
-    lines = [line.strip() for line in str(text).splitlines() if line.strip()]
-    if not lines:
-        return ""
-    return "<br/>".join(html_lib.escape(line) for line in lines)
-
-
-def _text_element(
-    element_id: str,
-    *,
-    top: int,
-    height: int,
-    content_html: str,
-    font_size: int,
-) -> dict[str, Any]:
-    return {
-        "id": element_id,
-        "top": top,
-        "left": 60,
-        "type": "text",
-        "width": 880,
-        "height": height,
-        "rotate": 0,
-        "content": f'<p style="font-size:{font_size}px">{content_html}</p>',
-        "defaultColor": "#1e293b",
-        "defaultFontName": "Microsoft YaHei",
-    }
-
-
 def _slide_canvas(
     seed: str,
     title: str,
@@ -741,6 +717,7 @@ def _slide_canvas(
     relations: list[dict[str, Any]],
     prediction: dict[str, Any],
     feedback_rule: str,
+    *, intent="explain", assets=None,
 ) -> tuple[dict[str, Any], dict[str, str]]:
     ids = {
         "title": f"text_title_{_sha(seed + ':title')[:8]}",
@@ -749,44 +726,27 @@ def _slide_canvas(
         "prompt": f"text_prompt_{_sha(seed + ':prompt')[:8]}",
     }
     first = relations[0]
-    relation_html = (
-        f"<strong>关系：</strong>{html_lib.escape(str(first['rule']))}<br/>"
-        f"{html_lib.escape(str(first['observable']))}"
-    )
-    prompt_html = (
-        f"<strong>先想一想：</strong>{html_lib.escape(str(prediction['prompt']))}<br/>"
-        f"<strong>反馈：</strong>{html_lib.escape(feedback_rule)}"
-    )
-    elements = [
-        _text_element(
-            ids["title"],
-            top=40,
-            height=70,
-            content_html=f"<strong>{html_lib.escape(title)}</strong>",
-            font_size=30,
-        ),
-        _text_element(
-            ids["body"],
-            top=125,
-            height=170,
-            content_html=_html_paragraphs(body_text),
-            font_size=18,
-        ),
-        _text_element(
-            ids["relation"],
-            top=310,
-            height=110,
-            content_html=relation_html,
-            font_size=18,
-        ),
-        _text_element(
-            ids["prompt"],
-            top=435,
-            height=110,
-            content_html=prompt_html,
-            font_size=16,
-        ),
-    ]
+    layout = {"table": "comparison", "list": "comparison", "experiment": "question",
+              "compare": "comparison", "contrast": "comparison", "question": "question",
+              "predict": "question", "derive": "derivation", "formula": "derivation",
+              "derivation": "derivation"}.get(intent, "concept")
+    expected = prediction.get("expected", "")
+    # Use the givens for dense source extracts and worked solutions. The full
+    # source stays addressable through the original segment's sourceRefs.
+    body = body_text
+    if first.get("inputs") and (layout in ("question", "derivation") or len(body) > 105
+                                or (expected and expected.casefold() in body.casefold())):
+        body = "  ·  ".join(first["inputs"])
+    rows = [(title, ""), (body, "")]
+    # The feedback rubric is instructor evidence, never a slide or speech cue.
+    if first["rule"] or prediction["prompt"] or feedback_rule:
+        rows.extend([(first["rule"], first["observable"]), (prediction["prompt"], "")])
+    answer = expected and expected.casefold() in (first["rule"] + " " + first["observable"]).casefold()
+    delayed = layout in ("derivation", "question") or answer
+    elements = slide.compose(list(ids.values())[:len(rows)], rows, layout=layout,
+                             reveal=(2,) if delayed else (),
+                             image=None if layout == "question" else slide.figure(
+                                 assets, expected=expected, seed=seed))
     canvas = {
         "id": f"canvas_{_sha(seed + ':canvas')[:12]}",
         "theme": {
@@ -816,24 +776,24 @@ def _relation_cue(relation: dict[str, Any]) -> str:
 
 def _slide_actions(
     seed: str,
-    title: str,
-    body_text: str,
     relation: dict[str, Any],
     prediction: dict[str, Any],
-    feedback_rule: str,
     element_ids: dict[str, str],
 ) -> list[dict[str, Any]]:
+    inputs = "、".join(relation["inputs"])
+    output = relation["output"]
     specs = [
         {"type": "spotlight", "elementId": element_ids["title"]},
-        {"type": "speech", "text": f"{title}。"},
+        {"type": "speech", "text": f"我们要解释的是{output}。先看看，哪些条件会影响它？"},
         {"type": "spotlight", "elementId": element_ids["body"]},
-        {"type": "speech", "text": body_text},
+        {"type": "speech", "text": f"先找出{inputs}。你会怎样用这些信息判断结果？"},
         {"type": "laser", "elementId": element_ids["relation"]},
-        {"type": "speech", "text": _relation_cue(relation)},
+        {"type": "speech", "text": f"用这个关系来检验。{relation['observable']}"
+         if len(relation["observable"]) <= 100 else _relation_cue(relation)},
         {"type": "spotlight", "elementId": element_ids["prompt"]},
         {
             "type": "speech",
-            "text": f"先想一想：{prediction['prompt']} 反馈：{feedback_rule}",
+            "text": f"{prediction['prompt']} 你能用刚才的条件说明理由吗？",
         },
     ]
     actions: list[dict[str, Any]] = []
@@ -914,14 +874,12 @@ def _build_slide_plan(
         segment["relations"],
         prediction,
         feedback_rule,
+        intent=segment.get("intent"), assets=segment.get("assets"),
     )
     actions = _slide_actions(
         seg_key,
-        segment["title"],
-        segment["text"],
         relation,
         prediction,
-        feedback_rule,
         element_ids,
     )
     scene = {

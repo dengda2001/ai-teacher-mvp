@@ -1,6 +1,7 @@
 import base64
 import copy
 from html import unescape
+from itertools import combinations
 import re
 import unittest
 
@@ -78,9 +79,11 @@ class SectorBoardTests(unittest.TestCase):
                 continue
             slides += 1
             canvas = scene["content"]["canvas"]
-            elements = canvas["elements"]
+            for a, b in combinations(canvas["elements"], 2):
+                self.assertTrue(any(a[pos]+a[dim] <= b[pos] or b[pos]+b[dim] <= a[pos]
+                                    for pos, dim in (("top", "height"), ("left", "width"))))
+            elements = [e for e in canvas["elements"] if e["type"] == "text"]
             self.assertEqual(len(elements), 4)
-            bottom = 0
             for element, visual, speech in zip(elements, scene["actions"][::2], scene["actions"][1::2], strict=True):
                 self.assertEqual(visual["elementId"], element["id"])
                 self.assertEqual(speech["type"], "speech")
@@ -88,12 +91,25 @@ class SectorBoardTests(unittest.TestCase):
                 self.assertNotEqual(label, speech["text"].rstrip("。"))
                 self.assertNotRegex(label, r"反馈|教案|关系：|[a-zA-Z]{5,}")
                 size = int(re.search(r"font-size:(\d+)px", element["content"])[1])
-                self.assertGreaterEqual(size, 30)
-                self.assertLessEqual(len(label) * size, element["width"])
+                self.assertGreaterEqual(size, 24)
+                self.assertLessEqual(element["top"] + element["height"], 562.5)
                 self.assertLessEqual(element["left"] + element["width"], canvas["viewportSize"])
-                self.assertGreater(element["top"], bottom)
-                bottom = element["top"] + element["height"]
-            self.assertLess(bottom, canvas["viewportSize"] * canvas["viewportRatio"])
+
         self.assertEqual(slides, 8)
         self.assertIn("弧长", plans[3]["display_prompt"])
         self.assertEqual(plans[3]["scene"]["content"], self.plans[3]["scene"]["content"])
+
+
+    def test_native_illustrations_and_only_derivations_wait_for_a_cue(self):
+        plans = decorate(self.plans)
+        for index in (1, 4, 7):
+            elements = plans[index]["scene"]["content"]["canvas"]["elements"]
+            image, = [el for el in elements if el["type"] == "image"]
+            self.assertTrue(image["src"].startswith("data:image/svg+xml;base64,"))
+            self.assertTrue(image["fixedRatio"])
+            self.assertLessEqual(image["left"] + image["width"], 1000)
+            self.assertEqual(image, self.plans[index]["scene"]["content"]["canvas"]["elements"][-1])
+        for i in (0, 1, 4, 5, 6, 7, 8, 9):
+            elements = plans[i]["scene"]["content"]["canvas"]["elements"]
+            hidden = [el["id"] for el in elements if 'data-maic-reveal="cue"' in el.get("content", "")]
+            self.assertEqual(hidden, [elements[2]["id"]] if i in (4, 8, 9) else [])

@@ -1,11 +1,11 @@
 """Guide the circles chapter in an isolated rehearsal."""
 from copy import deepcopy
 from hashlib import sha256
-from html import escape
 import re
 
 from app import openmaic_guided_board as guided
 from app import openmaic_scenes as scenes
+from app.openmaic_slide import compose
 from scripts.openmaic_preview import COURSES, ROOT
 
 SPEC = ROOT / "content/openmaic_boards/maths_circles.sector.guided.json"
@@ -57,54 +57,54 @@ def decorate(plans):
 
 # Preserve the original four native targets and their playback order.
 SLIDES = {
-    "rel_circle_parts": (
+    "rel_circle_parts": ("comparison", (
         ("沿着边界走一圈", "想象一张圆饼。切下两块都有弧边的饼，光看弯的那一边，能分出它们吗？"),
         ("扇形　两条半径和一段弧", "从圆心出发，沿半径走到圆周，顺着弧走一段，再沿另一条半径回到圆心。"),
         ("弓形　一条弦和一段弧", "换一种走法。走完弧，直接拉一根直线回到起点。这条连接弧两端的线段叫弦。"),
         ("哪一种走法要经过圆心？", "试着用手指比画一遍。判断时数一数直边有几条，别只看弧有多长。"),
-    ),
-    "rel_circle_measures": (
+    )),
+    "rel_circle_measures": ("comparison", (
         ("把圆放大一倍", "把圆形照片的宽和高都拉到原来的两倍。沿边贴的丝带和铺满照片的纸，会增加得一样快吗？"),
         ("直径 d = 2r　　周长 C = πd", "横穿圆心能排下两条半径。周长总是直径的派倍，所以直径翻倍，丝带长度也跟着翻倍。"),
         ("面积 A = πr²", "把半径换成两倍，平方里就有两个二相乘。纸要同时铺满横向和纵向，面积变成四倍。"),
         ("用厘米，还是平方厘米？", "想想你量的是边还是面。单位也能帮你检查，刚才有没有漏掉一个倍数。"),
-    ),
-    "rel_triangle_area": (
+    )),
+    "rel_triangle_area": ("derivation", (
         ("从扇形里找三角形", "连接弧的两个端点。现在只看圆心和这两个端点围成的三角形，哪两条边一定相等？"),
         ("底 a　　高 h = b sin θ", "选一条边作底。从对面的顶点向底边所在的直线作垂线，另一条斜边只有垂直方向的那一部分才是高。"),
         ("三角形面积 = ½ab sin θ", "把这个高代进底乘高的一半。只有夹角是直角时，才能直接把另一条边当高。"),
         ("当 a 和 b 都是半径呢？", "把两个边长都换成半径，看看平方从哪里来。夹角变小时，高还会保持不变吗？"),
-    ),
-    "rel_radian_conversion": (
+    )),
+    "rel_radian_conversion": ("comparison", (
         ("同一次转动，两种刻度", "半圈可以说成一百八十度，也可以说成派弧度。换了刻度，指针走过的路并没有变。"),
         ("180° ↔ π　　60° ↔ π/3", "六十度是半圈的三分之一，所以弧度数也取派的三分之一。换算时要乘派，再除以一百八十。"),
         ("弧度制　s = rθ　　A = ½r²θ", "弧度数就是弧长除以半径。乘回半径就得到弧长，再乘半径的一半，就是扇形面积。"),
         ("能把 60 直接代入吗？", "先辨认角度的单位。把六十当成弧度，得到的弧比整圈还长，这就说明刻度用错了。"),
-    ),
-    "rel_segment_difference": (
+    )),
+    "rel_segment_difference": ("question", (
         ("找出弦外的那一小块", "想象把一个小于半圆的扇形沿弦剪开。靠近圆心的那块有几条直边？"),
         ("靠圆心　△OPQ", "两条半径和新剪出的直边围成三角形。这里的直边连接两个弧端点，正是弦。"),
         ("靠圆弧　小弓形", "另一块只剩一条直边和一段弧。两块拼起来刚好还原扇形，既不重叠也没有空隙。"),
         ("要留下弓形，该减去哪一块？", "先确定整块是谁，再决定拿走谁。如果从整圆开始减，想想会多留下哪些地方。"),
-    ),
-    "rel_sector_region": (
+    )),
+    "rel_sector_region": ("concept", (
         ("先量完整的扇形", "让手指从圆心沿着一条半径走出去。到达弧的起点后，先别沿弦抄近路。"),
         ("O → P　沿弧到 Q　再回 O", "顺着弯边走到另一个端点，再直走回圆心。这样围住的区域包含弦两侧的部分。"),
         ("扇形面积 = θ / 360° × πr²", "圆心角占整圈几分之几，就取整圆面积的几分之几。这里量的是整片区域，要用半径的平方。"),
         ("弦 PQ 在这条路线里吗？", "再走一遍边界。如果经过了弦，你围出来的是整块扇形，还是其中一部分？"),
-    ),
-    "rel_subtract_triangle": (
+    )),
+    "rel_subtract_triangle": ("derivation", (
         ("拿掉靠圆心的三角形", "先在脑中用一张三角形纸片盖住圆心这一侧。露在外面的弯边有没有变短？"),
         ("△OPQ　两边都是 r", "圆心到两个端点的距离相等。选其中一条作底，另一条要取垂直分量才能当高。"),
         ("盖住的面积 = ½r² sin θ", "两个半径相乘给出平方，正弦负责把斜边换成高。这一项量的是纸片，不是剩下的区域。"),
         ("移走纸片后，边界还剩什么？", "沿着剩下的区域摸一圈。两条半径都随纸片拿走了，连接弧两端的是哪条直边？"),
-    ),
-    "rel_segment_area": (
+    )),
+    "rel_segment_area": ("derivation", (
         ("小弓形的面积", "把前面两次测量合起来。要留下弧和弦之间的部分，先写整块，再扣掉靠圆心的部分。"),
         ("0° < θ ≤ 180°　　角度制", "先检查圆心角的范围。计算器也要调到角度模式，否则三角形的高就会算错。"),
         ("(θ/360°)πr² − ½r²sin θ", "左边取整圆的一部分，右边扣掉三角形。两项都带半径的平方，单位才配得上面积。"),
         ("用 180° 检查结果", "当两条半径排成一条直线，三角形的高变成零。这时算出的弓形面积应该正好等于半圆面积。"),
-    ),
+    )),
 }
 
 
@@ -125,16 +125,15 @@ def present(plan):
         for action, cue in zip(scene["actions"], cues, strict=True):
             action["text" if action["type"] == "speech" else "content"] = cue
     else:
-        rows = SLIDES[relation]
+        layout, rows = SLIDES[relation]
         title = rows[0][0]
-        elements = scene["content"]["canvas"]["elements"]
-        layout = ((48, 44, "#122d4b"), (178, 34, "#314963"),
-                  (282, 38, "#00695c"), (430, 31, "#874512"))
-        for element, (label, speech), (top, size, color), visual, voice in zip(
-                elements, rows, layout, scene["actions"][::2], scene["actions"][1::2], strict=True):
-            element.update(top=top, left=74, width=852, height=86, defaultColor=color,
-                           content=f'<p style="font-size:{size}px;color:{color}"><strong>{escape(label)}</strong></p>')
-            visual["elementId"] = element["id"]
+        canvas = scene["content"]["canvas"]
+        ids = [el["id"] for el in canvas["elements"] if el["type"] == "text"]
+        image = next((el for el in canvas["elements"] if el["type"] == "image"), None)
+        blocks = [(label, "") for label, _ in rows]
+        canvas["elements"] = compose(ids, blocks, layout=layout, image=image,
+                                     reveal=(2,) if layout == "derivation" else ())
+        for (_, speech), voice in zip(rows, scene["actions"][1::2], strict=True):
             voice["text"] = speech
     plan["title"] = scene["title"] = title
     if scenes.validate_scene_plan(plan):

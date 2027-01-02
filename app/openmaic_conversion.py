@@ -193,15 +193,32 @@ def _reading(source, roots, redraws, circles, *, skip=frozenset()):
     return document, anchors, assets, excluded, narration, unsupported
 
 
-def _intro(seed, title, cue, suggestions):
+def _intro_figure(source, cue_anchor, assets, question_anchors):
+    """Only the illustration belonging to this exact public caption is eligible."""
+    if "/figcaption" not in cue_anchor:
+        return None
+    parent = cue_anchor.rsplit("/", 1)[0] + "/"
+    if any(cue_anchor.startswith(path + "/") for path in question_anchors):
+        return None
+    matches = [a for a in assets if a["anchor"].startswith(parent) and not a["redrawn"]]
+    if len(matches) != 1:
+        return None
+    item = next(i for i in source["items"] if i["anchor"] == matches[0]["anchor"])
+    raw = source["html"][item["start"]:item["end"]]
+    if item["teacher_only"] or not raw.startswith("<svg ") or re.search(r"\sid=", raw.split(">")[0]):
+        return None
+    return [{"inline_svg": raw}]
+
+
+def _intro(seed, title, cue, suggestions, *, assets=None):
     # Extractive narration only. The model can sequence cues at speech boundaries.
     facts = {"title": title, "body": cue}
     if suggestions is None:
         suggestions = [dict(effect="spotlight", quote=title), dict(effect="laser", quote=cue)]
     if not isinstance(suggestions, list) or not 1 <= len(suggestions) <= 6:
         raise ValueError("invalid_suggestions")
-    content, ids = native._slide_canvas(seed, title, cue, [dict(rule="", observable="")], dict(prompt=""), "")
-    content["canvas"]["elements"] = content["canvas"]["elements"][:2]
+    content, ids = native._slide_canvas(seed, title, cue, [dict(rule="", observable="")],
+                                         dict(prompt=""), "", assets=assets)
     actions = []
     for suggestion in suggestions:
         if (not isinstance(suggestion, dict) or set(suggestion) != {"effect", "quote"}
@@ -313,7 +330,9 @@ def _compile(source, target, suggestions, redraws, previous, nodes, *, split_pra
     cue = next((n["quote"] for n in narration if n["quote"] != title
                 and len(n["quote"]) <= 120 and not n["anchor"].split("/")[-1].startswith("div")), title)
     seed = _sha(_json([source["revision"], target, suggestions, redraws, previous]))
-    stages = [("intro", _intro(seed, title, cue, suggestions))]
+    cue_anchor = next((n["anchor"] for n in narration if n["quote"] == cue), "")
+    art = _intro_figure(source, cue_anchor, assets, question_anchors)
+    stages = [("intro", _intro(seed, title, cue, suggestions, assets=art))]
     if course:
         stages.append(("simulation", _simulation(course)))
     stages.append(("reading", _reader(document, title, narration)))
