@@ -9,7 +9,7 @@ from xml.etree.ElementTree import ParseError
 
 # A layout change must invalidate draft reuse without invalidating the
 # native scene contract of an already approved or published revision.
-LAYOUT_VERSION = "semantic-layout/2"
+LAYOUT_VERSION = "semantic-layout/3"
 
 
 def bind_figures(kp, structure, source):
@@ -84,14 +84,16 @@ def _block(element_id, box, text, detail, style, layout, reveal):
             break
     else:
         raise ValueError("slide_text_too_dense")  # Keep the prior revision instead of clipping.
-    marker = ' data-maic-reveal="cue"' if reveal else ''
+    # The hosted rich-text sanitizer preserves class but drops custom data
+    # attributes. Keep the source marker for inspection before import.
+    marker = ' class="maic-reveal-cue" data-maic-reveal="cue"' if reveal else ''
     body = "<br/>".join(escape(line) for line in text.splitlines())
     if detail:
         body += f'<br/><span style="font-size:{secondary}px;font-weight:400">{escape(detail)}</span>'
     padding = max(0, int((height - pixels*1.28 - 22)/2))
     content = (f'<p data-maic-layout="{layout}"{marker} style="font-size:{size}px;color:{color};'
                f'font-weight:600;line-height:1.28;margin:0;padding:{padding}px 10px 0;'
-               f'text-wrap:balance;overflow-wrap:anywhere">{body}</p>')
+               f'word-wrap:break-word">{body}</p>')
     return dict(type="text", id=element_id, left=x, top=y, width=width, height=height,
                 rotate=0, fill=fill, lineHeight=1.28, paragraphSpace=0, content=content,
                 defaultColor=color, defaultFontName="Microsoft YaHei")

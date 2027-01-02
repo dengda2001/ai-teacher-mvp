@@ -2,6 +2,10 @@
 import assert from 'node:assert/strict'
 import { appendFileSync } from 'node:fs'
 
+export function delayedText(element) {
+  return element.type === 'text' && /<p\s[^>]*(?:data-maic-reveal="cue"|class="[^"]*\bmaic-reveal-cue\b[^"]*")/.test(element.content)
+}
+
 export async function inspectSlideOpening(frame, slide, expect) {
   const texts = slide.content.canvas.elements.filter(e => e.type === 'text')
   assert(texts.length, 'Missing text on ' + slide.id)
@@ -13,7 +17,7 @@ export async function inspectSlideOpening(frame, slide, expect) {
     const id = ids[index]
     const block = frame.locator('[id="' + id + '"]')
     const cue = slide.actions.findIndex(a => ['spotlight', 'laser'].includes(a.type) && a.elementId === text.id)
-    const delayed = /<p\s[^>]*data-maic-reveal="cue"/.test(text.content)
+    const delayed = delayedText(text)
     if (delayed) assert(cue >= 0, 'Missing reveal cue for ' + id)
     if (delayed && cue > 0) {
       await expect(block).toBeAttached()

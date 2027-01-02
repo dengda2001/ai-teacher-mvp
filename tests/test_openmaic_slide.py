@@ -37,6 +37,8 @@ class SlideTests(unittest.TestCase):
                     self.assertIn(f'data-maic-layout="{layout}"', element["content"])
                     self.assertEqual('data-maic-reveal="cue"' in element["content"],
                                      i == 2 and intent in ("question", "derive"))
+                    self.assertEqual('class="maic-reveal-cue"' in element["content"],
+                                     i == 2 and intent in ("question", "derive"))
 
     def test_extreme_text_density_rejects_instead_of_clipping(self):
         with self.assertRaisesRegex(ValueError, "slide_text_too_dense"):

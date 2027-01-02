@@ -71,6 +71,16 @@ async function inspect(id, expected, chapterName) {
     }
   }
   assert.deepEqual(scenes.map(s => s.id), ids)
+  // Check both native imports. A working speech track alone cannot establish
+  // that a derivation stays hidden after rich-text sanitization.
+  for (const [i, scene] of expected.entries()) {
+    if (scene.type !== 'slide') continue
+    const delayed = scene.content.canvas.elements.filter(e =>
+      e.type === 'text' && e.content.includes('data-maic-reveal="cue"')).map(e => e.id)
+    const imported = scenes[i].content.content.canvas.elements.filter(e =>
+      e.type === 'text' && /<p\s[^>]*class="maic-reveal-cue"/.test(e.content)).map(e => e.id)
+    assert.deepEqual(imported, delayed, 'Reveal markers changed at page ' + (i + 1))
+  }
   const script = scenes.map(s => s.content.actions.map(a => [a.type, a.text, a.target, a.state, a.content]))
   assert.deepEqual(script, expected.map(s => s.actions.map(a => [a.type, a.text, a.target, a.state, a.content])))
   return { ids, digest: createHash('sha256').update(JSON.stringify(script)).digest('hex') }

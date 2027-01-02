@@ -349,3 +349,26 @@ patch('edit/PlaybackChromeRoot.tsx', 'b9de765dbea00fcb490c235891e9fc9386883e7c66
             '}</style>}
             {hiddenSlideElements.length > 0 && <style>`.replaceAll('\n', ' ')],
 ], '// MAIC-explicit-slide-reveal')
+
+// Keep the native toolbar button and its keyboard, label and pause behavior.
+// The pinned CanvasArea's desktop breathing hint otherwise covers slide text.
+patch('edit/PlaybackChromeRoot.tsx', '836ab035082e65c22fc6888a1f32e381f747d82d3d66935c50a2d409db404551', [
+  ['{guidedSlide && <style>', `{/* MAIC-guided-toolbar */}
+            {guidedSlide && <style>{[
+              '.absolute.inset-0[class~="z-[102]"]:has(> .cursor-pointer > .w-20.h-20.rounded-full) {display:none!important}',
+              'button[data-toolbar-control="play"] {background:#075985!important;color:white!important;min-width:36px;min-height:30px;border-radius:8px;box-shadow:0 0 0 2px #7dd3fc}',
+              'button[data-toolbar-control="play"]:hover {background:#0369a1!important}',
+              'button[data-toolbar-control="play"]:focus-visible {outline:3px solid #f59e0b;outline-offset:3px}',
+              'button[data-toolbar-control="play"] svg {width:18px;height:18px}',
+            ].join('')}</style>}
+            {guidedSlide && <style>`],
+], '/* MAIC-guided-toolbar */')
+
+// The native prose sanitizer keeps class but strips custom data attributes.
+// Read the surviving token before rendering, without waiting for DOM effects.
+patch('edit/PlaybackChromeRoot.tsx', 'e8c3ef31c40bececf11952a4dda00c9049f0f3a30d6c3439a305e82be7db03c9', [
+  ["if (element.type !== 'text' || !element.content.includes('data-maic-reveal')) continue;",
+    `// MAIC-sanitized-reveal
+        if (element.type !== 'text') continue;`],
+  ['p[data-maic-reveal="cue"]', 'p.maic-reveal-cue, p[data-maic-reveal="cue"]'],
+], '// MAIC-sanitized-reveal')
