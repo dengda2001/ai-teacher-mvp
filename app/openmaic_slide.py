@@ -9,7 +9,7 @@ from xml.etree.ElementTree import ParseError
 
 # A layout change must invalidate draft reuse without invalidating the
 # native scene contract of an already approved or published revision.
-LAYOUT_VERSION = "semantic-layout/1"
+LAYOUT_VERSION = "semantic-layout/2"
 
 
 def bind_figures(kp, structure, source):
@@ -70,7 +70,10 @@ def _block(element_id, box, text, detail, style, layout, reveal):
     maximum, color, fill = style
     # Compact labels often use an ideographic space between a term and its
     # description. Keep the same hierarchy across both sides of a comparison.
-    if layout in ("comparison", "question") and width < 600 and not detail:
+    if width < 600 and not detail and "　　" in text:
+        # Keep paired expressions intact, including in illustrated panels.
+        text = re.sub("　{2,}", "\n", text)
+    elif layout in ("comparison", "question") and width < 600 and not detail:
         term, separator, description = text.partition("　")
         if separator and term.strip() and description.strip():
             text, detail = term.strip(), description.strip()

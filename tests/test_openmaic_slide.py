@@ -5,6 +5,12 @@ from app.openmaic_scenes import _slide_canvas
 
 
 class SlideTests(unittest.TestCase):
+    def test_parallel_formulas_wrap_between_complete_expressions(self):
+        elements = slide.compose(["title", "a", "b", "prompt"], [
+            ("运动", ""), ("速度 v = s/t　　路程 s = vt", ""), ("时间 t", ""), ("如何换算？", "")
+        ], image={"type": "image"})
+        self.assertIn("速度 v = s/t<br/>路程 s = vt", elements[1]["content"])
+
     def test_compact_comparison_breaks_between_term_and_description(self):
         elements = slide.compose(["title", "a", "b", "prompt"], [
             ("相变", ""), ("凝固　液态变成固态", ""), ("熔化　固态变成液态", ""), ("怎样判断？", "")
