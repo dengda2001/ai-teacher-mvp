@@ -51,3 +51,9 @@
 - 为图像加载增加显式 ready/error 状态、原图指纹和静态回退，不让空白图进入“通过”。
 - 为动作类型建立语义断言，区分 spotlight、reveal、feedback 和 answer；以可见性与时间线验证，而不是只看 DOM 存在。
 - 扩充跨科样本后再进行冷生成、缓存对照、教师人工审核和随机盲测；这些工作属于后续 15C-7 边界。本记录不提前抽取盲测样本，也不宣称全科审批或发布。
+
+## 2027-01-02 验收补充
+
+- `MAIC_FOCUS=1 node scripts/openmaic_inject_teaching.mjs` 连续执行两次均返回 0，作为幂等性检查通过。
+- `tests.test_openmaic_auto_author` 与 `tests.test_openmaic_svg` 共 12/12 通过；slide、sector-board、scenes、conversion 专项共 19/19 通过。没有失败原文需要登记。
+- `node scripts/openmaic_svg_browser.mjs /private/tmp/maic-semantic-svg` 生成 sector/pulse/seasons × 1440 light/dark、390 light 共 9 组截图，全部打印 OK。抽查桌面 sector 与移动 seasons：画布、字幕、进度条和控制栏可见，无明显遮挡或溢出。该结果仍是隔离演练证据，不替代教师审核或发布门禁。
