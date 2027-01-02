@@ -56,13 +56,21 @@ try {
       const done = n => expect(body).toHaveAttribute('data-progress', String(n), { timeout: 10000 })
       const snapshot = () => frame.locator('#objects').innerHTML()
       await mount()
+      const comparison = plan.kp_id === 'seasons'
+      async function checkOpening() {
+        const visible = frame.locator('#objects g[visibility="visible"]')
+        await expect(visible).toHaveCount(2)
+        assert.deepEqual(await visible.evaluateAll(nodes => nodes.map(n => [n.dataset.id, getComputedStyle(n).opacity])),
+          [['day', '1'], ['night', '1']])
+      }
+      if (comparison) await checkOpening()
       await reveal(1)
       await expect(body).toHaveAttribute('data-error', 'order')
       await state({ planVersion: 'old', progress: 2 })
       await expect(body).toHaveAttribute('data-error', 'version')
       await done(0)
       await reveal(0)
-      if (colorScheme === 'light') {
+      if (colorScheme === 'light' && !comparison) {
         await expect(frame.locator('#laser')).toHaveAttribute('visibility', 'visible')
         await state({ command: 'pause' })
         await expect(body).toHaveAttribute('data-paused', 'true')
@@ -90,6 +98,7 @@ try {
       const clock = (seq, speech_index, position) => signal(seq, 'clock', { speech_index, position })
       await clock(1, 0, .4)
       await expect(frame.locator('#caption')).toHaveText(plan.scene.actions[1].text)
+      if (comparison) await checkOpening()
       await signal(2, 'interrupt')
       await clock(3, 0, 1)
       await expect(body).toHaveAttribute('data-position', '0.4')

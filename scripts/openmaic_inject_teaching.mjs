@@ -326,3 +326,26 @@ patch('scene-renderers/InteractiveIframeHost.tsx', 'd397eda152eaa839baabd599c6b0
         }
         if (d.kind === 'hold' || d.kind === 'release') update(`],
 ], '// MAIC-source-choice-release')
+
+// Apply after the original reveal and release patches so both fresh and
+// already-patched rehearsal installations follow the same digest chain.
+patch('edit/PlaybackChromeRoot.tsx', 'b9de765dbea00fcb490c235891e9fc9386883e7c660390fab7ffb8a6006a0cbb', [
+  ['const hiddenSlideElements: string[] = [];', `// MAIC-explicit-slide-reveal
+    let guidedSlide = false;
+    const hiddenSlideElements: string[] = [];`],
+  ['const targeted = new Set<string>();', `guidedSlide = true;
+      const pending = new Set<string>();
+      const template = document.createElement('template');
+      for (const element of currentScene.content.canvas.elements) {
+        if (element.type !== 'text' || !element.content.includes('data-maic-reveal')) continue;
+        template.innerHTML = element.content;
+        if (template.content.querySelector('p[data-maic-reveal="cue"]')) pending.add(element.id);
+      }`],
+  [`if (targeted.has(action.elementId)) return;
+        targeted.add(action.elementId);`, 'if (!pending.delete(action.elementId)) return;'],
+  ['{hiddenSlideElements.length > 0 && <style>', `{guidedSlide && <style>{'
+              svg > rect[mask^="url(#mask-"] {fill:transparent!important}
+              svg > rect[mask^="url(#mask-"] + rect {stroke:#168baf!important;stroke-width:2px}
+            '}</style>}
+            {hiddenSlideElements.length > 0 && <style>`.replaceAll('\n', ' ')],
+], '// MAIC-explicit-slide-reveal')

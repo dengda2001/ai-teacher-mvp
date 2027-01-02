@@ -19,6 +19,19 @@ def _reading_ms(text):
     return max(2000, length * 150 if cjk > length * .3 else len(text.split()) * 240)
 
 
+def _opening_targets(spec):
+    """Only prepaint the initial group of known facts, never future states."""
+    if spec["mode"] not in ("static", "highlight") or spec["steps"][0]["phase"] != "explain":
+        return []
+    given = {obj["id"] for obj in spec["objects"] if obj["role"] == "given"}
+    targets = []
+    for action in spec["steps"][0]["actions"]:
+        if action["type"] != "show" or action["target"] not in given:
+            break
+        targets.append(action["target"])
+    return targets
+
+
 def build_plan(intro_plan, spec, context):
     """Compile a preview only. The caller retains the original intro and review status."""
     visual.validate_spec(spec, context)
@@ -38,7 +51,7 @@ def build_plan(intro_plan, spec, context):
     targets = [f"{interaction}-{version}-{i}" for i in range(len(spec["steps"]))]
     payload = dict(planVersion=version, interactionId=interaction, language=context["language"],
                    targets=targets, objects=spec["objects"], steps=spec["steps"],
-                   captions=captions, timeline=timeline)
+                   captions=captions, timeline=timeline, opening=_opening_targets(spec))
     data = json.dumps(payload, allow_nan=False, separators=(",", ":")).replace("<", r"\u003c")
     spans = "".join(f'<span id="{name}" hidden></span>' for name in targets)
     document = template.replace("__TARGET_HTML__", spans).replace("__PLAN_JSON__", data)

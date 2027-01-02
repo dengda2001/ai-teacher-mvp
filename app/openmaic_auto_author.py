@@ -230,11 +230,23 @@ def _repair_errors(spec, context):
     return _repair(spec, context)[2]
 
 
-def _context(base, script):
-    return dict(base, teacher_script=script, layout=dict(
+def _context(base, script, *, legacy=False):
+    layout = dict(
         text_anchor="left baseline", text_px=36, formula_px=44, margin=48,
         min_row_spacing=80, max_label_characters=8, avoid_overlap=True,
-        guidance="文字和公式用左端定位，优先 x=80，每行一个，y 取 90、190、290、390、490。最多五个短标签。图形旁边预留空白。"))
+        guidance="文字和公式用左端定位，优先 x=80，每行一个，y 取 90、190、290、390、490。最多五个短标签。图形旁边预留空白。")
+    if not legacy:
+        layout.update(
+            presentation="semantic-layout/1",
+            guidance=(
+                "依据讲解目的选择一种模式，最多五个短标签，保留原图依据。"
+                "static 概念总览、highlight 对照：开头把已知信息在首步连续 show，一起展示。"
+                "对照对象左右并列，建议从 x=80、520 开始，同类属性同高；只在切换关注对象时强调。"
+                "drawing 构造：一侧留给图形，另一侧给短标签，讲到新增关系时再画辅助线。"
+                "formula 推导：先展示条件，再按推理步骤展开公式。"
+                "interaction 预测：先呈现可观察条件，预测前不展示结果，用已有证据解释变量变化。"
+                "不要把普通文字拆成逐行出现的字幕。"))
+    return dict(base, teacher_script=script, layout=layout)
 
 
 def _provenance():
@@ -297,7 +309,11 @@ def load_verified(directory, source_path, *, root=book.ROOT):
     index = context["visual_source"]["sourceFingerprint"]["index"]
     base = evidence_context(source_path, context["kp"]["target"], image_index=index, root=root)
     script = context["teacher_script"]
-    require(context == _context(base, script), "source_mismatch")
+    # Old drafts can still be verified against their exact original layout and
+    # version. New generation always uses the current context in its cache key.
+    require(isinstance(context.get("layout"), dict)
+            and context == _context(base, script, legacy="presentation" not in context["layout"]),
+            "source_mismatch")
     require(not _script_errors(dict(teacher_script=script), base)
             and all(unit.get("scene") == "intro" for unit in script), "script_invalid")
     require(not _layout_errors(candidate, context), "visual_invalid")

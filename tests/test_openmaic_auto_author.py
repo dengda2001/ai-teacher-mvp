@@ -61,6 +61,19 @@ class AutoAuthorTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "source_mismatch"):
             self.read()
 
+    def test_layout_policy_invalidates_new_generation_but_preserves_old_drafts(self):
+        report = self.generate()
+        context, spec, _ = self.read()
+        self.assertEqual(context["layout"]["presentation"], "semantic-layout/1")
+        base = author.evidence_context(self.page, "concept", root=self.root)
+        legacy = author._context(base, context["teacher_script"], legacy=True)
+        (self.out / "context.json").write_text(json.dumps(legacy))
+        with self.assertRaisesRegex(ValueError, "version_changed"):
+            self.read()
+        report["version"] = author._version(legacy, spec)
+        (self.out / "report.json").write_text(json.dumps(report))
+        self.assertEqual(self.read()[0], legacy)
+
     def test_untrusted_or_missing_source(self):
         for target in ("missing", "", "bad"):
             self.page.write_text('<section id="bad"><div class="answer"><p>SECRET</p></div></section>')

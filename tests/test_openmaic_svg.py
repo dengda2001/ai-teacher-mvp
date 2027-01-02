@@ -53,11 +53,33 @@ def physics():
     ])
 
 
+def comparison():
+    course, spec, context = fixture(
+        "seasons", "昼夜对照", "春分前后昼夜时长接近。",
+        ["先比较两栏，分别表示白天和夜晚。", "看夜晚这一侧，春分前后两者接近。"],
+        [dict(id="day", type="text", x=150, y=180, text="白天"),
+         dict(id="night", type="text", x=550, y=180, text="夜晚"),
+         dict(id="finding", type="text", x=300, y=380, text="时长接近")],
+        [[dict(type="show", target="day"), dict(type="show", target="night")],
+         [dict(type="highlight", target="night"), dict(type="show", target="finding")]])
+    spec["mode"] = "highlight"
+    return course, spec, context
+
+
 def previews():
-    return [svg.preview(*factory())["plan"] for factory in (maths, physics)]
+    return [svg.preview(*factory())["plan"] for factory in (maths, physics, comparison)]
 
 
 class SVGTest(unittest.TestCase):
+    def test_prepaint_only_opening_facts(self):
+        _, spec, _ = comparison()
+        self.assertEqual(svg._opening_targets(spec), ["day", "night"])
+        spec["objects"][1]["role"] = "answer"
+        self.assertEqual(svg._opening_targets(spec), ["day"])
+        spec["steps"][0]["phase"] = "predict"
+        self.assertEqual(svg._opening_targets(spec), [])
+        self.assertEqual(svg._opening_targets(maths()[1]), [])
+
     def test_native_plans(self):
         for factory in (maths, physics):
             args = factory()

@@ -53,6 +53,7 @@ __TARGET_HTML__
   const byId = id => document.getElementById(id);
   const plan = JSON.parse(byId('plan').textContent);
   const {objects, steps, targets} = plan;
+  const opening = new Set(steps[0].actions.slice(0, plan.opening.length));
   const en = plan.language === 'en';
   document.documentElement.lang = en ? 'en' : 'zh';
   const layer = byId('objects'), laser = byId('laser'), status = document.body.dataset;
@@ -151,6 +152,9 @@ __TARGET_HTML__
     const mix = (from,to,p) => from+(to-from)*p;
     switch (action.type) {
       case 'show': case 'draw': {
+        // Already visible from mount. Do not fade these facts back to zero
+        // when playback starts or the student seeks back to the beginning.
+        if (opening.has(action)) return () => {};
         focus(null);
         group.setAttribute('visibility','visible');
         const trace = action.type==='draw' && shape instanceof SVGGeometryElement && o.type!=='point';
@@ -240,6 +244,7 @@ __TARGET_HTML__
     layer.replaceChildren();
     items.clear();
     objects.forEach(make);
+    for (const id of plan.opening) items.get(id).group.setAttribute('visibility','visible');
     for (const step of steps.slice(0,n)) for (const action of step.actions) transition(action)(1);
     done=accepted=n;
     show(n-1);
